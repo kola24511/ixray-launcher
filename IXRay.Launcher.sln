@@ -9,6 +9,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IXRay.Launcher", "src\IXRay
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IXRay.Launcher.Core", "src\IXRay.Launcher.Core\IXRay.Launcher.Core.csproj", "{8F481D00-B3B7-4D9E-9ED5-1B72B722016C}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IXRay.Launcher.Core.Tests", "tests\IXRay.Launcher.Core.Tests\IXRay.Launcher.Core.Tests.csproj", "{5AFC54E0-0458-4E2B-85BE-1581BF14166F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -43,6 +47,18 @@ Global
 		{8F481D00-B3B7-4D9E-9ED5-1B72B722016C}.Release|x64.Build.0 = Release|Any CPU
 		{8F481D00-B3B7-4D9E-9ED5-1B72B722016C}.Release|x86.ActiveCfg = Release|Any CPU
 		{8F481D00-B3B7-4D9E-9ED5-1B72B722016C}.Release|x86.Build.0 = Release|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Debug|x64.Build.0 = Debug|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Debug|x86.Build.0 = Debug|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Release|x64.ActiveCfg = Release|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Release|x64.Build.0 = Release|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Release|x86.ActiveCfg = Release|Any CPU
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -50,5 +66,6 @@ Global
 	GlobalSection(NestedProjects) = preSolution
 		{A1B5745F-2343-4A37-88A2-3723F03BA44B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{8F481D00-B3B7-4D9E-9ED5-1B72B722016C} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{5AFC54E0-0458-4E2B-85BE-1581BF14166F} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

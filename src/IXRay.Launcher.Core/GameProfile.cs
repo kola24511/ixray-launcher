@@ -6,6 +6,9 @@ public sealed class GameProfile
     public string Name { get; set; } = "";
     public string GameId { get; set; } = "cop";
     public string GamePath { get; set; } = "";
+    public string GamedataPath { get; set; } = "";
+    public string EngineVersionPreference { get; set; } = "auto";
+    public string BuildId { get; set; } = "";
     public string WorkflowRunUrl { get; set; } = "";
-    public string DisplayName => $"{Name} · {GameId.ToUpperInvariant()}";
+    public string DisplayName => Name;
 }
