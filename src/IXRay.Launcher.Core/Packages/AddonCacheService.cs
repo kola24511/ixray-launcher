@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using SharpCompress.Archives;
+using SharpCompress.Archives.SevenZip;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
 
@@ -12,23 +14,16 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
     private static readonly string[] ResourceFolders = ["configs", "textures", "scripts", "sounds", "meshes", "anims", "shaders"];
 
     public async Task<AddonPayload> PrepareAsync(PackageInfo package, PackageVersion version, PackagePlatform platform,
-        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default, bool cachedOnly = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (platform.Sources.Count == 0) throw new IOException("В манифесте нет ссылки на архив аддона");
-        var identity = JsonSerializer.Serialize(new { package.Id, version.Version, package.FolderName, platform.Sources });
-        var cache = Path.Combine(dataDirectory, "addon-cache", AddonNames.Hash(identity));
+        var cache = CachePath(package, version, platform);
+
         files.RequireOwned(Path.Combine(cache, ".check"));
         Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
         await using var cacheLock = await AcquireLockAsync(cache + ".lock", cancellationToken);
-        var receipt = Path.Combine(cache, "receipt.json");
-        if (File.Exists(receipt))
-        {
-            var name = AddonNames.RequireSegment(JsonSerializer.Deserialize<string>(await File.ReadAllTextAsync(receipt, cancellationToken)) ?? "");
-            var ready = Path.Combine(cache, "payload");
-            files.RequireOwned(Path.Combine(ready, ".check"));
-            if (Directory.Exists(ready)) return new(ready, name);
-        }
+        if (ReadCached(cache) is { } cached) return cached;
         var staging = cache + ".preparing";
         files.DeleteTree(staging);
         Directory.CreateDirectory(staging);
@@ -39,42 +34,58 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
             for (var index = 0; index < platform.Sources.Count; index++)
             {
                 var source = platform.Sources[index];
-                var candidates = new[] { (source.Url, source.Sha256) }.Concat(source.Mirrors.Select(m => (m.Url, string.IsNullOrWhiteSpace(m.Sha256) ? source.Sha256 : m.Sha256))).ToList();
+                var candidates = Candidates(source)
+                    .Where(candidate => !cachedOnly || File.Exists(ArchivePath(candidate.Url, candidate.Checksum)))
+                    .OrderByDescending(candidate => File.Exists(ArchivePath(candidate.Url, candidate.Checksum))).ToList();
+                if (candidates.Count == 0)
+                    throw new IOException("Архив пакета отсутствует в кэше: " + package.Name);
                 Exception? failure = null;
                 var extracted = Path.Combine(staging, "source");
                 foreach (var (url, checksum) in candidates)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var archive = Path.Combine(dataDirectory, "addon-downloads", AddonNames.Hash(url + "|" + checksum) + ".zip");
+                    var archive = ArchivePath(url, checksum);
                     files.RequireOwned(archive);
                     Directory.CreateDirectory(Path.GetDirectoryName(archive)!);
                     files.DeleteTree(extracted);
                     Directory.CreateDirectory(extracted);
+                    var sevenZip = Uri.TryCreate(url, UriKind.Absolute, out var sourceUri)
+                        && sourceUri.AbsolutePath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase);
                     try
                     {
-                        await DownloadAsync(url, checksum, archive, progress, cancellationToken);
+                        await DownloadAsync(package.Name, url, checksum, archive, progress, cancellationToken, cachedOnly);
                         progress?.Report(new("Распаковка аддона · " + package.Name));
-                        await ExtractAsync(archive, extracted, cancellationToken);
+                        if (sevenZip)
+                            await ExtractSevenZipAsync(archive, extracted, package.Name, progress, cancellationToken);
+                        else
+                            await ExtractAsync(archive, extracted, cancellationToken);
                         DetectPayload(extracted, package);
                         failure = null;
                         break;
                     }
                     catch (Exception exception) when (exception is IOException or InvalidDataException or HttpRequestException)
                     {
+                        if (sevenZip && File.Exists(archive))
+                        {
+                            failure = new IOException(exception.Message + " Скачанный архив сохранён в кэше.", exception);
+                            break;
+                        }
                         failure = exception;
                         if (File.Exists(archive)) File.Delete(archive);
                     }
 
                 }
-                if (failure is not null) throw new IOException("Не удалось получить ZIP аддона. " + failure.Message, failure);
-                await MergeAsync(extracted, raw, cancellationToken);
+                if (failure is not null) throw new IOException($"Не удалось подготовить {package.Name}: {failure.Message}", failure);
+                Merge(extracted, raw, cancellationToken);
                 files.DeleteTree(extracted);
             }
             var (sourceRoot, folderName) = DetectPayload(raw, package);
             if (File.Exists(Path.Combine(sourceRoot, AddonService.ReceiptName)))
                 throw new IOException("Архив содержит зарезервированную запись лаунчера");
             var payload = Path.Combine(staging, "payload");
-            await files.CopyTreeAsync(sourceRoot, payload, cancellationToken);
+            progress?.Report(new("Сохранение аддона в кэш · " + package.Name));
+            cancellationToken.ThrowIfCancellationRequested();
+            Directory.Move(sourceRoot, payload);
             files.DeleteTree(raw);
             await File.WriteAllTextAsync(Path.Combine(staging, "receipt.json"), JsonSerializer.Serialize(folderName), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
@@ -84,7 +95,102 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         finally { files.DeleteTree(staging); }
     }
 
-    private async Task DownloadAsync(string url, string checksum, string destination, IProgress<LaunchProgress>? progress, CancellationToken token)
+    public bool IsDownloaded(PackageInfo package, PackageVersion version, PackagePlatform platform)
+        => IsPrepared(package, version, platform) || (platform.Sources.Count > 0 && platform.Sources.All(source =>
+            Candidates(source).Any(candidate => File.Exists(ArchivePath(candidate.Url, candidate.Checksum)))));
+
+    public async Task DownloadArchivesAsync(PackageInfo package, PackageVersion version, PackagePlatform platform,
+        IProgress<LaunchProgress>? progress, CancellationToken token)
+    {
+        if (IsPrepared(package, version, platform)) return;
+        if (platform.Sources.Count == 0) throw new IOException("В манифесте нет ссылки на архив аддона: " + package.Name);
+        var cache = CachePath(package, version, platform);
+        files.RequireOwned(cache + ".lock");
+        Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+        await using var cacheLock = await AcquireLockAsync(cache + ".lock", token);
+        if (IsPrepared(package, version, platform)) return;
+        foreach (var source in platform.Sources)
+        {
+            Exception? failure = null;
+            foreach (var (url, checksum) in Candidates(source).OrderByDescending(c => File.Exists(ArchivePath(c.Url, c.Checksum))))
+            {
+                var archive = ArchivePath(url, checksum);
+                files.RequireOwned(archive);
+                Directory.CreateDirectory(Path.GetDirectoryName(archive)!);
+                try
+                {
+                    await DownloadAsync(package.Name, url, checksum, archive, progress, token);
+                    failure = null;
+                    break;
+                }
+                catch (Exception exception) when (exception is IOException or HttpRequestException)
+                { failure = exception; }
+            }
+            if (failure is not null) throw new IOException($"Не удалось скачать {package.Name}: {failure.Message}", failure);
+        }
+    }
+
+    private static IEnumerable<(string Url, string Checksum)> Candidates(PackageSource source)
+        => new[] { (source.Url, source.Sha256) }.Concat(source.Mirrors.Select(m =>
+            (m.Url, string.IsNullOrWhiteSpace(m.Sha256) ? source.Sha256 : m.Sha256)));
+
+    public bool IsPrepared(PackageInfo package, PackageVersion version, PackagePlatform platform)
+        => ReadCached(CachePath(package, version, platform)) is not null;
+
+    private string ArchivePath(string url, string checksum)
+        => Path.Combine(dataDirectory, "addon-downloads", AddonNames.Hash(url + "|" + checksum) + ".zip");
+
+    private string CachePath(PackageInfo package, PackageVersion version, PackagePlatform platform)
+    {
+        var identity = JsonSerializer.Serialize(new { package.Id, version.Version, package.FolderName, platform.Sources });
+        return Path.Combine(dataDirectory, "addon-cache", AddonNames.Hash(identity));
+    }
+
+    private AddonPayload? ReadCached(string cache)
+    {
+        var ready = Path.Combine(cache, "payload");
+        files.RequireOwned(Path.Combine(ready, ".check"));
+        var receipt = Path.Combine(cache, "receipt.json");
+        if (!Directory.Exists(ready) || !File.Exists(receipt)) return null;
+        if (File.GetAttributes(receipt).HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException("Запись кэша не должна быть ссылкой");
+        try
+        {
+            var name = AddonNames.RequireSegment(JsonSerializer.Deserialize<string>(File.ReadAllText(receipt)) ?? "");
+            return new(ready, name);
+        }
+        catch (JsonException exception) { throw new IOException("Запись кэша аддона повреждена", exception); }
+    }
+
+    private static async Task ExtractSevenZipAsync(string archivePath, string destination, string packageName,
+        IProgress<LaunchProgress>? progress, CancellationToken token)
+    {
+        using var archive = SevenZipArchive.OpenArchive(archivePath);
+        var total = archive.Entries.Count(entry => !entry.IsDirectory);
+        var extracted = 0;
+        using var reader = archive.ExtractAllEntries();
+        while (reader.MoveToNextEntry())
+        {
+            token.ThrowIfCancellationRequested();
+            var entry = reader.Entry;
+            if (!string.IsNullOrEmpty(entry.LinkTarget) || entry.Key is null)
+                throw new IOException("Недопустимая запись в архиве аддона");
+            var name = entry.Key.Replace('\\', '/').TrimEnd('/');
+            foreach (var part in name.Split('/')) AddonNames.RequireSegment(part);
+            var target = Path.GetFullPath(Path.Combine(destination, name));
+            if (!ManagedFiles.IsWithin(target, destination)) throw new IOException("Файл архива выходит за каталог распаковки");
+            if (entry.IsDirectory) { Directory.CreateDirectory(target); continue; }
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using var input = reader.OpenEntryStream();
+            await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+            await input.CopyToAsync(output, token);
+            extracted++;
+            if (extracted % 32 == 0 || extracted == total)
+                progress?.Report(new($"Распаковка аддона · {packageName} · {extracted}/{total}", 100d * extracted / total));
+        }
+    }
+
+    private async Task DownloadAsync(string packageName, string url, string checksum, string destination, IProgress<LaunchProgress>? progress, CancellationToken token, bool cachedOnly = false)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https")
             throw new IOException("Источник аддона должен использовать HTTPS");
@@ -95,6 +201,7 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
             if (await CheckHashAsync(destination, checksum, token)) return;
             File.Delete(destination);
         }
+        if (cachedOnly) throw new IOException("Архив отсутствует или не прошёл проверку. Скачайте пакет повторно.");
         var temporary = destination + ".download-" + Guid.NewGuid().ToString("N");
         try
         {
@@ -115,7 +222,7 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
                     received += read;
                     if (received - reported >= 1048576)
                     {
-                        progress?.Report(new($"Скачивание аддона · {received / 1048576d:F1} МБ", total > 0 ? received * 100d / total.Value : null));
+                        progress?.Report(new($"Скачивание {packageName} · {received / 1048576d:F1} МБ", total > 0 ? received * 100d / total.Value : null));
                         reported = received;
                     }
                 }
@@ -155,17 +262,21 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         }
     }
 
-    private async Task MergeAsync(string source, string destination, CancellationToken token)
+    private static void Merge(string source, string destination, CancellationToken token)
     {
         foreach (var entry in Directory.EnumerateFileSystemEntries(source))
         {
             token.ThrowIfCancellationRequested();
             var target = Path.Combine(destination, Path.GetFileName(entry));
-            if (Directory.Exists(entry)) { Directory.CreateDirectory(target); await MergeAsync(entry, target, token); }
+            if (Directory.Exists(entry))
+            {
+                if (Directory.Exists(target)) Merge(entry, target, token);
+                else Directory.Move(entry, target);
+            }
             else
             {
                 if (File.Exists(target)) throw new IOException("Архивы пакета содержат одинаковые файлы: " + Path.GetFileName(entry));
-                await files.CopyFileAsync(entry, target, token);
+                File.Move(entry, target);
             }
         }
     }
@@ -179,9 +290,20 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         {
             if (addonContainers.Count != 1) throw new IOException("Архив содержит несколько каталогов ixr_addons");
             var children = Directory.GetDirectories(addonContainers[0]);
-            if (children.Length != 1) throw new IOException("Установка пакета с несколькими аддонами пока не поддерживается");
-            payload = children[0];
-            natural = Path.GetFileName(payload);
+            if (children.Length == 0) throw new IOException("Каталог ixr_addons пуст");
+            if (children.Length == 1)
+            {
+                payload = children[0];
+                natural = Path.GetFileName(payload);
+            }
+            else
+            {
+                if (Directory.EnumerateFiles(addonContainers[0]).Any()
+                    || children.Any(child => !File.Exists(Path.Combine(child, "addon.init"))))
+                    throw new IOException("Неподдерживаемая структура набора аддонов");
+                // The engine recursively scans ixr_addons; keep each component intact.
+                payload = addonContainers[0];
+            }
         }
         else
         {

@@ -268,6 +268,37 @@ public sealed class CollectionServiceTests : IDisposable
             replace(); Replaced = true;
         }
     }
+    [Fact]
+    public async Task BundleDownloadsBeforeExtractionThenInstallsAllComponentsOffline()
+    {
+        var package = Add("community.bundle");
+        using var archiveHttp = AddonCacheTests.Client(_ =>
+        {
+            downloads++;
+            return AddonCacheTests.Zip(
+                ("ixr_addons/base/addon.init", "base"),
+                ("ixr_addons/copy/addon.init", "copy"),
+                ("ixr_addons/legs/addon.init", "legs"));
+        });
+        var build = CollectionPlannerTests.Build((package.Id, "1.0"));
+        var collection = new CollectionService(archiveHttp, root);
+        await collection.DownloadAsync(profile, build, "1.0", catalog, "r1.3.6");
+        var cache = new AddonCacheService(archiveHttp, root);
+        var version = package.Versions[0];
+        Assert.True(cache.IsDownloaded(package, version, version.Platforms[0]));
+        Assert.False(cache.IsPrepared(package, version, version.Platforms[0]));
+        Assert.Empty(Addons.GetInstalled(profile));
+        Manual("legs");
+        await Assert.ThrowsAsync<IOException>(() => collection.InstallAsync(profile, build, "1.0", catalog, "r1.3.6", cachedOnly: true));
+        Assert.Equal("manual-data", File.ReadAllText(Path.Combine(Active("legs"), "addon.init")));
+        Directory.Move(Active("legs"), Path.Combine(ProfileRoot, "preserved-legs"));
+        await collection.InstallAsync(profile, build, "1.0", catalog, "r1.3.6", cachedOnly: true);
+        Assert.Equal(1, downloads);
+        var addon = Assert.Single(Addons.GetInstalled(profile));
+        Assert.All(new[] { "base", "copy", "legs" }, name =>
+            Assert.Equal(name, File.ReadAllText(Path.Combine(addon.Directory, name, "addon.init"))));
+    }
+
     private sealed class CancelAtApply(CancellationTokenSource cancellation) : IProgress<LaunchProgress>
     { public void Report(LaunchProgress progress) { if (progress.Message == "Применение сборки") cancellation.Cancel(); } }
     public void Dispose() { http.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, true); }

@@ -35,11 +35,18 @@ public partial class MainWindowViewModel
         });
         try
         {
-            var receipt = await Task.Run(() => new CollectionService(addonHttp, store.DirectoryPath)
-                .InstallAsync(profile, build, version, packages, engine, progress, cancellationToken), cancellationToken);
+            var service = new CollectionService(addonHttp, store.DirectoryPath);
+            if (row.RequiresDownload)
+            {
+                await Task.Run(() => service.DownloadAsync(profile, build, version, packages, engine, progress, cancellationToken), cancellationToken);
+                Status = $"{profile.Name} · {build.Name} {version} · Сборка скачана";
+                return;
+            }
+            var receipt = await Task.Run(() => service.InstallAsync(profile, build, version, packages, engine,
+                progress, cancellationToken, cachedOnly: true), cancellationToken);
             Status = $"{profile.Name} · {build.Name} {receipt.Version} · Сборка установлена. Ручные аддоны сохранены.";
         }
-        catch (OperationCanceledException) { Status = $"{profile.Name} · Установка сборки отменена"; }
+        catch (OperationCanceledException) { Status = $"{profile.Name} · {(row.RequiresDownload ? "Загрузка сборки отменена" : "Установка сборки отменена")}"; }
         catch (Exception exception) { Status = $"{profile.Name} · {build.Name} · {exception.Message}"; }
         finally { IsAddonBusy = false; }
     }

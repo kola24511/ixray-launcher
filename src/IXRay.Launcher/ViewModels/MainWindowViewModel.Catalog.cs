@@ -193,15 +193,38 @@ public partial class MainWindowViewModel
                 var details = string.Join("\n", contents.Select(package => $"{package.Id} · {package.Version}"));
                 var profileMatches = SelectedProfile?.GameId == gameId;
                 var idle = !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !addonReadFailed && !collectionReadFailed;
+                var prepared = false;
+                var downloadState = "Не скачана";
+                string? preparationError = null;
+                if (profileMatches && idle && !current && version is not null && engine.Length > 0 && SelectedProfile is { } target)
+                {
+                    try
+                    {
+                        var plan = CollectionPlanner.Create(target, build, version.Version, repository?.Packages.Official ?? [], engine, installedAddons);
+                        var pending = new CollectionService(addonHttp, store.DirectoryPath).GetUndownloadedPackages(plan);
+                        prepared = pending.Count == 0;
+                        if (!prepared)
+                        {
+                            downloadState = $"Готово {plan.Packages.Count - pending.Count}/{plan.Packages.Count}";
+                            details = "Осталось скачать: " + string.Join(", ", pending.Select(item => item.Package.Name)) + "\n\n" + details;
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        preparationError = exception.Message;
+                        details = preparationError + "\n\n" + details;
+                    }
+                }
                 CatalogBuilds.Add(new(build.Name, version?.Version ?? receipt?.Version ?? "—",
                     $"{contents.Count} аддонов", build.Category, CompatibilityText(version is not null, engine), details)
                 {
                     IsCollection = true, BuildId = build.Id, ProfileId = SelectedProfile?.Id ?? "",
-                    InstalledState = !profileMatches ? "Выберите профиль этой игры" : receipt is null ? "Не установлена"
+                    RequiresDownload = !prepared && preparationError is null,
+                    InstalledState = !profileMatches ? "Выберите профиль этой игры" : receipt is null ? (prepared ? "Скачана" : downloadState)
                         : complete ? "Установлена · " + receipt.Version : "Требуется восстановление · " + receipt.Version,
-                    ActionText = current ? "Установлена" : receipt is null ? "Установить"
+                    ActionText = current ? "Установлена" : preparationError is not null ? "Недоступна" : !prepared ? "Скачать" : receipt is null ? "Установить"
                         : receipt.Version == version?.Version ? "Восстановить" : "Обновить",
-                    CanManage = profileMatches && idle && !current && version is not null && engine.Length > 0,
+                    CanManage = profileMatches && idle && !current && version is not null && engine.Length > 0 && preparationError is null,
                     ActionCommand = InstallCollectionCommand
                 });
             }

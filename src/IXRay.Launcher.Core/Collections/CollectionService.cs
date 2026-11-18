@@ -38,8 +38,32 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
         return result;
     }
 
-    public async Task<InstalledCollection> InstallAsync(GameProfile profile, BuildInfo build, string version, IReadOnlyList<PackageInfo> catalog,
+    public IReadOnlyList<CollectionPackage> GetUndownloadedPackages(CollectionPlan plan)
+    {
+        var cache = new AddonCacheService(http, dataDirectory);
+        return plan.Packages.Where(item => item.NeedsPayload && !cache.IsDownloaded(item.Package, item.Version, item.Platform)).ToList();
+    }
+
+    public async Task DownloadAsync(GameProfile profile, BuildInfo build, string version, IReadOnlyList<PackageInfo> catalog,
         string engineVersion, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
+        var installed = new AddonService(http, dataDirectory).GetInstalled(profile);
+        var plan = CollectionPlanner.Create(profile, build, version, catalog, engineVersion, installed);
+        var activeRoot = Path.Combine(ProfileRoot(profile), "addons");
+        files.RequireOwned(Path.Combine(activeRoot, ".check"));
+        ValidatePlan(profile, plan, DescribePlan(profile, plan, catalog), installed, catalog, engineVersion, activeRoot);
+        var cache = new AddonCacheService(http, dataDirectory);
+        foreach (var item in GetUndownloadedPackages(plan))
+        {
+            progress?.Report(new("Скачивание пакета · " + item.Package.Name));
+            await cache.DownloadArchivesAsync(item.Package, item.Version, item.Platform, progress, cancellationToken);
+        }
+    }
+
+    public async Task<InstalledCollection> InstallAsync(GameProfile profile, BuildInfo build, string version, IReadOnlyList<PackageInfo> catalog,
+        string engineVersion, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default, bool cachedOnly = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
@@ -50,9 +74,7 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
         var root = ProfileRoot(profile);
         var activeRoot = Path.Combine(root, "addons");
         files.RequireOwned(Path.Combine(activeRoot, ".check"));
-        var descriptions = plan.Packages.ToDictionary(p => p.Package.Id,
-            p => !p.NeedsPayload ? p.Existing! : AddonService.Describe(profile, p.Package, p.Version, p.Platform, catalog, AddonNames.Natural(p.Package), "collection:" + build.Id),
-            StringComparer.OrdinalIgnoreCase);
+        var descriptions = DescribePlan(profile, plan, catalog);
         ValidatePlan(profile, plan, descriptions, installed, catalog, engineVersion, activeRoot);
         void VerifySources()
         {
@@ -83,10 +105,10 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
                 else
                 {
                     progress?.Report(new($"Подготовка аддона {index + 1}/{plan.Packages.Count} · {item.Package.Name}"));
-                    var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(item.Package, item.Version, item.Platform, progress, cancellationToken);
+                    var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(item.Package, item.Version, item.Platform, progress, cancellationToken, cachedOnly);
                     source = Path.Combine(stage, AddonNames.Hash(item.Package.Id));
                     await files.CopyTreeAsync(payload.Directory, source, cancellationToken);
-                    description = description with { FolderName = payload.FolderName };
+                    description = description with { FolderName = payload.FolderName, ComponentFolders = payload.GetComponentFolders() };
                     descriptions[item.Package.Id] = description;
                     await File.WriteAllTextAsync(Path.Combine(source, AddonService.ReceiptName), JsonSerializer.Serialize(description), cancellationToken);
                 }
@@ -124,6 +146,11 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
 
     private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
+    private static Dictionary<string, InstalledAddon> DescribePlan(GameProfile profile, CollectionPlan plan, IReadOnlyList<PackageInfo> catalog)
+        => plan.Packages.ToDictionary(p => p.Package.Id,
+            p => !p.NeedsPayload ? p.Existing! : AddonService.Describe(profile, p.Package, p.Version, p.Platform, catalog, AddonNames.Natural(p.Package), "collection:" + plan.BuildId),
+            StringComparer.OrdinalIgnoreCase);
+
     private static void ValidatePlan(GameProfile profile, CollectionPlan plan, IReadOnlyDictionary<string, InstalledAddon> descriptions,
         IReadOnlyList<InstalledAddon> installed, IReadOnlyList<PackageInfo> catalog, string engineVersion, string activeRoot)
     {
@@ -139,7 +166,7 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
         foreach (var item in plan.Packages)
         {
             var description = descriptions[item.Package.Id];
-            if (AddonNames.Aliases(item.Package).Append(description.FolderName).Any(name => manual.Contains(name)))
+            if (AddonNames.Aliases(item.Package).Append(description.FolderName).Concat(description.ComponentFolders).Any(manual.Contains))
                 throw new IOException("Ручной аддон уже занимает имя пакета сборки: " + item.Package.Name + ". Его файлы сохранены.");
         }
     }

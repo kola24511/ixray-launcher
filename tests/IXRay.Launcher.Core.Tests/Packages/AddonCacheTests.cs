@@ -122,6 +122,50 @@ public sealed class AddonCacheTests : IDisposable
         source.Mirrors.Add(new() { Url = "https://mirror.test/unverified.zip" });
         await Assert.ThrowsAsync<IOException>(() => Prepare(http, package));
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SevenZipMirrorIsPreparedAndReusedWithoutNetwork(bool failFirstExtraction)
+    {
+        // A 7z archive with one addon.init, created using bsdtar.
+        var archive = Convert.FromBase64String("N3q8ryccAAPrUeq4FgAAAAAAAABsAAAAAAAAAHt2Ac8AOxlKq0CL4pO+kHXl9ddk//+nBgAAAQQGAAEJFgAHCwEAASMDAQEFXQAAgAAMCwAICgF5d75hAAAFAREXAGEAZABkAG8AbgAuAGkAbgBpAHQAAAAUCgEA9osEiFV33QESCgEAb3gEiFV33QETCgEA9osEiFV33QEVBgEAIIC2gQAA");
+        var package = Package();
+        var version = package.Versions[0];
+        var platform = version.Platforms[0];
+        platform.Sources[0].Mirrors.Add(new() { Url = "https://mirror.test/addon.7z" });
+        var requests = 0;
+        using var http = Client(request =>
+        {
+            requests++;
+            return request.RequestUri!.Host == "mirror.test" ? archive : throw new HttpRequestException("404");
+        });
+        var cache = new AddonCacheService(http, root);
+        await Assert.ThrowsAsync<IOException>(() => cache.PrepareAsync(package, version, platform, cachedOnly: true));
+        Assert.Equal(0, requests);
+        if (failFirstExtraction)
+        {
+            var error = await Assert.ThrowsAsync<IOException>(() =>
+                cache.PrepareAsync(package, version, platform, new FailDuringExtraction()));
+            Assert.Contains("архив сохранён", error.Message);
+            Assert.False(cache.IsPrepared(package, version, platform));
+            Assert.Equal(2, requests);
+        }
+        var prepared = await cache.PrepareAsync(package, version, platform);
+        Assert.Equal("verified 7z", File.ReadAllText(Path.Combine(prepared.Directory, "addon.init")));
+        Assert.Equal(2, requests);
+        Assert.Equal(prepared, await cache.PrepareAsync(package, version, platform, cachedOnly: true));
+        Assert.Equal(2, requests);
+    }
+
+    private sealed class FailDuringExtraction : IProgress<IXRay.Launcher.Core.Launching.LaunchProgress>
+    {
+        public void Report(IXRay.Launcher.Core.Launching.LaunchProgress progress)
+        {
+            if (progress.Message.StartsWith("Распаковка аддона", StringComparison.Ordinal) && progress.Percent == 100)
+                throw new IOException("Simulated interruption after reading the archive");
+        }
+    }
+
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
     private sealed class Handler(Func<HttpRequestMessage, byte[]> body) : HttpMessageHandler
     {

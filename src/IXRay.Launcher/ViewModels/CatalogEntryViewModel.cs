@@ -9,6 +9,7 @@ public sealed record CatalogEntryViewModel(
     public string ProfileId { get; init; } = "";
     public bool IsPackage { get; init; }
     public bool IsCollection { get; init; }
+    public bool RequiresDownload { get; init; }
     public string BuildId { get; init; } = "";
     public bool ShowActions => IsPackage || IsCollection;
     public string InstalledState { get; init; } = "";

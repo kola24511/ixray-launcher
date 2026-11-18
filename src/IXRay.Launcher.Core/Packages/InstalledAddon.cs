@@ -10,6 +10,7 @@ public sealed record InstalledAddon
     public string GameId { get; init; } = "";
     public string FolderName { get; init; } = "";
     public string Origin { get; init; } = "manual";
+    public List<string> ComponentFolders { get; init; } = [];
     public EngineSupport? EngineSupport { get; init; }
     public List<string> Dependencies { get; init; } = [];
     public List<string> Conflicts { get; init; } = [];

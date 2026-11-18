@@ -43,7 +43,15 @@ public sealed class CollectionCatalogTests : IDisposable
         var manual = Path.Combine(root, "profiles", "cop", "addons", "custom"); Directory.CreateDirectory(manual); File.WriteAllText(Path.Combine(manual, "addon.init"), "manual");
         var vm = await ViewModel(); var row = Assert.Single(vm.CatalogBuilds);
         Assert.True(row.CanManage);
+        Assert.Equal("Скачать", row.ActionText);
         await vm.InstallCollectionCommand.ExecuteAsync(row);
+        Assert.Empty(Collections.GetInstalled(profile));
+        var ready = Assert.Single(vm.CatalogBuilds);
+        Assert.Equal("Установить", ready.ActionText);
+        Assert.Equal("Скачана", ready.InstalledState);
+        var requestsBeforeInstall = downloads;
+        await vm.InstallCollectionCommand.ExecuteAsync(ready);
+        Assert.Equal(requestsBeforeInstall, downloads);
         var installed = Addons.GetInstalled(profile); Assert.Equal(2, installed.Count); Assert.All(installed, a => Assert.True(a.IsEnabled));
         Assert.Equal("1.0", installed.Single(a => a.PackageId == "community.a").Version);
         Assert.Equal("manual", installed.Single(a => a.PackageId == "community.extra").Origin);
@@ -76,7 +84,9 @@ public sealed class CollectionCatalogTests : IDisposable
         var operation = vm.InstallCollectionCommand.ExecuteAsync(Assert.Single(vm.CatalogBuilds));
         await downloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         vm.SelectedProfile = vm.Profiles.Single(p => p.Id == second.Id); releaseDownload.SetResult(); await operation;
-        Assert.Single(Collections.GetInstalled(profile)); Assert.Empty(Collections.GetInstalled(second)); Assert.Empty(Addons.GetInstalled(second));
+        Assert.Empty(Collections.GetInstalled(profile)); Assert.Empty(Addons.GetInstalled(profile));
+        Assert.Empty(Collections.GetInstalled(second)); Assert.Empty(Addons.GetInstalled(second));
+        Assert.Equal("Установить", Assert.Single(vm.CatalogBuilds).ActionText);
         Assert.True(Assert.Single(vm.CatalogBuilds).CanManage);
     }
 
@@ -95,6 +105,7 @@ public sealed class CollectionCatalogTests : IDisposable
     public async Task InstalledCollectionRemainsVisibleWhenRemovedFromManifest()
     {
         var vm = await ViewModel(); await vm.InstallCollectionCommand.ExecuteAsync(Assert.Single(vm.CatalogBuilds));
+        await vm.InstallCollectionCommand.ExecuteAsync(Assert.Single(vm.CatalogBuilds));
         builds.Clear(); await vm.RefreshCatalogCommand.ExecuteAsync(null);
         Assert.Contains("Установлена", Assert.Single(vm.CatalogBuilds).InstalledState);
     }

@@ -84,7 +84,10 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         {
             progress?.Report(new("Подготовка аддона профиля"));
             await files.CopyTreeAsync(payload.Directory, staging, cancellationToken);
-            var addon = Describe(profile, package, version, platform, catalog, payload.FolderName);
+            var addon = Describe(profile, package, version, platform, catalog, payload.FolderName) with
+            {
+                ComponentFolders = payload.GetComponentFolders()
+            };
             await File.WriteAllTextAsync(Path.Combine(staging, ReceiptName), JsonSerializer.Serialize(addon), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(staging, destination);
@@ -181,8 +184,11 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         foreach (var dependency in addon.Dependencies)
             if (!active.Any(a => a.PackageId.Equals(dependency, StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("Для «" + addon.PackageId + "» сначала установите и включите: " + dependency);
+        var addonFolders = addon.ComponentFolders.Append(addon.FolderName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var other in active.Where(a => !a.PackageId.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)))
         {
+            if (other.ComponentFolders.Append(other.FolderName).Any(addonFolders.Contains))
+                throw new IOException($"Пакеты используют одну папку аддона: {addon.PackageId} и {other.PackageId}");
             var otherDefinition = catalog.FirstOrDefault(p => p.Id.Equals(other.PackageId, StringComparison.OrdinalIgnoreCase));
             if (addon.Conflicts.Contains(other.PackageId, StringComparer.OrdinalIgnoreCase)
                 || other.Conflicts.Contains(addon.PackageId, StringComparer.OrdinalIgnoreCase)
@@ -195,8 +201,15 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             .Where(p => addon.Conflicts.Contains(p.Id, StringComparer.OrdinalIgnoreCase)
                 || p.Conflicts.Contains(addon.PackageId, StringComparer.OrdinalIgnoreCase))
             .SelectMany(AddonNames.Aliases)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var directory in Directory.EnumerateDirectories(activeRoot))
-            if (!string.Equals(directory, addon.Directory, StringComparison.OrdinalIgnoreCase) && conflictingNames.Contains(Path.GetFileName(directory)))
-                throw new IOException("Конфликт с аддоном в папке: " + directory);
+        if (Directory.Exists(activeRoot))
+        {
+            foreach (var directory in Directory.EnumerateDirectories(activeRoot))
+            {
+                if (string.Equals(directory, addon.Directory, StringComparison.OrdinalIgnoreCase)) continue;
+                var name = Path.GetFileName(directory);
+                if (conflictingNames.Contains(name) || addon.ComponentFolders.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    throw new IOException("Конфликт с аддоном в папке: " + directory);
+            }
+        }
     }
 }
