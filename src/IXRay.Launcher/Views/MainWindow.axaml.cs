@@ -1,4 +1,8 @@
+using System;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using IXRay.Launcher.ViewModels;
 
 namespace IXRay.Launcher.Views;
 
@@ -7,5 +11,64 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+    }
+
+    protected override async void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        if (DataContext is not MainWindowViewModel viewModel) return;
+        try
+        {
+            await viewModel.RefreshCatalogCommand.ExecuteAsync(null);
+        }
+        catch (OperationCanceledException)
+        {
+            // Closing the window cancels pending network requests.
+        }
+        catch (Exception exception)
+        {
+            viewModel.CatalogStatus = $"Ошибка загрузки каталога — {exception.Message}";
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.RefreshCatalogCommand.Cancel();
+        }
+        base.OnClosed(e);
+    }
+
+    private async void BrowseFolder(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel viewModel || sender is not Button { Tag: string field }) return;
+        try
+        {
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = field switch
+                {
+                    "GamePath" => "Папка установленной игры",
+                    "GamedataPath" => "Папка геймдаты",
+                    "BinariesPath" => "Папка бинарников движка",
+                    "FsConfigPath" => "Папка LTX",
+                    _ => "Выберите папку"
+                },
+                AllowMultiple = false
+            });
+            if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } path) return;
+            switch (field)
+            {
+                case "GamePath": viewModel.GamePath = path; break;
+                case "GamedataPath": viewModel.GamedataPath = path; break;
+                case "BinariesPath": viewModel.BinariesPath = path; break;
+                case "FsConfigPath": viewModel.FsConfigPath = path; break;
+            }
+        }
+        catch (Exception exception)
+        {
+            viewModel.Status = $"Не удалось выбрать папку — {exception.Message}";
+        }
     }
 }

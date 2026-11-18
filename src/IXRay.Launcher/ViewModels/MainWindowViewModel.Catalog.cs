@@ -1,0 +1,162 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.IO;
+using IXRay.Launcher.Core;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Engine;
+using IXRay.Launcher.Core.Packages;
+using IXRay.Launcher.Core.Repository;
+
+namespace IXRay.Launcher.ViewModels;
+
+public partial class MainWindowViewModel
+{
+    private static readonly HttpClient CatalogHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private RepositorySnapshot? repository;
+    public ObservableCollection<PlatformInfo> Games { get; } = [];
+    public ObservableCollection<CatalogEntryViewModel> CatalogPackages { get; } = [];
+    public ObservableCollection<CatalogEntryViewModel> CatalogBuilds { get; } = [];
+    [ObservableProperty] private bool isCatalogLoading;
+    [ObservableProperty] private string catalogStatus = "Каталог ещё не загружен";
+    [ObservableProperty] private string catalogSearch = "";
+    [ObservableProperty] private string catalogGameId = "";
+    public ObservableCollection<CatalogEntryViewModel> VisibleCatalog => IsPackagesTab ? CatalogPackages : CatalogBuilds;
+    public string PackagesTabLabel => $"ПАКЕТЫ {CatalogPackages.Count}";
+    public string BuildsTabLabel => $"СБОРКИ {CatalogBuilds.Count}";
+    public bool HasVisibleCatalog => !IsLogsTab && VisibleCatalog.Count > 0;
+    public bool ShowEmptyContent => IsLogsTab || (IsPackagesTab ? CatalogPackages.Count == 0 : CatalogBuilds.Count == 0);
+    public string EmptyTitle => IsCatalogLoading && !IsLogsTab ? "Загрузка каталога…"
+        : IsLogsTab ? (SelectedProfile is null ? "Выберите профиль для просмотра логов" : "Логи пока отсутствуют")
+        : repository is null ? "Каталог недоступен. Нажмите «Обновить»."
+        : "По выбранной игре и поиску ничего не найдено";
+
+    [RelayCommand]
+    private async Task RefreshCatalogAsync(CancellationToken cancellationToken)
+    {
+        IsCatalogLoading = true;
+        OnPropertyChanged(nameof(EmptyTitle));
+        try
+        {
+            var catalogTask = new RepositoryService(CatalogHttp, store.DirectoryPath).LoadAsync(true, cancellationToken);
+            var engineTask = new EngineReleaseService(CatalogHttp, store.DirectoryPath).LoadAsync(cancellationToken);
+            var result = await catalogTask;
+
+            CatalogStatus = result.Message;
+            if (result.Snapshot is { } snapshot)
+            {
+                repository = snapshot;
+                var profileGame = GameId;
+                var buildGame = BuildGameId;
+                var browseGame = CatalogGameId;
+                Games.Clear();
+                foreach (var platform in snapshot.Platforms.Platforms) Games.Add(platform);
+                AddStoredGames();
+                GameId = profileGame;
+                BuildGameId = buildGame;
+                SynchronizeManifestProfiles(snapshot);
+                CatalogGameId = Games.Any(game => game.Id == browseGame)
+                    ? browseGame
+                    : SelectedProfile?.GameId ?? snapshot.Platforms.Platforms[0].Id;
+                OnPropertyChanged(nameof(ActiveProfileDescription));
+                RebuildCatalog();
+            }
+            var engines = await engineTask;
+            engineReleases = engines.Releases;
+            EngineStatus = engines.Message;
+            RebuildEngineChoices();
+            RebuildCatalog();
+        }
+        finally
+        {
+            IsCatalogLoading = false;
+            OnPropertyChanged(nameof(EmptyTitle));
+        }
+    }
+
+    private void SynchronizeManifestProfiles(RepositorySnapshot snapshot)
+    {
+        if (loadFailed) return;
+        var missing = ManifestProfiles.GetMissing(Profiles, snapshot.Platforms.Platforms);
+        if (missing.Count > 0)
+        {
+            try
+            {
+                store.Save(Profiles.Concat(missing));
+                foreach (var profile in missing) Profiles.Add(profile);
+                OnPropertyChanged(nameof(HasNoProfiles));
+                Status = $"Профили загружены из каталога · {missing.Count}";
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Status = $"Не удалось сохранить профили каталога — {exception.Message}";
+                return;
+            }
+        }
+        if (SelectedProfile is null && !IsSettingsOpen)
+            SelectedProfile = Profiles.FirstOrDefault();
+    }
+
+    private void AddStoredGames()
+    {
+        foreach (var gameId in Profiles.Select(profile => profile.GameId).Concat(Builds.Select(build => build.GameId)).Distinct())
+        {
+            if (!Games.Any(game => game.Id == gameId))
+                Games.Add(new PlatformInfo { Id = gameId, Name = gameId, Status = "unlisted" });
+        }
+    }
+
+    partial void OnCatalogSearchChanged(string value) => RebuildCatalog();
+    partial void OnCatalogGameIdChanged(string value) => RebuildCatalog();
+
+    private void RebuildCatalog()
+    {
+        CatalogPackages.Clear();
+        CatalogBuilds.Clear();
+        var gameId = CatalogGameId;
+        if (repository is not null && !string.IsNullOrEmpty(gameId))
+        {
+            var engine = SelectedProfile is { } profile && profile.GameId == gameId
+                ? GetEngineVersion(profile)
+                : "";
+            foreach (var package in repository.Packages.Official
+                         .Where(package => CatalogQuery.PackageSupportsGame(package, gameId))
+                         .Where(package => MatchesSearch(package.Name, package.Author, package.Category)))
+            {
+                var version = CatalogQuery.LatestPackageVersion(package, gameId, engine);
+                var platform = version is null ? null : PackagePlatformResolver.ResolveForGame(package, version, gameId);
+                var details = platform is null ? "Для этой игры и движка нет подходящей версии"
+                    : $"Зависимости: {string.Join(", ", platform.Dependencies)}\nИсточники: {string.Join("\n", platform.Sources.Select(source => source.Url))}";
+                CatalogPackages.Add(new(package.Name, version?.Version ?? "—", package.Author, package.Category,
+                    CompatibilityText(version is not null, engine), details));
+            }
+            foreach (var build in repository.Builds.Builds
+                         .Where(build => CatalogQuery.SupportsGame(build.SupportedGameIds, gameId))
+                         .Where(build => MatchesSearch(build.Name, build.Author, build.Category)))
+            {
+                var version = CatalogQuery.LatestBuildVersion(build, engine);
+                var details = version is null ? "Нет подходящей версии"
+                    : string.Join("\n", version.Packages.Select(package => $"{package.Id} · {package.Version}"));
+                CatalogBuilds.Add(new(build.Name, version?.Version ?? "—",
+                    $"{version?.Packages.Count ?? 0} аддонов", build.Category,
+                    CompatibilityText(version is not null, engine), details));
+            }
+        }
+        OnPropertyChanged(nameof(PackagesTabLabel));
+        OnPropertyChanged(nameof(BuildsTabLabel));
+        OnPropertyChanged(nameof(HasVisibleCatalog));
+        OnPropertyChanged(nameof(ShowEmptyContent));
+        OnPropertyChanged(nameof(EmptyTitle));
+    }
+
+    private bool MatchesSearch(params string[] values)
+        => values.Any(value => value?.Contains(CatalogSearch.Trim(), StringComparison.OrdinalIgnoreCase) == true);
+
+    private static string CompatibilityText(bool hasVersion, string engine)
+        => !hasVersion ? "Нет совместимой версии" : engine.Length == 0 ? "Движок не выбран" : "Совместим";
+}
