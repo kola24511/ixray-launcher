@@ -39,7 +39,7 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
             for (var index = 0; index < platform.Sources.Count; index++)
             {
                 var source = platform.Sources[index];
-                var candidates = new[] { (source.Url, source.Sha256) }.Concat(source.Mirrors.Select(m => (m.Url, m.Sha256))).ToList();
+                var candidates = new[] { (source.Url, source.Sha256) }.Concat(source.Mirrors.Select(m => (m.Url, string.IsNullOrWhiteSpace(m.Sha256) ? source.Sha256 : m.Sha256))).ToList();
                 Exception? failure = null;
                 var extracted = Path.Combine(staging, "source");
                 foreach (var (url, checksum) in candidates)
@@ -55,7 +55,7 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
                         await DownloadAsync(url, checksum, archive, progress, cancellationToken);
                         progress?.Report(new("Распаковка аддона · " + package.Name));
                         await ExtractAsync(archive, extracted, cancellationToken);
-                        await MergeAsync(extracted, raw, cancellationToken);
+                        DetectPayload(extracted, package);
                         failure = null;
                         break;
                     }
@@ -64,9 +64,11 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
                         failure = exception;
                         if (File.Exists(archive)) File.Delete(archive);
                     }
-                    finally { files.DeleteTree(extracted); }
+
                 }
                 if (failure is not null) throw new IOException("Не удалось получить ZIP аддона. " + failure.Message, failure);
+                await MergeAsync(extracted, raw, cancellationToken);
+                files.DeleteTree(extracted);
             }
             var (sourceRoot, folderName) = DetectPayload(raw, package);
             if (File.Exists(Path.Combine(sourceRoot, AddonService.ReceiptName)))
@@ -185,10 +187,15 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         {
             var init = Directory.EnumerateFiles(raw, "addon.init", SearchOption.AllDirectories).ToList();
             if (init.Count > 1) throw new IOException("В архиве найдено несколько аддонов");
-            payload = init.Count == 1 ? Path.GetDirectoryName(init[0])! :
-                new[] { raw }.Concat(Directory.EnumerateDirectories(raw, "*", SearchOption.AllDirectories))
-                    .FirstOrDefault(dir => ResourceFolders.Any(name => Directory.Exists(Path.Combine(dir, name))))
-                    ?? throw new IOException("В архиве не найдены файлы аддона");
+            if (init.Count == 1) payload = Path.GetDirectoryName(init[0])!;
+            else
+            {
+                var candidates = new[] { raw }.Concat(Directory.EnumerateDirectories(raw, "*", SearchOption.AllDirectories))
+                    .Where(dir => ResourceFolders.Any(name => Directory.Exists(Path.Combine(dir, name)))).ToList();
+                var roots = candidates.Where(dir => !candidates.Any(parent => parent != dir && ManagedFiles.IsWithin(dir, parent))).ToList();
+                if (roots.Count != 1) throw new IOException(roots.Count == 0 ? "В архиве не найдены файлы аддона" : "В архиве найдено несколько аддонов");
+                payload = roots[0];
+            }
             var name = Path.GetFileName(payload);
             if (payload != raw && Path.GetDirectoryName(payload) != raw && name != "gamedata") natural = name;
         }

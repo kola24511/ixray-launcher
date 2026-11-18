@@ -144,6 +144,19 @@ public sealed class AddonServiceTests : IDisposable
         Assert.Contains("несовместим", exception.Message);
         Assert.Equal(1, downloads);
     }
+    [Fact]
+    public async Task LockedRemovalPreservesReceiptAndCanBeRetriedAfterUnlock()
+    {
+        Add(); var installed = await Install();
+        using (var locked = new FileStream(Path.Combine(installed.Directory, "configs/test.ltx"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Throws<IOException>(() => Service.Remove(Profile(), installed.PackageId));
+            Assert.Single(Service.GetInstalled(Profile()));
+            Assert.True(File.Exists(Path.Combine(installed.Directory, AddonService.ReceiptName)));
+        }
+        Service.Remove(Profile(), installed.PackageId);
+        Assert.Empty(Service.GetInstalled(Profile()));
+    }
     private sealed class CancelAtCopy(CancellationTokenSource cancellation) : IProgress<LaunchProgress>
     { public void Report(LaunchProgress update) { if (update.Message == "Подготовка аддона профиля") cancellation.Cancel(); } }
     public void Dispose() { http.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, true); }

@@ -89,6 +89,39 @@ public sealed class AddonCacheTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Prepare(http, package, new CancellationToken(true)));
     }
 
+    [Fact]
+    public async Task ResourceOnlyBundleIsRejectedInsteadOfDroppingOneAddon()
+    {
+        using var http = Client(_ => Zip(("first/configs/a.ltx", "a"), ("second/configs/b.ltx", "b")));
+        await Assert.ThrowsAsync<IOException>(() => Prepare(http, Package()));
+    }
+
+    [Fact]
+    public async Task InvalidPayloadFallsBackToMirrorAndRejectedZipCanBeRetried()
+    {
+        var package = Package();
+        package.Versions[0].Platforms[0].Sources[0].Mirrors.Add(new() { Url = "https://mirror.test/valid.zip" });
+        using var mirrored = Client(request => request.RequestUri!.Host == "mirror.test" ? Zip(("addon.init", "valid")) : Zip(("readme.txt", "not an addon")));
+        Assert.Equal("valid", File.ReadAllText(Path.Combine((await Prepare(mirrored, package)).Directory, "addon.init")));
+        var freshPackage = Package("community.retry", "https://example.test/retry.zip");
+        var calls = 0;
+        using var retry = Client(_ => ++calls == 1 ? Zip(("readme.txt", "invalid")) : Zip(("addon.init", "recovered")));
+        await Assert.ThrowsAsync<IOException>(() => Prepare(retry, freshPackage));
+        Assert.Equal("recovered", File.ReadAllText(Path.Combine((await Prepare(retry, freshPackage)).Directory, "addon.init")));
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task MirrorWithoutDigestInheritsSourceDigest()
+    {
+        var valid = Zip(("addon.init", "expected"));
+        using var http = Client(_ => Zip(("addon.init", "wrong")));
+        var package = Package();
+        var source = package.Versions[0].Platforms[0].Sources[0];
+        source.Sha256 = Convert.ToHexString(SHA256.HashData(valid));
+        source.Mirrors.Add(new() { Url = "https://mirror.test/unverified.zip" });
+        await Assert.ThrowsAsync<IOException>(() => Prepare(http, package));
+    }
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
     private sealed class Handler(Func<HttpRequestMessage, byte[]> body) : HttpMessageHandler
     {

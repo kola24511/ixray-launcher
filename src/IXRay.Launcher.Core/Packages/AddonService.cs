@@ -132,7 +132,19 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         var addon = GetInstalled(profile).FirstOrDefault(a => a.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase))
             ?? throw new IOException("Аддон не установлен в этом профиле");
         if (addon.IsEnabled) throw new IOException("Перед удалением выключите аддон");
-        files.DeleteTree(addon.Directory);
+        var trash = Path.Combine(new ProfileEnvironmentService(dataDirectory).GetProfileDirectory(profile), "removed-addons");
+        files.RequireOwned(Path.Combine(trash, ".check"));
+        Directory.CreateDirectory(trash);
+        // The atomic rename commits removal. A locked file can delay garbage collection,
+        // but cannot leave a partial installed addon or prevent reinstalling it.
+        Directory.Move(addon.Directory, Path.Combine(trash, Guid.NewGuid().ToString("N")));
+        foreach (var pending in Directory.EnumerateDirectories(trash))
+        {
+            if (!Guid.TryParseExact(Path.GetFileName(pending), "N", out _)) continue;
+            try { files.DeleteTree(pending); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     public void ValidateForLaunch(GameProfile profile, string engineVersion, IReadOnlyList<PackageInfo>? catalog = null)
