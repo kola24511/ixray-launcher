@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:IXRay.Launcher.ViewModels"
+        x:Class="IXRay.Launcher.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="IX-Ray Launcher" Width="1120" Height="740" MinWidth="900" MinHeight="650"
+        Background="#141517">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="28" RowSpacing="24">
+        <StackPanel Spacing="6">
+            <TextBlock Text="IX-RAY LAUNCHER" FontSize="26" FontWeight="Bold"/>
+            <TextBlock Text="Тестовые сборки и игровые профили" Foreground="#9DA3AA"/>
+        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="260,*" ColumnSpacing="28">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+                <TextBlock Text="Профили" FontSize="18"/>
+                <ListBox Grid.Row="1" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
+                         DisplayMemberBinding="{Binding DisplayName}"/>
+                <Button Grid.Row="2" Content="Создать профиль" Command="{Binding NewProfileCommand}" HorizontalAlignment="Stretch"/>
+            </Grid>
+            <ScrollViewer Grid.Column="1">
+                <StackPanel Spacing="12" MaxWidth="620" HorizontalAlignment="Stretch">
+                    <TextBlock Text="Настройки профиля" FontSize="22" FontWeight="SemiBold"/>
+                    <TextBlock Text="Имя"/>
+                    <TextBox Text="{Binding ProfileName}" PlaceholderText="Например, ЧН — тест погоды"/>
+                    <TextBlock Text="Игра · cop — ЗП, cs — ЧН, soc — ТЧ"/>
+                    <ComboBox ItemsSource="{Binding Games}" SelectedItem="{Binding GameId}" HorizontalAlignment="Stretch"/>
+                    <TextBlock Text="Папка установленной игры"/>
+                    <TextBox Text="{Binding GamePath}" PlaceholderText="D:\Games\STALKER"/>
+                    <TextBlock Text="Запуск GitHub Actions"/>
+                    <TextBox Text="{Binding WorkflowRunUrl}" PlaceholderText="https://github.com/owner/repo/actions/runs/123"/>
+                    <TextBlock Text="Ссылка сохраняется в профиле. Выбор и загрузка артефактов будут доступны на следующем этапе."
+                               TextWrapping="Wrap" Foreground="#9DA3AA"/>
+                    <Button Content="Сохранить профиль" Command="{Binding SaveProfileCommand}" Margin="0,12,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+        <TextBlock Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap" Foreground="#DBA55B"/>
+    </Grid>
+</Window>
+
