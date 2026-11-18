@@ -63,7 +63,7 @@
                             <TextBlock Text="{Binding ActiveProfileDescription}" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="8">
-                            <Button Content="▶  ЗАПУСТИТЬ" Classes="accent" IsEnabled="False" HorizontalAlignment="Stretch"/>
+                            <Button Content="{Binding LaunchButtonText}" Classes="accent" Command="{Binding LaunchProfileCommand}" HorizontalAlignment="Stretch" ToolTip.Tip="Запуск ЗП в отдельной папке профиля"/>
                             <Button Content="Настроить профиль" Command="{Binding OpenProfileSettingsCommand}" HorizontalAlignment="Stretch"/>
                         </StackPanel>
                     </Grid>
@@ -220,6 +220,10 @@
                                             <Button Grid.Column="1" Content="Авто" Command="{Binding ClearProfileBuildCommand}"/>
                                         </Grid>
                                         <TextBlock Text="{Binding EngineStatus}" TextWrapping="Wrap" Foreground="#8A8F93" FontSize="12"/>
+                                                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Content="Папка профиля" Command="{Binding OpenProfileFolderCommand}"/>
+                                            <Button Content="Логи игры" Command="{Binding OpenProfileLogsCommand}"/>
+                                        </StackPanel>
                                         <TextBlock Text="Ссылка на GitHub Actions"/>
                                         <TextBox Text="{Binding WorkflowRunUrl}"/>
                                         <StackPanel Orientation="Horizontal" Spacing="10">
@@ -247,6 +251,12 @@
         </Grid>
         <Border Grid.Row="2" BorderBrush="#232527" BorderThickness="0,1,0,0" Padding="20,8">
                         <StackPanel Spacing="3">
+                                <Grid IsVisible="{Binding IsPreparingGame}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
+                    <TextBlock Text="{Binding LaunchMessage}"/>
+                    <Button Grid.Column="1" Content="Отмена" Command="{Binding LaunchProfileCancelCommand}"/>
+                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"
+                                 Value="{Binding LaunchPercent}" IsIndeterminate="{Binding IsLaunchIndeterminate}" Foreground="#D9932F"/>
+                </Grid>
                 <TextBlock Text="{Binding CatalogStatus}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
                 <TextBlock Text="{Binding Status}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
             </StackPanel>

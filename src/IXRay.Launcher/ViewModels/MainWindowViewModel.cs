@@ -136,6 +136,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         IsDeletePending = false;
         OnPropertyChanged(nameof(HasSelectedProfile));
+        LaunchProfileCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(ActiveProfileName));
         OnPropertyChanged(nameof(ActiveProfileDescription));
         ProfileName = value?.Name ?? "";

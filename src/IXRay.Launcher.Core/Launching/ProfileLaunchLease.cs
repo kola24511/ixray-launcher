@@ -1,0 +1,57 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace IXRay.Launcher.Core.Launching;
+
+public sealed class ProfileLaunchLease : IDisposable
+{
+    private readonly FileStream lease;
+    private readonly string markerPath;
+    private ProfileLaunchLease(FileStream stream, string marker) { lease = stream; markerPath = marker; }
+
+    public static ProfileLaunchLease Acquire(string dataDirectory, GameProfile profile)
+    {
+        var profileDirectory = new ProfileEnvironmentService(dataDirectory).GetProfileDirectory(profile);
+        var files = new ManagedFiles(dataDirectory);
+        files.RequireOwned(Path.Combine(profileDirectory, "launch.lock"));
+        Directory.CreateDirectory(profileDirectory);
+        FileStream stream;
+        try { stream = new FileStream(Path.Combine(profileDirectory, "launch.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
+        catch (IOException exception) { throw new IOException("Этот профиль уже готовится или запущен в другом окне лаунчера", exception); }
+        var marker = Path.Combine(profileDirectory, "running.json");
+        try
+        {
+            if (File.Exists(marker))
+            {
+                var running = JsonSerializer.Deserialize<RunningGame>(File.ReadAllText(marker))
+                    ?? throw new InvalidDataException("Пустая запись запущенной игры");
+                try
+                {
+                    using var process = Process.GetProcessById(running.ProcessId);
+                    if (!process.HasExited && process.StartTime.ToUniversalTime().Ticks == running.StartTimeUtcTicks)
+                        throw new IOException("Игра этого профиля уже запущена. Сначала закройте её.");
+                }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+                File.Delete(marker);
+            }
+            return new(stream, marker);
+        }
+        catch { stream.Dispose(); throw; }
+    }
+
+    public void MarkStarted(Process process)
+    {
+        var temporary = markerPath + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(new RunningGame(process.Id, process.StartTime.ToUniversalTime().Ticks)));
+        File.Move(temporary, markerPath, true);
+    }
+
+    public void ClearRunningMarker()
+    {
+        if (File.Exists(markerPath)) File.Delete(markerPath);
+    }
+
+    public void Dispose() => lease.Dispose();
+    private sealed record RunningGame(int ProcessId, long StartTimeUtcTicks);
+}

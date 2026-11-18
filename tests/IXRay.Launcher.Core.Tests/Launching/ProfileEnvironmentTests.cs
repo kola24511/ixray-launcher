@@ -1,0 +1,168 @@
+using IXRay.Launcher.Core.Launching;
+using Xunit;
+
+namespace IXRay.Launcher.Core.Tests.Launching;
+
+public sealed class ProfileEnvironmentTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "ixray-environment-tests", Guid.NewGuid().ToString("N"));
+    private string Data => Path.Combine(root, "launcher");
+    private string Game => Path.Combine(root, "steam");
+    private string Engine => Path.Combine(root, "engine");
+    private GameProfile Profile => new() { Id = "cop", Name = "CoP", GameId = "cop", GamePath = Game, GamedataPath = "gamedata" };
+    internal const string FsConfig = "$app_data_root$ = true|false|_appdata_ixray_\\\n$game_data$ = false|true|$fs_root$|gamedata\\\n$arch_dir_addons$ = true|true|$fs_root$|ixr_addons\\\n$logs$ = true|false|$app_data_root$|logs\\\n";
+
+    private void Populate()
+    {
+        Write(Path.Combine(Game, "bin", "xrEngine.exe"), "steam-engine");
+        Write(Path.Combine(Game, "resources", "base.db0"), "steam-data");
+        Write(Path.Combine(Game, "fsgame.ltx"), "steam-fs");
+        Write(Path.Combine(Game, "gamedata", "test.ltx"), "steam-gamedata");
+        Write(Path.Combine(Engine, "bin", "xrEngine.exe"), "ixray-engine");
+        Write(Path.Combine(Engine, "fsgame.ltx"), FsConfig);
+        Write(Path.Combine(Engine, "gamedata", "test.ltx"), "ixray-gamedata");
+    }
+
+    [Fact]
+    public async Task PreparesRuntimeWithOriginalResourcesLinkedAndSteamFilesUnchanged()
+    {
+        Populate();
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, Engine);
+        Assert.Equal("ixray-engine", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
+        Assert.Equal("ixray-gamedata", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
+        Assert.NotNull(new DirectoryInfo(Path.Combine(runtime, "resources")).LinkTarget);
+        Assert.Equal("steam-data", File.ReadAllText(Path.Combine(runtime, "resources", "base.db0")));
+        Assert.Equal("steam-engine", File.ReadAllText(Path.Combine(Game, "bin", "xrEngine.exe")));
+        Assert.Equal("steam-fs", File.ReadAllText(Path.Combine(Game, "fsgame.ltx")));
+        Assert.Equal("steam-gamedata", File.ReadAllText(Path.Combine(Game, "gamedata", "test.ltx")));
+    }
+
+    [Fact]
+    public async Task RebuildPreservesSavesAndProfileAddonsAndDoesNotFollowResourceLinksDuringCleanup()
+    {
+        Populate();
+        var service = new ProfileEnvironmentService(Data);
+        var runtime = await service.PrepareAsync(Profile, Engine);
+        Write(Path.Combine(runtime, "_appdata_ixray_", "savedgames", "test.sav"), "save");
+        Write(Path.Combine(runtime, "ixr_addons", "weather", "addon.init"), "addon");
+        Write(Path.Combine(Engine, "bin", "xrEngine.exe"), "new-engine");
+        await service.PrepareAsync(Profile, Engine);
+        Assert.Equal("save", File.ReadAllText(Path.Combine(runtime, "_appdata_ixray_", "savedgames", "test.sav")));
+        Assert.Equal("addon", File.ReadAllText(Path.Combine(runtime, "ixr_addons", "weather", "addon.init")));
+        Assert.Equal("steam-data", File.ReadAllText(Path.Combine(Game, "resources", "base.db0")));
+        Assert.Equal("new-engine", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
+    }
+
+    [Fact]
+    public async Task ExternalGamedataIsCopiedIntoProfileAndWritesDoNotAffectSource()
+    {
+        Populate();
+        var source = Path.Combine(root, "external-data");
+        Write(Path.Combine(source, "test.ltx"), "external");
+        var profile = Profile;
+        profile.GamedataPath = source;
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine);
+        Write(Path.Combine(runtime, "gamedata", "test.ltx"), "runtime-change");
+        Assert.Equal("external", File.ReadAllText(Path.Combine(source, "test.ltx")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalPackageUsesBundledGamedataWithoutSteamGamedata(bool selectBin)
+    {
+        Populate();
+        Directory.Delete(Path.Combine(Game, "gamedata"), true);
+        var enginePath = selectBin ? Path.Combine(Engine, "bin") : Engine;
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, enginePath, true, Engine);
+        Assert.Equal("ixray-gamedata", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
+    }
+
+    [Fact]
+    public async Task SupportsFlatLocalBinariesAndSeparateLtxDirectory()
+    {
+        Populate();
+        var binaries = Path.Combine(root, "local-bin");
+        Write(Path.Combine(binaries, "xrEngine.exe"), "local");
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, binaries, true, Engine);
+        Assert.Equal("local", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
+        Assert.Equal("steam-gamedata", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
+    }
+
+    [Fact]
+    public async Task FailedPreparationKeepsPreviousRuntime()
+    {
+        Populate();
+        var service = new ProfileEnvironmentService(Data);
+        var runtime = await service.PrepareAsync(Profile, Engine);
+        File.Delete(Path.Combine(Engine, "fsgame.ltx"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.PrepareAsync(Profile, Engine));
+        Assert.Equal("ixray-engine", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
+    }
+
+    [Fact]
+    public async Task CancelledRebuildKeepsPreviousRuntimeAndCleansStaging()
+    {
+        Populate();
+        var service = new ProfileEnvironmentService(Data);
+        var runtime = await service.PrepareAsync(Profile, Engine);
+        Write(Path.Combine(Engine, "bin", "xrEngine.exe"), "new-engine");
+        using var cancellation = new CancellationTokenSource();
+        var progress = new CancelAtGamedata(cancellation);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.PrepareAsync(Profile, Engine,
+            progress: progress, cancellationToken: cancellation.Token));
+        Assert.Equal("ixray-engine", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
+        Assert.Equal("steam-data", File.ReadAllText(Path.Combine(Game, "resources", "base.db0")));
+        Assert.False(Directory.Exists(runtime + ".preparing"));
+    }
+
+    private sealed class CancelAtGamedata(CancellationTokenSource cancellation) : IProgress<LaunchProgress>
+    {
+        public void Report(LaunchProgress progress)
+        {
+            if (progress.Message == "Подготовка геймдаты профиля") cancellation.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task RedirectsWritableAliasesToProfileEvenWhenInputConfigHasExternalPaths()
+    {
+        Populate();
+        File.WriteAllText(Path.Combine(Engine, "fsgame.ltx"), FsConfig.Replace("_appdata_ixray_", "D:\\Steam\\shared")
+            + "$game_saves$ = true|false|D:\\Steam\\saves\\\n");
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, Engine);
+        Assert.DoesNotContain("D:\\Steam", File.ReadAllText(Path.Combine(runtime, "fsgame.ltx")));
+        Assert.NotNull(new DirectoryInfo(Path.Combine(runtime, "_appdata_ixray_")).LinkTarget);
+    }
+
+    [Theory]
+    [InlineData("../steam")]
+    [InlineData("..")]
+    public async Task RejectsProfileIdsThatEscapeManagedDirectory(string id)
+    {
+        Populate();
+        var profile = Profile;
+        profile.Id = id;
+        await Assert.ThrowsAsync<InvalidDataException>(() => new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine));
+    }
+
+    private static void Write(string path, string contents)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, contents);
+    }
+
+    public void Dispose()
+    {
+        // Remove owned directory junctions themselves before recursive deletion of the test fixture.
+        var profiles = Path.Combine(Data, "profiles");
+        if (Directory.Exists(profiles))
+            foreach (var entry in Directory.EnumerateDirectories(profiles, "game*", SearchOption.AllDirectories).ToArray())
+                foreach (var link in new[] { "resources", "patches", "localization", "levels", "mp", "_appdata_ixray_", "ixr_addons" })
+                {
+                    var path = Path.Combine(entry, link);
+                    if (Directory.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) Directory.Delete(path);
+                }
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+}

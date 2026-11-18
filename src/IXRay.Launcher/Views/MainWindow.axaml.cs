@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         if (DataContext is MainWindowViewModel viewModel)
         {
             viewModel.RefreshCatalogCommand.Cancel();
+            viewModel.LaunchProfileCommand.Cancel();
         }
         base.OnClosed(e);
     }
