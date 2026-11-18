@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:IXRay.Launcher.Controls"
         xmlns:vm="using:IXRay.Launcher.ViewModels"
         xmlns:core="using:IXRay.Launcher.Core"
         x:Class="IXRay.Launcher.Views.MainWindow" x:DataType="vm:MainWindowViewModel"
@@ -78,22 +79,8 @@
                         ToolTip.Tip="Закрыть" Click="OnCloseClick"/>
             </Grid>
         </Border>
-        <Grid Grid.Row="1" ColumnDefinitions="260,*">
-            <Border Background="#101113" BorderBrush="#232527" BorderThickness="0,0,1,0">
-                <Grid RowDefinitions="Auto,*,Auto">
-                    <TextBlock Text="ПРОФИЛИ" Classes="label" Margin="20,24,20,16"/>
-                    <Grid Grid.Row="1">
-                        <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
-                                 DisplayMemberBinding="{Binding DisplayName}" Background="Transparent" BorderThickness="0" Margin="10,0"/>
-                        <StackPanel IsVisible="{Binding HasNoProfiles}" Spacing="12" Margin="20,12" VerticalAlignment="Top">
-                            <TextBlock Text="Профилей пока нет" Foreground="#C3C7CA"/>
-                            <TextBlock Text="Создайте профиль игры в настройках." TextWrapping="Wrap" Foreground="#8A8F93" FontSize="12"/>
-                            <Button Content="Создать профиль" Command="{Binding NewProfileCommand}" HorizontalAlignment="Stretch"/>
-                        </StackPanel>
-                    </Grid>
-                    <Button Grid.Row="2" Content="Настройки" Command="{Binding OpenSettingsCommand}" Margin="16" HorizontalAlignment="Stretch"/>
-                </Grid>
-            </Border>
+        <Grid Grid.Row="1" ColumnDefinitions="276,*">
+            <controls:ProfileSidebar/>
             <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*">
                 <Border Padding="24" BorderBrush="#232527" BorderThickness="0,0,0,1" Background="#17191B">
                     <Grid ColumnDefinitions="*,220" ColumnSpacing="20">

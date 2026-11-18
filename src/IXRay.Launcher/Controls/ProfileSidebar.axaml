@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:IXRay.Launcher.Controls"
+             xmlns:core="using:IXRay.Launcher.Core"
+             xmlns:vm="using:IXRay.Launcher.ViewModels"
+             x:Class="IXRay.Launcher.Controls.ProfileSidebar" x:DataType="vm:MainWindowViewModel">
+    <UserControl.Styles>
+        <Style Selector="ListBox.profileList ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Transitions"><Transitions/></Setter>
+        </Style>
+        <Style Selector="ListBox.profileList ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Transitions"><Transitions/></Setter>
+        </Style>
+        <Style Selector="ListBox.profileList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         ListBox.profileList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+        <Style Selector="ListBox.profileList ListBoxItem:pointerover Border.profileRow">
+            <Setter Property="Background" Value="#191B1D"/>
+        </Style>
+        <Style Selector="ListBox.profileList ListBoxItem:selected Border.profileRow">
+            <Setter Property="Background" Value="#1D1F21"/>
+            <Setter Property="BorderBrush" Value="#D9932F"/>
+        </Style>
+        <Style Selector="Button.sidebarAction">
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="#C3C7CA"/>
+        </Style>
+    </UserControl.Styles>
+    <Border Background="#101113" BorderBrush="#232527" BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*,Auto">
+            <TextBlock Text="{Binding Profiles.Count, StringFormat='ПРОФИЛИ · {0:00}'}" FontFamily="Consolas"
+                       FontSize="11" LetterSpacing="1" Foreground="#8A8F93" Margin="18,20,14,12"/>
+            <Panel Grid.Row="1">
+                <ListBox Classes="profileList" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0" Padding="0" Margin="10,0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="core:GameProfile">
+                            <Border BorderBrush="#232527" BorderThickness="0,0,0,1">
+                                <Border Classes="profileRow" BorderThickness="3,0,0,0" Padding="11,13,14,13">
+                                    <Grid ColumnDefinitions="38,*,Auto" ColumnSpacing="12">
+                                        <Border Width="38" Height="38" Background="#17191B" BorderBrush="#2C2F33" BorderThickness="1" Padding="4">
+                                            <Image Source="{Binding GameId, Converter={x:Static controls:ProfileSidebar.GameIcon}}"
+                                                   Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding ., Converter={x:Static controls:ProfileSidebar.ProfileStatus}}" FontFamily="Consolas"
+                                                       Foreground="#8A8F93" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <Ellipse Grid.Column="2" Width="6" Height="6" VerticalAlignment="Center" Fill="#8FBF6A"
+                                                 ToolTip.Tip="Папка игры найдена"
+                                                 IsVisible="{Binding ., Converter={x:Static controls:ProfileSidebar.HasGameFolder}}"/>
+                                        <Border Grid.Column="2" VerticalAlignment="Center" BorderBrush="#34383C" BorderThickness="1" Padding="5,2"
+                                                IsVisible="{Binding GameId, Converter={x:Static controls:ProfileSidebar.IsComingSoon}}">
+                                            <TextBlock Text="СКОРО" FontFamily="Consolas" FontSize="10" Foreground="#8A8F93"/>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel IsVisible="{Binding HasNoProfiles}" Spacing="10" Margin="18,12" VerticalAlignment="Top">
+                    <TextBlock Text="Профилей пока нет" Foreground="#C3C7CA"/>
+                    <Button Content="Создать профиль" Command="{Binding NewProfileCommand}" HorizontalAlignment="Stretch"/>
+                </StackPanel>
+            </Panel>
+            <Border Grid.Row="2" BorderBrush="#232527" BorderThickness="0,1,0,0" Padding="18,16">
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                    <Button Classes="sidebarAction" Command="{Binding OpenSettingsCommand}"
+                            AutomationProperties.Name="Настройки" ToolTip.Tip="Настройки">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE713;"/>
+                    </Button>
+                    <Button Grid.Column="1" Classes="sidebarAction" Tag="Discord" Click="OnCommunityClick"
+                            AutomationProperties.Name="Discord" ToolTip.Tip="Discord">
+                        <PathIcon Width="17" Height="17" Data="M18.59 5.88997C17.36 5.31997 16.05 4.89997 14.67 4.65997C14.5 4.95997 14.3 5.36997 14.17 5.69997C12.71 5.47997 11.26 5.47997 9.83001 5.69997C9.69001 5.36997 9.49001 4.95997 9.32001 4.65997C7.94001 4.89997 6.63001 5.31997 5.40001 5.88997C2.92001 9.62997 2.25001 13.28 2.58001 16.87C4.23001 18.1 5.82001 18.84 7.39001 19.33C7.78001 18.8 8.12001 18.23 8.42001 17.64C7.85001 17.43 7.31001 17.16 6.80001 16.85C6.94001 16.75 7.07001 16.64 7.20001 16.54C10.33 18 13.72 18 16.81 16.54C16.94 16.65 17.07 16.75 17.21 16.85C16.7 17.16 16.15 17.42 15.59 17.64C15.89 18.23 16.23 18.8 16.62 19.33C18.19 18.84 19.79 18.1 21.43 16.87C21.82 12.7 20.76 9.08997 18.61 5.88997H18.59ZM8.84001 14.67C7.90001 14.67 7.13001 13.8 7.13001 12.73C7.13001 11.66 7.88001 10.79 8.84001 10.79C9.80001 10.79 10.56 11.66 10.55 12.73C10.55 13.79 9.80001 14.67 8.84001 14.67ZM15.15 14.67C14.21 14.67 13.44 13.8 13.44 12.73C13.44 11.66 14.19 10.79 15.15 10.79C16.11 10.79 16.87 11.66 16.86 12.73C16.86 13.79 16.11 14.67 15.15 14.67Z"/>
+                    </Button>
+                    <Button Grid.Column="2" Classes="sidebarAction" Content="···" FontFamily="Consolas" FontSize="14"
+                            Tag="GitHub" Click="OnCommunityClick" AutomationProperties.Name="Проект на GitHub" ToolTip.Tip="Проект на GitHub"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>
