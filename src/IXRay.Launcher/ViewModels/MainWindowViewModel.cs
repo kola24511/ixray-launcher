@@ -114,9 +114,11 @@ public partial class MainWindowViewModel : ViewModelBase
     {
     }
 
-    public MainWindowViewModel(ProfileStore profileStore)
+    public MainWindowViewModel(ProfileStore profileStore, System.Net.Http.HttpClient? catalogClient = null, System.Net.Http.HttpClient? addonClient = null)
     {
         store = profileStore;
+        catalogHttp = catalogClient ?? DefaultCatalogHttp;
+        addonHttp = addonClient ?? DefaultAddonHttp;
         LoadBuilds();
         RebuildEngineChoices();
         try

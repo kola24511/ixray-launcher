@@ -92,16 +92,25 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:CatalogEntryViewModel">
                                 <Border BorderBrush="#232527" BorderThickness="0,0,0,1" Padding="12,16" ToolTip.Tip="{Binding Details}">
-                                    <Grid ColumnDefinitions="*,130,170" ColumnSpacing="16">
+                                    <Grid ColumnDefinitions="*,100,150,125" ColumnSpacing="12">
                                         <StackPanel Spacing="5">
                                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                 <TextBlock Text="{Binding Version}" Foreground="#8A8F93"/>
                                             </StackPanel>
                                             <TextBlock Text="{Binding Subtitle}" Foreground="#8A8F93" FontSize="12"/>
                                         </StackPanel>
                                         <TextBlock Grid.Column="1" Text="{Binding Category}" Foreground="#8A8F93" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Grid.Column="2" Text="{Binding Compatibility}" Foreground="#8A8F93" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Compatibility}" Foreground="#8A8F93" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding InstalledState}" Foreground="#C3C7CA" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding IsPackage}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsPackage}">
+                                            <Button Content="{Binding ActionText}" Command="{Binding ActionCommand}" CommandParameter="{Binding}"
+                                                    IsEnabled="{Binding CanManage}" HorizontalAlignment="Stretch" Padding="10,7"/>
+                                            <Button Content="Удалить" Command="{Binding RemoveCommand}" CommandParameter="{Binding}"
+                                                    IsEnabled="{Binding CanRemove}" IsVisible="{Binding ShowRemove}" HorizontalAlignment="Stretch" Padding="10,5"/>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -256,6 +265,12 @@
                     <Button Grid.Column="1" Content="Отмена" Command="{Binding LaunchProfileCancelCommand}"/>
                     <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"
                                  Value="{Binding LaunchPercent}" IsIndeterminate="{Binding IsLaunchIndeterminate}" Foreground="#D9932F"/>
+                </Grid>
+                <Grid IsVisible="{Binding IsAddonBusy}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
+                    <TextBlock Text="{Binding AddonMessage}" TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="1" Content="Отмена" Command="{Binding ManageAddonCancelCommand}"/>
+                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"
+                                 Value="{Binding AddonPercent}" IsIndeterminate="{Binding IsAddonIndeterminate}" Foreground="#D9932F"/>
                 </Grid>
                 <TextBlock Text="{Binding CatalogStatus}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
                 <TextBlock Text="{Binding Status}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>

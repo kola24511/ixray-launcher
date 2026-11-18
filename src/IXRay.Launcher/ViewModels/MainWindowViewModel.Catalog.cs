@@ -17,7 +17,8 @@ namespace IXRay.Launcher.ViewModels;
 
 public partial class MainWindowViewModel
 {
-    private static readonly HttpClient CatalogHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private static readonly HttpClient DefaultCatalogHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private readonly HttpClient catalogHttp;
     private RepositorySnapshot? repository;
     public ObservableCollection<PlatformInfo> Games { get; } = [];
     public ObservableCollection<CatalogEntryViewModel> CatalogPackages { get; } = [];
@@ -43,8 +44,8 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(EmptyTitle));
         try
         {
-            var catalogTask = new RepositoryService(CatalogHttp, store.DirectoryPath).LoadAsync(true, cancellationToken);
-            var engineTask = new EngineReleaseService(CatalogHttp, store.DirectoryPath).LoadAsync(cancellationToken);
+            var catalogTask = new RepositoryService(catalogHttp, store.DirectoryPath).LoadAsync(true, cancellationToken);
+            var engineTask = new EngineReleaseService(catalogHttp, store.DirectoryPath).LoadAsync(cancellationToken);
             var result = await catalogTask;
 
             CatalogStatus = result.Message;
@@ -119,23 +120,52 @@ public partial class MainWindowViewModel
         CatalogPackages.Clear();
         CatalogBuilds.Clear();
         var gameId = CatalogGameId;
-        if (repository is not null && !string.IsNullOrEmpty(gameId))
+        System.Collections.Generic.IReadOnlyList<InstalledAddon> installedAddons = [];
+        var addonReadFailed = false;
+        if (SelectedProfile is { } selected)
+        {
+            try { installedAddons = new AddonService(addonHttp, store.DirectoryPath).GetInstalled(selected); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                addonReadFailed = true;
+                Status = "Не удалось прочитать аддоны профиля — " + exception.Message;
+            }
+        }
+        if (!string.IsNullOrEmpty(gameId))
         {
             var engine = SelectedProfile is { } profile && profile.GameId == gameId
                 ? GetEngineVersion(profile)
                 : "";
-            foreach (var package in repository.Packages.Official
-                         .Where(package => CatalogQuery.PackageSupportsGame(package, gameId))
+            var definitions = (repository?.Packages.Official ?? []).Concat(installedAddons
+                .Where(addon => SelectedProfile?.GameId == gameId && repository?.Packages.Official.Any(p => p.Id.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)) != true)
+                .Select(addon => new PackageInfo { Id = addon.PackageId, Name = addon.PackageId, Author = "Установлено в профиле" }));
+            foreach (var package in definitions
+                         .Where(package => CatalogQuery.PackageSupportsGame(package, gameId)
+                             || (SelectedProfile?.GameId == gameId && installedAddons.Any(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase))))
                          .Where(package => MatchesSearch(package.Name, package.Author, package.Category)))
             {
                 var version = CatalogQuery.LatestPackageVersion(package, gameId, engine);
                 var platform = version is null ? null : PackagePlatformResolver.ResolveForGame(package, version, gameId);
                 var details = platform is null ? "Для этой игры и движка нет подходящей версии"
                     : $"Зависимости: {string.Join(", ", platform.Dependencies)}\nИсточники: {string.Join("\n", platform.Sources.Select(source => source.Url))}";
+                var installed = installedAddons.FirstOrDefault(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase));
+                var profileMatches = SelectedProfile?.GameId == gameId;
+                var idle = !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !addonReadFailed;
                 CatalogPackages.Add(new(package.Name, version?.Version ?? "—", package.Author, package.Category,
-                    CompatibilityText(version is not null, engine), details));
+                    CompatibilityText(version is not null, engine), details)
+                {
+                    IsPackage = true, PackageId = package.Id, ProfileId = SelectedProfile?.Id ?? "",
+                    InstalledState = !profileMatches ? "Выберите профиль этой игры"
+                        : installed is null ? "Не установлен"
+                        : (installed.IsEnabled ? "Включён · " : "Установлен · ") + installed.Version,
+                    ActionText = installed is null ? "Скачать" : installed.IsEnabled ? "Выключить" : "Включить",
+                    CanManage = profileMatches && idle && (installed?.IsEnabled == true || (version is not null && engine.Length > 0)),
+                    ShowRemove = profileMatches && installed is { IsEnabled: false },
+                    CanRemove = profileMatches && idle && installed is { IsEnabled: false },
+                    ActionCommand = ManageAddonCommand, RemoveCommand = RemoveAddonCommand
+                });
             }
-            foreach (var build in repository.Builds.Builds
+            foreach (var build in (repository?.Builds.Builds ?? [])
                          .Where(build => CatalogQuery.SupportsGame(build.SupportedGameIds, gameId))
                          .Where(build => MatchesSearch(build.Name, build.Author, build.Category)))
             {

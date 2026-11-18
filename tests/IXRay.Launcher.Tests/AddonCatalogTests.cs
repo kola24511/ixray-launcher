@@ -1,0 +1,99 @@
+using System.IO.Compression;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using IXRay.Launcher.Core;
+using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Packages;
+using IXRay.Launcher.ViewModels;
+using Xunit;
+
+namespace IXRay.Launcher.Tests;
+
+public sealed class AddonCatalogTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "ixray-addon-ui-tests", Guid.NewGuid().ToString("N"));
+    private readonly GameProfile profile = new() { Id = "cop", Name = "CoP", GameId = "cop" };
+    private readonly PackageInfo package = new() { Id = "community.weather", Name = "Weather", SupportedGameIds = ["cop"], Versions = [new() { Version = "1.0", Platforms = [new() { GameId = "cop", Sources = [new() { Url = "https://example.test/addon.zip" }] }] }] };
+    private readonly List<PackageInfo> catalog = [];
+    private readonly HttpClient http;
+    private TaskCompletionSource? archiveStarted;
+    private TaskCompletionSource? releaseArchive;
+    public AddonCatalogTests() { catalog.Add(package); http = new HttpClient(new Handler(this)); }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InstalledAddonRemainsManageableAfterCatalogRemovalOrWithdrawnSupport(bool withdrawSupport)
+    {
+        var store = new ProfileStore(root); store.Save([profile]);
+        var service = new AddonService(http, root);
+        await service.InstallAsync(profile, catalog, package.Id, "r1.3.6");
+        service.SetEnabled(profile, catalog, package.Id, true, "r1.3.6");
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        Assert.Equal("Выключить", Assert.Single(vm.CatalogPackages).ActionText);
+        if (withdrawSupport) { package.SupportedGameIds = ["cs"]; package.Versions[0].Platforms[0].GameId = "cs"; }
+        else catalog.Clear();
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        var row = Assert.Single(vm.CatalogPackages);
+        Assert.True(row.CanManage);
+        Assert.Equal("Выключить", row.ActionText);
+        await vm.ManageAddonCommand.ExecuteAsync(row);
+        Assert.False(Assert.Single(service.GetInstalled(profile)).IsEnabled);
+        var disabled = Assert.Single(vm.CatalogPackages);
+        Assert.True(disabled.CanRemove);
+        await vm.RemoveAddonCommand.ExecuteAsync(disabled);
+        Assert.Empty(service.GetInstalled(profile));
+    }
+
+    [Fact]
+    public async Task SwitchingProfilesDuringDownloadKeepsInstallationInOriginalProfile()
+    {
+        var second = new GameProfile { Id = "second", Name = "Second", GameId = "cop" };
+        var store = new ProfileStore(root); store.Save([profile, second]);
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        archiveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        releaseArchive = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var operation = vm.ManageAddonCommand.ExecuteAsync(Assert.Single(vm.CatalogPackages));
+        await archiveStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.SelectedProfile = vm.Profiles.Single(p => p.Id == second.Id);
+        releaseArchive.SetResult();
+        await operation;
+        var service = new AddonService(http, root);
+        Assert.Single(service.GetInstalled(profile));
+        Assert.Empty(service.GetInstalled(second));
+        Assert.False(vm.IsAddonBusy);
+    }
+    private byte[] Archive()
+    {
+        using var data = new MemoryStream();
+        using (var archive = new ZipArchive(data, ZipArchiveMode.Create, true))
+        { using var writer = new StreamWriter(archive.CreateEntry("addon.init").Open()); writer.Write("addon"); }
+        return data.ToArray();
+    }
+    private sealed class Handler(AddonCatalogTests owner) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.Host == "example.test")
+            {
+                owner.archiveStarted?.TrySetResult();
+                if (owner.releaseArchive is not null) await owner.releaseArchive.Task.WaitAsync(token);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(owner.Archive()) };
+            }
+            var fileName = request.RequestUri.AbsolutePath.Split('/').Last();
+            var json = fileName switch
+            {
+                "platforms.json" => """{"platforms":[{"id":"cop","name":"CoP"}]}""",
+                "packages.json" => JsonSerializer.Serialize(new PackagesRoot { Official = owner.catalog }),
+                "builds.json" => """{"builds":[]}""",
+                _ => """[{"tag_name":"r1.3.6","draft":false,"prerelease":false,"assets":[{"name":"ixray-1.6-r1.3.6-engine-x64-game-cop.zip","browser_download_url":"https://example.test/engine.zip"}]}]"""
+            };
+            if (fileName.EndsWith(".json")) json = JsonSerializer.Serialize(new { content = Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }
+    }
+    public void Dispose() { http.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, true); }
+}

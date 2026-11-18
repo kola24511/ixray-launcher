@@ -30,8 +30,14 @@ public partial class MainWindowViewModel
     [ObservableProperty] private bool isLaunchIndeterminate = true;
 
     public string LaunchButtonText => IsPreparingGame ? "ПОДГОТОВКА…" : IsGameRunning ? "ИГРА ЗАПУЩЕНА" : "▶  ЗАПУСТИТЬ";
-    private bool CanLaunchProfile() => SelectedProfile?.GameId == "cop" && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading;
-    partial void OnIsCatalogLoadingChanged(bool value) => LaunchProfileCommand.NotifyCanExecuteChanged();
+    private bool CanLaunchProfile() => SelectedProfile?.GameId == "cop" && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !IsAddonBusy;
+    partial void OnIsCatalogLoadingChanged(bool value)
+    {
+        LaunchProfileCommand.NotifyCanExecuteChanged();
+        RebuildCatalog();
+    }
+    partial void OnIsPreparingGameChanged(bool value) => RebuildCatalog();
+    partial void OnIsGameRunningChanged(bool value) => RebuildCatalog();
 
     [RelayCommand(CanExecute = nameof(CanLaunchProfile), IncludeCancelCommand = true)]
     private async Task LaunchProfileAsync(CancellationToken cancellationToken)
@@ -67,7 +73,7 @@ public partial class MainWindowViewModel
         try
         {
             var session = await Task.Run(() => new GameLaunchService(LaunchHttp, store.DirectoryPath)
-                .StartAsync(profile, release, local, progress, cancellationToken), cancellationToken);
+                .StartAsync(profile, release, local, progress, cancellationToken, repository?.Packages.Official), cancellationToken);
             runningGame = session;
             IsGameRunning = true;
             Status = $"Запущен профиль «{profile.Name}» · PID {session.Process.Id}";
