@@ -1,0 +1,136 @@
+using System.Text.Json;
+using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Packages;
+
+namespace IXRay.Launcher.Core.Collections;
+
+public sealed class CollectionService(HttpClient http, string dataDirectory)
+{
+    private readonly ManagedFiles files = new(dataDirectory);
+    private string ProfileRoot(GameProfile profile) => new ProfileEnvironmentService(dataDirectory).GetProfileDirectory(profile);
+    private string ReceiptPath(GameProfile profile, string id)
+    {
+        var path = Path.Combine(ProfileRoot(profile), "collections", AddonNames.Hash(id) + ".json");
+        files.RequireOwned(path);
+        return path;
+    }
+
+    public IReadOnlyList<InstalledCollection> GetInstalled(GameProfile profile)
+    {
+        // Reading addon state also recovers an interrupted transaction under the lease.
+        _ = new AddonService(http, dataDirectory).GetInstalled(profile);
+        var directory = Path.Combine(ProfileRoot(profile), "collections");
+        files.RequireOwned(Path.Combine(directory, ".check"));
+        if (!Directory.Exists(directory)) return [];
+        var result = new List<InstalledCollection>();
+        foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
+        {
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Запись сборки не должна быть ссылкой");
+            InstalledCollection receipt;
+            try { receipt = JsonSerializer.Deserialize<InstalledCollection>(File.ReadAllText(path)) ?? throw new JsonException(); }
+            catch (JsonException exception) { throw new IOException("Повреждена запись установленной сборки: " + path, exception); }
+            if (string.IsNullOrWhiteSpace(receipt.BuildId) || string.IsNullOrWhiteSpace(receipt.Version) || receipt.Packages is null
+                || receipt.Packages.Count == 0 || Path.GetFileName(path) != AddonNames.Hash(receipt.BuildId) + ".json")
+                throw new IOException("Некорректная запись установленной сборки: " + path);
+            result.Add(receipt);
+        }
+        return result;
+    }
+
+    public async Task<InstalledCollection> InstallAsync(GameProfile profile, BuildInfo build, string version, IReadOnlyList<PackageInfo> catalog,
+        string engineVersion, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
+        var addons = new AddonService(http, dataDirectory);
+        var installed = addons.GetInstalled(profile);
+        var plan = CollectionPlanner.Create(profile, build, version, catalog, engineVersion, installed);
+        var root = ProfileRoot(profile);
+        var activeRoot = Path.Combine(root, "addons");
+        files.RequireOwned(Path.Combine(activeRoot, ".check"));
+        var descriptions = plan.Packages.ToDictionary(p => p.Package.Id,
+            p => !p.NeedsPayload ? p.Existing! : AddonService.Describe(profile, p.Package, p.Version, p.Platform, catalog, AddonNames.Natural(p.Package), "collection:" + build.Id),
+            StringComparer.OrdinalIgnoreCase);
+        ValidatePlan(profile, plan, descriptions, installed, catalog, engineVersion, activeRoot);
+        var stageRelative = "collection-staging/" + Guid.NewGuid().ToString("N");
+        var stage = Path.Combine(root, stageRelative);
+        files.RequireOwned(Path.Combine(stage, ".check"));
+        Directory.CreateDirectory(stage);
+        var transaction = new CollectionTransaction(dataDirectory, root);
+        try
+        {
+            var moves = new List<CollectionMove>();
+            for (var index = 0; index < plan.Packages.Count; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var item = plan.Packages[index];
+                var description = descriptions[item.Package.Id];
+                string source;
+                if (!item.NeedsPayload && item.Existing is not null)
+                {
+                    if (item.Existing.IsEnabled) continue;
+                    source = item.Existing.Directory;
+                }
+                else
+                {
+                    progress?.Report(new($"Подготовка аддона {index + 1}/{plan.Packages.Count} · {item.Package.Name}"));
+                    var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(item.Package, item.Version, item.Platform, progress, cancellationToken);
+                    source = Path.Combine(stage, AddonNames.Hash(item.Package.Id));
+                    await files.CopyTreeAsync(payload.Directory, source, cancellationToken);
+                    description = description with { FolderName = payload.FolderName };
+                    descriptions[item.Package.Id] = description;
+                    await File.WriteAllTextAsync(Path.Combine(source, AddonService.ReceiptName), JsonSerializer.Serialize(description), cancellationToken);
+                }
+                if (item.NeedsPayload && item.Existing is not null)
+                    moves.Add(new(Relative(root, item.Existing.Directory), stageRelative + "/previous-" + AddonNames.Hash(item.Package.Id)));
+                var destination = Path.Combine(activeRoot, description.FolderName);
+                moves.Add(new(Relative(root, source), Relative(root, destination)));
+            }
+            // Payloads can declare a native name that differs from the manifest/repository name.
+            ValidatePlan(profile, plan, descriptions, installed, catalog, engineVersion, activeRoot);
+            var receipt = new InstalledCollection
+            {
+                BuildId = build.Id, Name = build.Name, Version = plan.Version, GameId = profile.GameId, AppliedAt = DateTimeOffset.UtcNow,
+                Packages = plan.Packages.Select(p => new BuildPackageReference { Id = p.Package.Id, Version = p.Version.Version }).ToList()
+            };
+            var stagedReceipt = Path.Combine(stage, "collection.json");
+            await File.WriteAllTextAsync(stagedReceipt, JsonSerializer.Serialize(receipt), cancellationToken);
+            var destinationReceipt = ReceiptPath(profile, build.Id);
+            if (File.Exists(destinationReceipt)) moves.Add(new(Relative(root, destinationReceipt), stageRelative + "/previous-collection.json", true));
+            moves.Add(new(Relative(root, stagedReceipt), Relative(root, destinationReceipt), true));
+            progress?.Report(new("Применение сборки"));
+            cancellationToken.ThrowIfCancellationRequested();
+            transaction.Apply(stageRelative, moves, progress, cancellationToken);
+            progress?.Report(new("Сборка установлена · " + build.Name, 100));
+            return receipt;
+        }
+        finally
+        {
+            // A failed rollback retains its journal and staging data for the next recovery attempt.
+            if (!transaction.IsPending) files.DeleteTree(stage);
+        }
+    }
+
+    private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+
+    private static void ValidatePlan(GameProfile profile, CollectionPlan plan, IReadOnlyDictionary<string, InstalledAddon> descriptions,
+        IReadOnlyList<InstalledAddon> installed, IReadOnlyList<PackageInfo> catalog, string engineVersion, string activeRoot)
+    {
+        var ids = descriptions.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var desired = installed.Where(a => a.IsEnabled && !ids.Contains(a.PackageId)).Concat(descriptions.Values)
+            .Select(a => a with { IsEnabled = true, Directory = Path.Combine(activeRoot, a.FolderName) }).ToList();
+        if (desired.GroupBy(a => a.FolderName, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
+            throw new IOException("Аддоны сборки или профиля используют одинаковые имена папок");
+        foreach (var addon in desired) AddonService.Validate(addon, profile, engineVersion, desired, activeRoot, catalog);
+        if (!Directory.Exists(activeRoot)) return;
+        var managed = installed.Where(a => a.IsEnabled).Select(a => a.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var manual = Directory.EnumerateFileSystemEntries(activeRoot).Where(path => !managed.Contains(path)).Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in plan.Packages)
+        {
+            var description = descriptions[item.Package.Id];
+            if (AddonNames.Aliases(item.Package).Append(description.FolderName).Any(name => manual.Contains(name)))
+                throw new IOException("Ручной аддон уже занимает имя пакета сборки: " + item.Package.Name + ". Его файлы сохранены.");
+        }
+    }
+}

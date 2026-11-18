@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using IXRay.Launcher.Core.Collections;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -35,6 +36,7 @@ public sealed class ProfileLaunchLease : IDisposable
                 catch (InvalidOperationException) { }
                 File.Delete(marker);
             }
+            new CollectionTransaction(dataDirectory, profileDirectory).Recover();
             return new(stream, marker);
         }
         catch { stream.Dispose(); throw; }

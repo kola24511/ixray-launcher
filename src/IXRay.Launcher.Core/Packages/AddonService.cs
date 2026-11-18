@@ -1,4 +1,5 @@
 using System.Text.Json;
+using IXRay.Launcher.Core.Collections;
 using IXRay.Launcher.Core.Engine;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
@@ -154,7 +155,17 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         foreach (var addon in active) Validate(addon, profile, engineVersion, active, paths.Active, catalog ?? []);
     }
 
-    private static void Validate(InstalledAddon addon, GameProfile profile, string engineVersion, IReadOnlyList<InstalledAddon> active,
+    internal static InstalledAddon Describe(GameProfile profile, PackageInfo package, PackageVersion version, PackagePlatform platform,
+        IReadOnlyList<PackageInfo> catalog, string folderName, string origin = "manual") => new()
+    {
+        PackageId = package.Id, Version = version.Version, GameId = profile.GameId, FolderName = folderName, Origin = origin,
+        EngineSupport = version.EngineSupport ?? package.EngineSupport,
+        Dependencies = platform.Dependencies.ToList(), Conflicts = package.Conflicts.ToList(),
+        ConflictFolderNames = catalog.Where(other => package.Conflicts.Contains(other.Id, StringComparer.OrdinalIgnoreCase)
+            || other.Conflicts.Contains(package.Id, StringComparer.OrdinalIgnoreCase))
+            .SelectMany(AddonNames.Aliases).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+    };
+    internal static void Validate(InstalledAddon addon, GameProfile profile, string engineVersion, IReadOnlyList<InstalledAddon> active,
         string activeRoot, IReadOnlyList<PackageInfo> catalog)
     {
         if (!addon.GameId.Equals(profile.GameId, StringComparison.OrdinalIgnoreCase)
