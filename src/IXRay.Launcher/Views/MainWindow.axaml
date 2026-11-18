@@ -103,9 +103,9 @@
                                         <TextBlock Grid.Column="1" Text="{Binding Category}" Foreground="#8A8F93" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                         <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Compatibility}" Foreground="#8A8F93" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding InstalledState}" Foreground="#C3C7CA" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding IsPackage}"/>
+                                            <TextBlock Text="{Binding InstalledState}" Foreground="#C3C7CA" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding ShowActions}"/>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="3" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsPackage}">
+                                        <StackPanel Grid.Column="3" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowActions}">
                                             <Button Content="{Binding ActionText}" Command="{Binding ActionCommand}" CommandParameter="{Binding}"
                                                     IsEnabled="{Binding CanManage}" HorizontalAlignment="Stretch" Padding="10,7"/>
                                             <Button Content="Удалить" Command="{Binding RemoveCommand}" CommandParameter="{Binding}"
@@ -268,12 +268,12 @@
                 </Grid>
                 <Grid IsVisible="{Binding IsAddonBusy}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
                     <TextBlock Text="{Binding AddonMessage}" TextTrimming="CharacterEllipsis"/>
-                    <Button Grid.Column="1" Content="Отмена" Command="{Binding ManageAddonCancelCommand}"/>
+                    <Button Grid.Column="1" Content="Отмена" Command="{Binding CancelPackageOperationCommand}"/>
                     <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"
                                  Value="{Binding AddonPercent}" IsIndeterminate="{Binding IsAddonIndeterminate}" Foreground="#D9932F"/>
                 </Grid>
                 <TextBlock Text="{Binding CatalogStatus}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding Status}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding Status}" ToolTip.Tip="{Binding Status}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </Border>
     </Grid>

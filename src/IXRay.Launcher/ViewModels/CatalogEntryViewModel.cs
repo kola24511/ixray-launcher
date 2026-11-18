@@ -8,6 +8,9 @@ public sealed record CatalogEntryViewModel(
     public string PackageId { get; init; } = "";
     public string ProfileId { get; init; } = "";
     public bool IsPackage { get; init; }
+    public bool IsCollection { get; init; }
+    public string BuildId { get; init; } = "";
+    public bool ShowActions => IsPackage || IsCollection;
     public string InstalledState { get; init; } = "";
     public string ActionText { get; init; } = "Скачать";
     public bool CanManage { get; init; }

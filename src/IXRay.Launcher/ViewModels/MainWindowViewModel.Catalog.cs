@@ -12,6 +12,7 @@ using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Engine;
 using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.Core.Repository;
+using IXRay.Launcher.Core.Collections;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -122,6 +123,8 @@ public partial class MainWindowViewModel
         var gameId = CatalogGameId;
         System.Collections.Generic.IReadOnlyList<InstalledAddon> installedAddons = [];
         var addonReadFailed = false;
+        var collectionReadFailed = false;
+        System.Collections.Generic.IReadOnlyList<InstalledCollection> installedCollections = [];
         if (SelectedProfile is { } selected)
         {
             try { installedAddons = new AddonService(addonHttp, store.DirectoryPath).GetInstalled(selected); }
@@ -129,6 +132,15 @@ public partial class MainWindowViewModel
             {
                 addonReadFailed = true;
                 Status = "Не удалось прочитать аддоны профиля — " + exception.Message;
+            }
+        }
+        if (SelectedProfile is { } collectionProfile)
+        {
+            try { installedCollections = new CollectionService(addonHttp, store.DirectoryPath).GetInstalled(collectionProfile); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                collectionReadFailed = true;
+                Status = "Не удалось прочитать сборки профиля — " + exception.Message;
             }
         }
         if (!string.IsNullOrEmpty(gameId))
@@ -165,16 +177,33 @@ public partial class MainWindowViewModel
                     ActionCommand = ManageAddonCommand, RemoveCommand = RemoveAddonCommand
                 });
             }
-            foreach (var build in (repository?.Builds.Builds ?? [])
-                         .Where(build => CatalogQuery.SupportsGame(build.SupportedGameIds, gameId))
+            var buildDefinitions = (repository?.Builds.Builds ?? []).Concat(installedCollections
+                .Where(receipt => SelectedProfile?.GameId == gameId && repository?.Builds.Builds.Any(b => b.Id.Equals(receipt.BuildId, StringComparison.OrdinalIgnoreCase)) != true)
+                .Select(receipt => new BuildInfo { Id = receipt.BuildId, Name = receipt.Name, SupportedGameIds = [receipt.GameId] }));
+            foreach (var build in buildDefinitions
+                         .Where(build => CatalogQuery.SupportsGame(build.SupportedGameIds, gameId)
+                             || (SelectedProfile?.GameId == gameId && installedCollections.Any(r => r.BuildId.Equals(build.Id, StringComparison.OrdinalIgnoreCase))))
                          .Where(build => MatchesSearch(build.Name, build.Author, build.Category)))
             {
                 var version = CatalogQuery.LatestBuildVersion(build, engine);
-                var details = version is null ? "Нет подходящей версии"
-                    : string.Join("\n", version.Packages.Select(package => $"{package.Id} · {package.Version}"));
-                CatalogBuilds.Add(new(build.Name, version?.Version ?? "—",
-                    $"{version?.Packages.Count ?? 0} аддонов", build.Category,
-                    CompatibilityText(version is not null, engine), details));
+                var receipt = installedCollections.FirstOrDefault(r => r.BuildId.Equals(build.Id, StringComparison.OrdinalIgnoreCase));
+                var complete = receipt?.IsComplete(installedAddons) == true;
+                var current = complete && (version is null || receipt!.Version == version.Version);
+                var contents = version?.Packages ?? receipt?.Packages ?? [];
+                var details = string.Join("\n", contents.Select(package => $"{package.Id} · {package.Version}"));
+                var profileMatches = SelectedProfile?.GameId == gameId;
+                var idle = !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !addonReadFailed && !collectionReadFailed;
+                CatalogBuilds.Add(new(build.Name, version?.Version ?? receipt?.Version ?? "—",
+                    $"{contents.Count} аддонов", build.Category, CompatibilityText(version is not null, engine), details)
+                {
+                    IsCollection = true, BuildId = build.Id, ProfileId = SelectedProfile?.Id ?? "",
+                    InstalledState = !profileMatches ? "Выберите профиль этой игры" : receipt is null ? "Не установлена"
+                        : complete ? "Установлена · " + receipt.Version : "Требуется восстановление · " + receipt.Version,
+                    ActionText = current ? "Установлена" : receipt is null ? "Установить"
+                        : receipt.Version == version?.Version ? "Восстановить" : "Обновить",
+                    CanManage = profileMatches && idle && !current && version is not null && engine.Length > 0,
+                    ActionCommand = InstallCollectionCommand
+                });
             }
         }
         OnPropertyChanged(nameof(PackagesTabLabel));
