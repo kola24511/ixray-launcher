@@ -4,6 +4,7 @@
         xmlns:core="using:IXRay.Launcher.Core"
         x:Class="IXRay.Launcher.Views.MainWindow" x:DataType="vm:MainWindowViewModel"
         Title="IX-Ray Launcher" Width="1280" Height="780" MinWidth="1000" MinHeight="680"
+        Icon="/Assets/app.ico" WindowDecorations="None"
         Background="#141517" Foreground="#E7E8EA">
     <Window.Styles>
         <Style Selector="Button">
@@ -32,10 +33,50 @@
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="FontWeight" Value="Bold"/>
         </Style>
+        <Style Selector="Button.caption">
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="#8A8F93"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#2A2D31"/>
+            <Setter Property="TextElement.Foreground" Value="#F2F3F4"/>
+        </Style>
+        <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#7A2E2A"/>
+        </Style>
+        <Style Selector="Border.resizeHandle">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="Window:maximized Grid#ResizeHandles">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
     </Window.Styles>
-    <Grid RowDefinitions="42,*,Auto">
-        <Border Background="#0E0F10" BorderBrush="#232527" BorderThickness="0,0,0,1" Padding="20,0">
-            <TextBlock Text="IX-RAY LAUNCHER" Classes="label" VerticalAlignment="Center" Foreground="#C3C7CA"/>
+    <Grid RowDefinitions="38,*,Auto">
+        <Border Background="#0E0F10" BorderBrush="#232527" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,44,44,44">
+                <Border Background="Transparent" PointerPressed="OnTitlebarPointerPressed">
+                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <Image Source="/Assets/logo-top.png" Width="16" Height="16" VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                        <TextBlock Text="IX-RAY LAUNCHER" FontFamily="Consolas" FontSize="12" FontWeight="Medium" Margin="0,4,0,0"
+                                   LetterSpacing="0.7" Foreground="#A7ACB0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+                <Button Grid.Column="1" Classes="caption" Content="—" AutomationProperties.Name="Свернуть"
+                        ToolTip.Tip="Свернуть" Click="OnMinimizeClick"/>
+                <Button Grid.Column="2" Classes="caption" Content="▢" AutomationProperties.Name="Развернуть или восстановить"
+                        ToolTip.Tip="Развернуть или восстановить" Click="OnMaximizeClick"/>
+                <Button Grid.Column="3" Classes="caption close" Content="✕" AutomationProperties.Name="Закрыть"
+                        ToolTip.Tip="Закрыть" Click="OnCloseClick"/>
+            </Grid>
         </Border>
         <Grid Grid.Row="1" ColumnDefinitions="260,*">
             <Border Background="#101113" BorderBrush="#232527" BorderThickness="0,0,1,0">
@@ -276,5 +317,15 @@
                 <TextBlock Text="{Binding Status}" ToolTip.Tip="{Binding Status}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </Border>
+        <Grid x:Name="ResizeHandles" Grid.RowSpan="3" RowDefinitions="5,*,5" ColumnDefinitions="5,*,5">
+            <Border Classes="resizeHandle" Tag="NorthWest" Cursor="TopLeftCorner" PointerPressed="OnResizePointerPressed"/>
+            <Border Classes="resizeHandle" Grid.Column="1" Tag="North" Cursor="SizeNorthSouth" PointerPressed="OnResizePointerPressed"/>
+            <Border Classes="resizeHandle" Grid.Column="2" Tag="NorthEast" Cursor="TopRightCorner" PointerPressed="OnResizePointerPressed"/>
+            <Border Classes="resizeHandle" Grid.Row="1" Tag="West" Cursor="SizeWestEast" PointerPressed="OnResizePointerPressed"/>
+            <Border Classes="resizeHandle" Grid.Row="1" Grid.Column="2" Tag="East" Cursor="SizeWestEast" PointerPressed="OnResizePointerPressed"/>
+            <Border Classes="resizeHandle" Grid.Row="2" Tag="SouthWest" Cursor="BottomLeftCorner" PointerPressed="OnResizePointerPressed"/>
+            <Border Classes="resizeHandle" Grid.Row="2" Grid.Column="1" Tag="South" Cursor="SizeNorthSouth" PointerPressed="OnResizePointerPressed"/>
+            <Border Classes="resizeHandle" Grid.Row="2" Grid.Column="2" Tag="SouthEast" Cursor="BottomRightCorner" PointerPressed="OnResizePointerPressed"/>
+        </Grid>
     </Grid>
 </Window>
