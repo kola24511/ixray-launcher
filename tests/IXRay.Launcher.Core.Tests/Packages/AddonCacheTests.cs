@@ -1,0 +1,98 @@
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Packages;
+using Xunit;
+
+namespace IXRay.Launcher.Core.Tests.Packages;
+
+public sealed class AddonCacheTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "ixray-addon-cache-tests", Guid.NewGuid().ToString("N"));
+    internal static PackageInfo Package(string id = "community.weather", string url = "https://codeload.github.com/team/weather/zip/refs/tags/v1")
+        => new() { Id = id, Name = id, SupportedGameIds = ["cop, cs"], Versions = [new() { Version = "1.0", EngineSupport = new() { Min = "r1.3" }, Platforms = [new() { GameId = "cop", Sources = [new() { Url = url }] }] }] };
+    internal static byte[] Zip(params (string Name, string Content)[] entries)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
+            foreach (var entry in entries)
+            { using var writer = new StreamWriter(archive.CreateEntry(entry.Name).Open()); writer.Write(entry.Content); }
+        return stream.ToArray();
+    }
+    internal static HttpClient Client(Func<HttpRequestMessage, byte[]> body) => new(new Handler(body));
+    private Task<AddonPayload> Prepare(HttpClient http, PackageInfo package, CancellationToken token = default)
+        => new AddonCacheService(http, root).PrepareAsync(package, package.Versions[0], package.Versions[0].Platforms[0], cancellationToken: token);
+
+    [Fact]
+    public async Task WrappedRepositoryIsNormalizedAndSharedAcrossProfilesAndGames()
+    {
+        var calls = 0;
+        using var http = Client(_ => { calls++; return Zip(("weather-v1/addon.init", "addon"), ("weather-v1/configs/test.ltx", "data")); });
+        var package = Package();
+        var first = await Prepare(http, package);
+        package.Versions[0].Platforms[0].GameId = "cs";
+        var second = await Prepare(http, package);
+        Assert.Equal("weather", first.FolderName);
+        Assert.Equal(first, second);
+        Assert.Equal(1, calls);
+        Assert.Equal("data", File.ReadAllText(Path.Combine(first.Directory, "configs", "test.ltx")));
+    }
+
+    [Theory]
+    [InlineData("", "st-cop-3.7")]
+    [InlineData("custom-weapons", "custom-weapons")]
+    public async Task NativeAddonFolderAndManifestOverrideArePreserved(string folderOverride, string expected)
+    {
+        using var http = Client(_ => Zip(("repo/ixr_addons/st-cop-3.7/addon.init", "addon")));
+        var package = Package("community.st-cop-3.7"); package.FolderName = folderOverride;
+        Assert.Equal(expected, (await Prepare(http, package)).FolderName);
+    }
+
+    [Fact]
+    public async Task ChecksumMismatchFallsBackToVerifiedMirror()
+    {
+        var valid = Zip(("addon.init", "verified"));
+        var calls = 0;
+        using var http = Client(request => { calls++; return request.RequestUri!.Host == "mirror.test" ? valid : Zip(("addon.init", "wrong")); });
+        var package = Package();
+        var source = package.Versions[0].Platforms[0].Sources[0];
+        source.Sha256 = Convert.ToHexString(SHA256.HashData(valid));
+        source.Mirrors.Add(new() { Url = "https://mirror.test/addon.zip", Sha256 = source.Sha256 });
+        var payload = await Prepare(http, package);
+        Assert.Equal(2, calls);
+        Assert.Equal("verified", File.ReadAllText(Path.Combine(payload.Directory, "addon.init")));
+    }
+
+    [Theory]
+    [InlineData("../escape.txt")]
+    [InlineData("/escape.txt")]
+    [InlineData("a/../../escape.txt")]
+    [InlineData("NUL.txt")]
+    [InlineData("folder./file.txt")]
+    public async Task RejectsUnsafeArchivePaths(string entry)
+    {
+        using var http = Client(_ => Zip((entry, "unsafe"), ("addon.init", "addon")));
+        await Assert.ThrowsAnyAsync<IOException>(() => Prepare(http, Package()));
+        Assert.False(File.Exists(Path.Combine(root, "escape.txt")));
+    }
+
+    [Fact]
+    public async Task SourceChangeDownloadsNewContentAndCancellationPublishesNothing()
+    {
+        var calls = 0;
+        using var http = Client(_ => Zip(("addon.init", "payload-" + ++calls)));
+        var package = Package();
+        await Prepare(http, package);
+        package.Versions[0].Platforms[0].Sources[0].Url += "-changed";
+        Assert.Equal("payload-2", File.ReadAllText(Path.Combine((await Prepare(http, package)).Directory, "addon.init")));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Prepare(http, package, new CancellationToken(true)));
+    }
+
+    public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    private sealed class Handler(Func<HttpRequestMessage, byte[]> body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body(request)) });
+    }
+}

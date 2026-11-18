@@ -1,12 +1,14 @@
 using System.Diagnostics;
 using IXRay.Launcher.Core.Engine;
+using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Packages;
 
 namespace IXRay.Launcher.Core.Launching;
 
 public sealed class GameLaunchService(HttpClient http, string dataDirectory)
 {
     public async Task<GameSession> StartAsync(GameProfile profile, EngineRelease? release, LocalEngineBuild? localBuild,
-        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default, IReadOnlyList<PackageInfo>? packages = null)
     {
         if (profile.GameId != "cop") throw new InvalidDataException("Пока реализован запуск только Зова Припяти");
         var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
@@ -16,6 +18,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
         try
         {
             Log($"Preparing profile {profile.Id}; original game {profile.GamePath}");
+            new AddonService(http, dataDirectory).ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages);
             string engineRoot;
             if (localBuild is not null)
             {

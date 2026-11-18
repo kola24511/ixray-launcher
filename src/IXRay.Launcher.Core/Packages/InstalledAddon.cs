@@ -1,0 +1,19 @@
+using System.Text.Json.Serialization;
+using IXRay.Launcher.Core.Models;
+
+namespace IXRay.Launcher.Core.Packages;
+
+public sealed record InstalledAddon
+{
+    public string PackageId { get; init; } = "";
+    public string Version { get; init; } = "";
+    public string GameId { get; init; } = "";
+    public string FolderName { get; init; } = "";
+    public string Origin { get; init; } = "manual";
+    public EngineSupport? EngineSupport { get; init; }
+    public List<string> Dependencies { get; init; } = [];
+    public List<string> Conflicts { get; init; } = [];
+    public List<string> ConflictFolderNames { get; init; } = [];
+    [JsonIgnore] public bool IsEnabled { get; init; }
+    [JsonIgnore] public string Directory { get; init; } = "";
+}

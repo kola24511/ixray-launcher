@@ -1,0 +1,150 @@
+using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Packages;
+using Xunit;
+
+namespace IXRay.Launcher.Core.Tests.Packages;
+
+public sealed class AddonServiceTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "ixray-addon-service-tests", Guid.NewGuid().ToString("N"));
+    private readonly HttpClient http;
+    private int downloads;
+    private readonly List<PackageInfo> catalog = [];
+    private GameProfile Profile(string id = "cop", string gameId = "cop") => new() { Id = id, GameId = gameId };
+    private AddonService Service => new(http, root);
+    public AddonServiceTests() => http = AddonCacheTests.Client(_ => { downloads++; return AddonCacheTests.Zip(("addon.init", "addon"), ("configs/test.ltx", "original")); });
+    private PackageInfo Add(string id = "community.weather")
+    {
+        var package = AddonCacheTests.Package(id); package.FolderName = id[(id.IndexOf('.') + 1)..]; catalog.Add(package); return package;
+    }
+    private Task<InstalledAddon> Install(string id = "community.weather", GameProfile? profile = null)
+        => Service.InstallAsync(profile ?? Profile(), catalog, id, "r1.3.6");
+    private string Active(string folder) => Path.Combine(root, "profiles", "cop", "addons", folder);
+    private void Manual(string folder) { Directory.CreateDirectory(Active(folder)); File.WriteAllText(Path.Combine(Active(folder), "addon.init"), "manual"); }
+
+    [Fact]
+    public async Task InstallEnableDisableRemovePreservesManualFilesAndCachedPayload()
+    {
+        Add(); Manual("unrelated");
+        var installed = await Install();
+        Assert.False(installed.IsEnabled);
+        Assert.False(Directory.Exists(Active("weather")));
+        Service.SetEnabled(Profile(), catalog, installed.PackageId, true, "r1.3.6");
+        Assert.True(Assert.Single(Service.GetInstalled(Profile())).IsEnabled);
+        File.WriteAllText(Path.Combine(Active("weather"), "configs/test.ltx"), "profile-edit");
+        Service.SetEnabled(Profile(), catalog, installed.PackageId, false, "r1.3.6");
+        Assert.False(Assert.Single(Service.GetInstalled(Profile())).IsEnabled);
+        Service.SetEnabled(Profile(), catalog, installed.PackageId, true, "r1.3.6");
+        Assert.Equal("profile-edit", File.ReadAllText(Path.Combine(Active("weather"), "configs/test.ltx")));
+        Service.SetEnabled(Profile(), catalog, installed.PackageId, false, "r1.3.6");
+        Service.Remove(Profile(), installed.PackageId);
+        Assert.Empty(Service.GetInstalled(Profile()));
+        Assert.Equal("manual", File.ReadAllText(Path.Combine(Active("unrelated"), "addon.init")));
+        var again = await Install();
+        Assert.Equal(1, downloads);
+        Assert.Equal("original", File.ReadAllText(Path.Combine(again.Directory, "configs/test.ltx")));
+    }
+
+    [Fact]
+    public async Task ManualFolderCollisionIsNeverOverwritten()
+    {
+        Add(); Manual("weather"); await Install();
+        Assert.Throws<IOException>(() => Service.SetEnabled(Profile(), catalog, "community.weather", true, "r1.3.6"));
+        Assert.Equal("manual", File.ReadAllText(Path.Combine(Active("weather"), "addon.init")));
+        Assert.False(Assert.Single(Service.GetInstalled(Profile())).IsEnabled);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConflictsInEitherDirectionPreventActivation(bool reverse)
+    {
+        var first = Add("community.first"); var second = Add("community.second");
+        (reverse ? second : first).Conflicts.Add((reverse ? first : second).Id);
+        await Install(first.Id); await Install(second.Id);
+        Service.SetEnabled(Profile(), catalog, first.Id, true, "r1.3.6");
+        Assert.Throws<IOException>(() => Service.SetEnabled(Profile(), catalog, second.Id, true, "r1.3.6"));
+        Assert.Single(Service.GetInstalled(Profile()), a => a.IsEnabled);
+    }
+
+    [Fact]
+    public async Task ManualConflictingAddonIsDetectedByNaturalFolderName()
+    {
+        var first = Add("community.first"); var second = Add("community.second");
+        second.Conflicts.Add(first.Id);
+        Manual("second"); await Install(first.Id);
+        Assert.Throws<IOException>(() => Service.SetEnabled(Profile(), catalog, first.Id, true, "r1.3.6"));
+        Assert.Equal("manual", File.ReadAllText(Path.Combine(Active("second"), "addon.init")));
+    }
+
+    [Fact]
+    public async Task DependenciesMustBeEnabledAndCannotBeDisabledUnderDependents()
+    {
+        var dependent = Add("community.dependent"); var dependency = Add("community.base");
+        dependent.Versions[0].Platforms[0].Dependencies.Add(dependency.Id);
+        await Install(dependent.Id);
+        Assert.Throws<IOException>(() => Service.SetEnabled(Profile(), catalog, dependent.Id, true, "r1.3.6"));
+        await Install(dependency.Id);
+        Service.SetEnabled(Profile(), catalog, dependency.Id, true, "r1.3.6");
+        Service.SetEnabled(Profile(), catalog, dependent.Id, true, "r1.3.6");
+        Assert.Throws<IOException>(() => Service.SetEnabled(Profile(), catalog, dependency.Id, false, "r1.3.6"));
+    }
+
+    [Fact]
+    public async Task EngineChangeBlocksActivationAndLaunch()
+    {
+        Add(); await Install();
+        Assert.Throws<IOException>(() => Service.SetEnabled(Profile(), catalog, "community.weather", true, "r1.2"));
+        Service.SetEnabled(Profile(), catalog, "community.weather", true, "r1.3.6");
+        Assert.Throws<IOException>(() => Service.ValidateForLaunch(Profile(), "r1.2"));
+        Assert.Throws<IOException>(() => Service.Remove(Profile(), "community.weather"));
+    }
+
+    [Fact]
+    public async Task SharedPlatformUsesOneDownloadButEachProfileOwnsItsFiles()
+    {
+        Add(); await Install(); await Install(profile: Profile("cs", "cs"));
+        Assert.Equal(1, downloads);
+        Service.SetEnabled(Profile(), catalog, "community.weather", true, "r1.3.6");
+        Assert.False(Assert.Single(Service.GetInstalled(Profile("cs", "cs"))).IsEnabled);
+        Assert.NotEqual(Assert.Single(Service.GetInstalled(Profile())).Directory, Assert.Single(Service.GetInstalled(Profile("cs", "cs"))).Directory);
+    }
+
+    [Fact]
+    public async Task ActiveProfileLeaseBlocksInstallationBeforeDownload()
+    {
+        Add(); using var lease = ProfileLaunchLease.Acquire(root, Profile());
+        await Assert.ThrowsAsync<IOException>(() => Install());
+        Assert.Equal(0, downloads);
+    }
+
+    [Fact]
+    public async Task CancelledInstallationDoesNotRegisterPartialAddon()
+    {
+        Add(); using var cancellation = new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service.InstallAsync(Profile(), catalog, "community.weather", "r1.3.6",
+            new CancelAtCopy(cancellation), cancellation.Token));
+        Assert.Empty(Service.GetInstalled(Profile()));
+    }
+    [Fact]
+    public async Task LegacyManualAliasIsNotDuplicatedUnderAnotherFolderName()
+    {
+        Add(); Manual("community.weather"); await Install();
+        Assert.Throws<IOException>(() => Service.SetEnabled(Profile(), catalog, "community.weather", true, "r1.3.6"));
+        Assert.Equal("manual", File.ReadAllText(Path.Combine(Active("community.weather"), "addon.init")));
+    }
+
+    [Fact]
+    public async Task LaunchRejectsIncompatibleAddonBeforeDownloadingEngine()
+    {
+        Add(); await Install(); Service.SetEnabled(Profile(), catalog, "community.weather", true, "r1.3.6");
+        var release = new IXRay.Launcher.Core.Engine.EngineRelease("r1.2", "1.2", "cop", "engine.zip", "https://example.test/engine.zip");
+        var exception = await Assert.ThrowsAsync<IOException>(() => new GameLaunchService(http, root).StartAsync(Profile(), release, null));
+        Assert.Contains("несовместим", exception.Message);
+        Assert.Equal(1, downloads);
+    }
+    private sealed class CancelAtCopy(CancellationTokenSource cancellation) : IProgress<LaunchProgress>
+    { public void Report(LaunchProgress update) { if (update.Message == "Подготовка аддона профиля") cancellation.Cancel(); } }
+    public void Dispose() { http.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, true); }
+}

@@ -480,3 +480,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Package services and their tests are source files, not restored NuGet packages.
+!src/IXRay.Launcher.Core/Packages/**
+!tests/IXRay.Launcher.Core.Tests/Packages/**
