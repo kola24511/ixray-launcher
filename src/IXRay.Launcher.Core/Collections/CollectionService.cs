@@ -45,6 +45,7 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
         var addons = new AddonService(http, dataDirectory);
         var installed = addons.GetInstalled(profile);
+        var originalSources = installed.ToDictionary(a => a.PackageId, CollectionSourceSnapshot.Capture, StringComparer.OrdinalIgnoreCase);
         var plan = CollectionPlanner.Create(profile, build, version, catalog, engineVersion, installed);
         var root = ProfileRoot(profile);
         var activeRoot = Path.Combine(root, "addons");
@@ -53,6 +54,13 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
             p => !p.NeedsPayload ? p.Existing! : AddonService.Describe(profile, p.Package, p.Version, p.Platform, catalog, AddonNames.Natural(p.Package), "collection:" + build.Id),
             StringComparer.OrdinalIgnoreCase);
         ValidatePlan(profile, plan, descriptions, installed, catalog, engineVersion, activeRoot);
+        void VerifySources()
+        {
+            var current = addons.GetInstalled(profile);
+            if (current.Count != installed.Count || current.Any(addon => !originalSources.TryGetValue(addon.PackageId, out var expected)
+                || CollectionSourceSnapshot.Capture(addon) != expected))
+                throw new IOException("Профиль изменился другим приложением во время подготовки сборки. Ручные файлы сохранены; повторите установку.");
+        }
         var stageRelative = "collection-staging/" + Guid.NewGuid().ToString("N");
         var stage = Path.Combine(root, stageRelative);
         files.RequireOwned(Path.Combine(stage, ".check"));
@@ -83,11 +91,12 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
                     await File.WriteAllTextAsync(Path.Combine(source, AddonService.ReceiptName), JsonSerializer.Serialize(description), cancellationToken);
                 }
                 if (item.NeedsPayload && item.Existing is not null)
-                    moves.Add(new(Relative(root, item.Existing.Directory), stageRelative + "/previous-" + AddonNames.Hash(item.Package.Id)));
+                    moves.Add(new(Relative(root, item.Existing.Directory), stageRelative + "/previous-" + AddonNames.Hash(item.Package.Id), Identity: originalSources[item.Package.Id].Identity));
                 var destination = Path.Combine(activeRoot, description.FolderName);
-                moves.Add(new(Relative(root, source), Relative(root, destination)));
+                moves.Add(new(Relative(root, source), Relative(root, destination), Identity: item.Existing is not null && !item.NeedsPayload ? originalSources[item.Package.Id].Identity : null));
             }
             // Payloads can declare a native name that differs from the manifest/repository name.
+            VerifySources();
             ValidatePlan(profile, plan, descriptions, installed, catalog, engineVersion, activeRoot);
             var receipt = new InstalledCollection
             {
@@ -101,6 +110,7 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
             moves.Add(new(Relative(root, stagedReceipt), Relative(root, destinationReceipt), true));
             progress?.Report(new("Применение сборки"));
             cancellationToken.ThrowIfCancellationRequested();
+            VerifySources();
             transaction.Apply(stageRelative, moves, progress, cancellationToken);
             progress?.Report(new("Сборка установлена · " + build.Name, 100));
             return receipt;

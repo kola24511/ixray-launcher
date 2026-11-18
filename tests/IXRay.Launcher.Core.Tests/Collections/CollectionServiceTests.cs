@@ -128,16 +128,21 @@ public sealed class CollectionServiceTests : IDisposable
         Assert.Equal(0, downloads);
     }
 
-    [Fact]
-    public async Task InterruptedActivationRecoversBeforeNextProfileLease()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task InterruptedActivationRecoversBeforeNextProfileAccess(bool readState, bool inFlight)
     {
         var a = Add("community.a"); var installed = await Addons.InstallAsync(profile, catalog, a.Id, "r1.3.6");
         var stage = "collection-staging/" + Guid.NewGuid().ToString("N"); Directory.CreateDirectory(Path.Combine(ProfileRoot, stage));
         Directory.CreateDirectory(Path.GetDirectoryName(Active("a"))!);
         Directory.Move(installed.Directory, Active("a"));
         File.WriteAllText(Path.Combine(ProfileRoot, "collection-transaction.json"), JsonSerializer.Serialize(new
-        { Stage = stage, Committed = false, Moves = new[] { new { From = Path.GetRelativePath(ProfileRoot, installed.Directory).Replace('\\', '/'), To = "addons/a", IsFile = false } } }));
-        using (var recovered = ProfileLaunchLease.Acquire(root, profile)) { }
+        { Stage = stage, Committed = false, CompletedMoves = inFlight ? 0 : 1, InFlight = inFlight ? (int?)0 : null, Moves = new[] { new { From = Path.GetRelativePath(ProfileRoot, installed.Directory).Replace('\\', '/'), To = "addons/a", IsFile = false } } }));
+        if (readState) Assert.False(Assert.Single(Addons.GetInstalled(profile)).IsEnabled);
+        else { using var recovered = ProfileLaunchLease.Acquire(root, profile); }
         Assert.False(Assert.Single(Addons.GetInstalled(profile)).IsEnabled);
         Assert.False(File.Exists(Path.Combine(ProfileRoot, "collection-transaction.json")));
     }
@@ -149,7 +154,7 @@ public sealed class CollectionServiceTests : IDisposable
         var journal = Path.Combine(ProfileRoot, "collection-transaction.json");
         File.WriteAllText(journal, JsonSerializer.Serialize(new
         { Stage = "collection-staging/" + Guid.NewGuid().ToString("N"), Committed = false, Moves = new[] { new { From = "../userdata", To = "addons/a", IsFile = false } } }));
-        Assert.Throws<IOException>(() => ProfileLaunchLease.Acquire(root, profile));
+        Assert.Throws<IOException>(() => { using var lease = ProfileLaunchLease.Acquire(root, profile); });
         Assert.True(File.Exists(journal));
     }
     [Fact]
@@ -175,6 +180,93 @@ public sealed class CollectionServiceTests : IDisposable
         Assert.Equal("2.0", installed.Single(p => p.PackageId == a.Id).Version);
         Assert.Equal("manual", installed.Single(p => p.PackageId == extra.Id).Origin);
         Assert.Equal("2.0", Assert.Single(Service.GetInstalled(profile)).Version);
+    }
+    [Fact]
+    public void RecoveryCanRetryCleanupAfterRollbackHasAlreadyCompleted()
+    {
+        var stage = "collection-staging/" + Guid.NewGuid().ToString("N");
+        var stagePath = Path.Combine(ProfileRoot, stage); Directory.CreateDirectory(stagePath);
+        Directory.CreateDirectory(Active("a")); File.WriteAllText(Path.Combine(Active("a"), "addon.init"), "new payload");
+        var lockedPath = Path.Combine(stagePath, "z-locked.txt"); File.WriteAllText(lockedPath, "temporary");
+        File.WriteAllText(Path.Combine(ProfileRoot, "collection-transaction.json"), JsonSerializer.Serialize(new
+        { Stage = stage, Committed = false, CompletedMoves = 1, Moves = new[] { new { From = stage + "/a", To = "addons/a", IsFile = false } } }));
+        using (var locked = new FileStream(lockedPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Throws<IOException>(() => { using var lease = ProfileLaunchLease.Acquire(root, profile); });
+        Assert.False(Directory.Exists(Active("a")));
+        using (var recovered = ProfileLaunchLease.Acquire(root, profile)) { }
+        Assert.False(File.Exists(Path.Combine(ProfileRoot, "collection-transaction.json")));
+    }
+    [Fact]
+    public async Task UpdateRollsBackPayloadAndReceiptWhenCollectionReceiptIsLocked()
+    {
+        var a = Add("community.a", "1.0", "2.0"); var build = CollectionPlannerTests.Build((a.Id, "1.0"));
+        await Install(build);
+        File.WriteAllText(Path.Combine(Active("a"), "user-edit.txt"), "restore on failure");
+        build.Versions.Add(new() { Version = "2.0", Packages = [new() { Id = a.Id, Version = "2.0" }] });
+        var receiptPath = Directory.GetFiles(Path.Combine(ProfileRoot, "collections"), "*.json").Single();
+        using (var locked = new FileStream(receiptPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await Assert.ThrowsAsync<IOException>(() => Service.InstallAsync(profile, build, "2.0", catalog, "r1.3.6"));
+        Assert.Equal("1.0", Assert.Single(Service.GetInstalled(profile)).Version);
+        Assert.Equal("1.0", Assert.Single(Addons.GetInstalled(profile)).Version);
+        Assert.Equal("restore on failure", File.ReadAllText(Path.Combine(Active("a"), "user-edit.txt")));
+        await Service.InstallAsync(profile, build, "2.0", catalog, "r1.3.6");
+        Assert.Equal("2.0", Assert.Single(Service.GetInstalled(profile)).Version);
+    }
+    [Fact]
+    public void AmbiguousRecoveryKeepsOriginalBackupAndExternallyRecreatedFolder()
+    {
+        var stage = "collection-staging/" + Guid.NewGuid().ToString("N");
+        var backup = Path.Combine(ProfileRoot, stage, "previous-a"); Directory.CreateDirectory(backup);
+        File.WriteAllText(Path.Combine(backup, "original.txt"), "original user data");
+        Manual("a");
+        var journal = Path.Combine(ProfileRoot, "collection-transaction.json");
+        File.WriteAllText(journal, JsonSerializer.Serialize(new { Stage = stage, Committed = false, CompletedMoves = 1,
+            Moves = new[] { new { From = "addons/a", To = stage + "/previous-a", IsFile = false } } }));
+        Assert.Throws<IOException>(() => { using var lease = ProfileLaunchLease.Acquire(root, profile); });
+        Assert.Equal("original user data", File.ReadAllText(Path.Combine(backup, "original.txt")));
+        Assert.Equal("manual-data", File.ReadAllText(Path.Combine(Active("a"), "addon.init")));
+        Assert.True(File.Exists(journal));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ExternalReplacementOfManagedSourceIsPreservedDuringPreparation(bool beforeApply, bool copyReceipt)
+    {
+        var a = Add("community.a", "1.0", "2.0"); var build = CollectionPlannerTests.Build((a.Id, "1.0")); await Install(build);
+        build.Versions.Add(new() { Version = "2.0", Packages = [new() { Id = a.Id, Version = "2.0" }] });
+        var progress = new ReplaceOnProgress(beforeApply ? "Применение сборки" : "Распаковка аддона", () =>
+        {
+            Directory.Move(Active("a"), Path.Combine(ProfileRoot, "saved-original"));
+            Manual("a");
+            if (copyReceipt) File.Copy(Path.Combine(ProfileRoot, "saved-original", AddonService.ReceiptName), Path.Combine(Active("a"), AddonService.ReceiptName));
+        });
+        await Assert.ThrowsAsync<IOException>(() => Service.InstallAsync(profile, build, "2.0", catalog, "r1.3.6", progress));
+        Assert.True(progress.Replaced);
+        Assert.Equal("manual-data", File.ReadAllText(Path.Combine(Active("a"), "addon.init")));
+        Assert.Equal(copyReceipt, File.Exists(Path.Combine(Active("a"), AddonService.ReceiptName)));
+        Assert.Equal("1.0", Assert.Single(Service.GetInstalled(profile)).Version);
+    }
+    [Fact]
+    public async Task InPlaceExternalPayloadChangesAreNotOverwritten()
+    {
+        var a = Add("community.a", "1.0", "2.0"); var build = CollectionPlannerTests.Build((a.Id, "1.0")); await Install(build);
+        build.Versions.Add(new() { Version = "2.0", Packages = [new() { Id = a.Id, Version = "2.0" }] });
+        var progress = new ReplaceOnProgress("Применение сборки", () => File.WriteAllText(Path.Combine(Active("a"), "addon.init"), "external manual replacement"));
+        await Assert.ThrowsAsync<IOException>(() => Service.InstallAsync(profile, build, "2.0", catalog, "r1.3.6", progress));
+        Assert.Equal("external manual replacement", File.ReadAllText(Path.Combine(Active("a"), "addon.init")));
+        Assert.Equal("1.0", Assert.Single(Service.GetInstalled(profile)).Version);
+    }
+    private sealed class ReplaceOnProgress(string trigger, Action replace) : IProgress<LaunchProgress>
+    {
+        public bool Replaced { get; private set; }
+        public void Report(LaunchProgress progress)
+        {
+            if (Replaced || !progress.Message.StartsWith(trigger, StringComparison.Ordinal)) return;
+            replace(); Replaced = true;
+        }
     }
     private sealed class CancelAtApply(CancellationTokenSource cancellation) : IProgress<LaunchProgress>
     { public void Report(LaunchProgress progress) { if (progress.Message == "Применение сборки") cancellation.Cancel(); } }

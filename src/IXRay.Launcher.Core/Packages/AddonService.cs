@@ -24,6 +24,11 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
 
     public IReadOnlyList<InstalledAddon> GetInstalled(GameProfile profile)
     {
+        var profileRoot = new ProfileEnvironmentService(dataDirectory).GetProfileDirectory(profile);
+        if (new CollectionTransaction(dataDirectory, profileRoot).IsPending)
+        {
+            using var recoveryLease = ProfileLaunchLease.Acquire(dataDirectory, profile);
+        }
         var paths = Paths(profile);
         var result = new List<InstalledAddon>();
         foreach (var (root, enabled) in new[] { (paths.Active, true), (paths.Inactive, false) })
@@ -79,14 +84,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         {
             progress?.Report(new("Подготовка аддона профиля"));
             await files.CopyTreeAsync(payload.Directory, staging, cancellationToken);
-            var conflicts = catalog.Where(other => package.Conflicts.Contains(other.Id, StringComparer.OrdinalIgnoreCase)
-                || other.Conflicts.Contains(package.Id, StringComparer.OrdinalIgnoreCase)).SelectMany(AddonNames.Aliases).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var addon = new InstalledAddon
-            {
-                PackageId = package.Id, Version = version.Version, GameId = profile.GameId, FolderName = payload.FolderName,
-                EngineSupport = version.EngineSupport ?? package.EngineSupport,
-                Dependencies = platform.Dependencies.ToList(), Conflicts = package.Conflicts.ToList(), ConflictFolderNames = conflicts
-            };
+            var addon = Describe(profile, package, version, platform, catalog, payload.FolderName);
             await File.WriteAllTextAsync(Path.Combine(staging, ReceiptName), JsonSerializer.Serialize(addon), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(staging, destination);

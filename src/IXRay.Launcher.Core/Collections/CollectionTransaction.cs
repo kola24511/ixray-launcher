@@ -6,8 +6,8 @@ using IXRay.Launcher.Core.Packages;
 
 namespace IXRay.Launcher.Core.Collections;
 
-internal sealed record CollectionMove(string From, string To, bool IsFile = false);
-internal sealed record CollectionJournal(string Stage, List<CollectionMove> Moves, bool Committed = false);
+internal sealed record CollectionMove(string From, string To, bool IsFile = false, string? Identity = null);
+internal sealed record CollectionJournal(string Stage, List<CollectionMove> Moves, bool Committed = false, bool RolledBack = false, int CompletedMoves = -1, int? InFlight = null);
 
 internal sealed class CollectionTransaction(string dataDirectory, string profileDirectory)
 {
@@ -35,6 +35,12 @@ internal sealed class CollectionTransaction(string dataDirectory, string profile
     {
         if (string.IsNullOrWhiteSpace(journal.Stage) || !Regex.IsMatch(journal.Stage, @"^collection-staging/[0-9a-f]{32}$") || journal.Moves is null || journal.Moves.Count == 0)
             throw new IOException("Некорректный журнал установки сборки");
+        if (journal.CompletedMoves < 0 || journal.CompletedMoves > journal.Moves.Count
+            || (journal.InFlight.HasValue && (journal.InFlight.Value != journal.CompletedMoves || journal.InFlight.Value >= journal.Moves.Count)))
+            throw new IOException("Журнал не содержит надёжных сведений о выполненных шагах. Резервные файлы сохранены.");
+        if ((journal.Committed && (journal.RolledBack || journal.CompletedMoves != journal.Moves.Count || journal.InFlight.HasValue))
+            || (journal.RolledBack && (journal.CompletedMoves != 0 || journal.InFlight.HasValue)))
+            throw new IOException("Противоречивое состояние журнала установки сборки");
         Resolve(journal.Stage);
         foreach (var move in journal.Moves) { Resolve(move.From); Resolve(move.To); }
     }
@@ -60,15 +66,22 @@ internal sealed class CollectionTransaction(string dataDirectory, string profile
     {
         var from = Resolve(reverse ? move.To : move.From);
         var to = Resolve(reverse ? move.From : move.To);
+        RequireIdentity(from, move.Identity);
         if (Exists(to)) throw new IOException("Папка или файл уже занят: " + to);
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         if (move.IsFile) File.Move(from, to);
         else Directory.Move(from, to);
     }
 
+    private static void RequireIdentity(string path, string? expected)
+    {
+        if (expected is not null && CollectionSourceIdentity.Capture(path) != expected)
+            throw new IOException("Источник установки был заменён другим приложением: " + path);
+    }
     public void Apply(string stage, List<CollectionMove> moves, IProgress<LaunchProgress>? progress, CancellationToken token)
     {
-        var journal = new CollectionJournal(stage, moves);
+        moves = moves.Select(move => move with { Identity = move.Identity ?? CollectionSourceIdentity.Capture(Resolve(move.From)) }).ToList();
+        var journal = new CollectionJournal(stage, moves, CompletedMoves: 0);
         Validate(journal);
         if (IsPending) throw new IOException("В профиле осталась незавершённая установка сборки");
         token.ThrowIfCancellationRequested();
@@ -79,9 +92,16 @@ internal sealed class CollectionTransaction(string dataDirectory, string profile
             {
                 token.ThrowIfCancellationRequested();
                 progress?.Report(new($"Применение сборки · {i + 1}/{moves.Count}"));
+                RequireIdentity(Resolve(moves[i].From), moves[i].Identity);
+                if (Exists(Resolve(moves[i].To))) throw new IOException("Путь установки уже занят: " + moves[i].To);
+                journal = journal with { InFlight = i };
+                Save(journal);
                 Move(moves[i]);
+                journal = journal with { CompletedMoves = i + 1, InFlight = null };
+                Save(journal);
             }
             token.ThrowIfCancellationRequested();
+            foreach (var move in moves) RequireIdentity(Resolve(move.To), move.Identity);
             Save(journal with { Committed = true });
         }
         catch (Exception original)
@@ -103,17 +123,35 @@ internal sealed class CollectionTransaction(string dataDirectory, string profile
         try { journal = JsonSerializer.Deserialize<CollectionJournal>(File.ReadAllText(JournalPath)) ?? throw new JsonException(); }
         catch (JsonException exception) { throw new IOException("Не удалось прочитать журнал установки сборки", exception); }
         Validate(journal);
-        if (!journal.Committed)
+        if (!journal.Committed && !journal.RolledBack)
         {
-            foreach (var move in journal.Moves.AsEnumerable().Reverse())
+            if (journal.InFlight is { } pending)
             {
-                var fromExists = Exists(Resolve(move.From));
-                var toExists = Exists(Resolve(move.To));
-                if (!fromExists && toExists) Move(move, true);
-                else if (!fromExists && !toExists) throw new IOException("Не найден файл для восстановления установки: " + move.From);
+                var move = journal.Moves[pending];
+                var from = Resolve(move.From); var to = Resolve(move.To);
+                if (Exists(from) == Exists(to)) throw new IOException("Неоднозначное восстановление: " + move.From + ". Резервные файлы и журнал сохранены.");
+                if (Exists(to))
+                {
+                    RequireIdentity(to, move.Identity);
+                    journal = journal with { CompletedMoves = pending + 1, InFlight = null };
+                }
+                else { RequireIdentity(from, move.Identity); journal = journal with { InFlight = null }; }
+                Save(journal);
             }
-        }
-        files.DeleteTree(Resolve(journal.Stage));
+            while (journal.CompletedMoves > 0)
+            {
+                var move = journal.Moves[journal.CompletedMoves - 1];
+                var from = Resolve(move.From); var to = Resolve(move.To);
+                if (Exists(from) && Exists(to)) throw new IOException("Неоднозначное восстановление: " + move.From + ". Резервные файлы и журнал сохранены.");
+                if (Exists(to)) Move(move, true);
+                else if (Exists(from)) RequireIdentity(from, move.Identity);
+                else throw new IOException("Не найден источник восстановления: " + move.From);
+                journal = journal with { CompletedMoves = journal.CompletedMoves - 1 };
+                Save(journal);
+            }
+            journal = journal with { RolledBack = true };
+            Save(journal);
+        }        files.DeleteTree(Resolve(journal.Stage));
         File.Delete(JournalPath);
     }
 }
