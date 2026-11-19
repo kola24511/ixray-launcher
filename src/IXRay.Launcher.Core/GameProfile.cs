@@ -1,3 +1,5 @@
+using IXRay.Launcher.Core.Launching;
+
 namespace IXRay.Launcher.Core;
 
 public sealed class GameProfile
@@ -10,6 +12,7 @@ public sealed class GameProfile
     public string EngineVersionPreference { get; set; } = "auto";
     public string BuildId { get; set; } = "";
     public string WorkflowRunUrl { get; set; } = "";
+    public ActionsEngineBuild? ActionsEngine { get; set; }
     public string DisplayName => Name;
 
     public GameProfile WithOfficialEngine(string preference)

@@ -18,6 +18,11 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
         try
         {
             Log($"Preparing profile {profile.Id}; original game {profile.GamePath}");
+            if (profile.ActionsEngine is { } build)
+            {
+                localBuild = CachedActionsEngine.Resolve(build, dataDirectory);
+                Log($"GitHub Actions #{build.RunNumber}; commit {build.Commit}");
+            }
             new AddonService(http, dataDirectory).ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages);
             string engineRoot;
             if (localBuild is not null)

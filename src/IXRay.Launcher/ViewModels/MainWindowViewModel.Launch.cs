@@ -55,9 +55,9 @@ public partial class MainWindowViewModel
         }
         var local = Builds.FirstOrDefault(build => build.Id == profile.BuildId);
         var support = Games.FirstOrDefault(game => game.Id == profile.GameId)?.EngineSupport;
-        var release = string.IsNullOrEmpty(profile.BuildId)
+        var release = profile.ActionsEngine is null && string.IsNullOrEmpty(profile.BuildId)
             ? EngineReleaseService.Resolve(engineReleases, profile.EngineVersionPreference, profile.GameId, support) : null;
-        if (local is null && release is null)
+        if (profile.ActionsEngine is null && local is null && release is null)
         {
             Status = "Движок не найден. Обновите каталог или выберите доступную версию в профиле.";
             return;

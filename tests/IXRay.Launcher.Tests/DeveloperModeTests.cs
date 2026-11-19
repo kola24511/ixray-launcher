@@ -22,6 +22,8 @@ public sealed class DeveloperModeTests : IDisposable
         Assert.True(restarted.DeveloperMode);
         restarted.SelectSettingsSectionCommand.Execute("Движки");
         Assert.True(restarted.IsBuildSettings);
+        restarted.SelectSettingsSectionCommand.Execute("GitHub Actions");
+        Assert.True(restarted.IsBuildSettings);
 
         restarted.DeveloperMode = false;
         Assert.True(restarted.IsGeneralSettings);
@@ -45,7 +47,6 @@ public sealed class DeveloperModeTests : IDisposable
         Assert.Contains("d1.4", viewModel.ActiveEngineLabel);
 
         viewModel.ProfileName = "Renamed";
-        viewModel.WorkflowRunUrl = "";
         viewModel.SaveProfileCommand.Execute(null);
         var saved = Assert.Single(store.Load());
         Assert.Equal("Renamed", saved.Name);

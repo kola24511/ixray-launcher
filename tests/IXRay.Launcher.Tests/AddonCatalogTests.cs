@@ -80,6 +80,19 @@ public sealed class AddonCatalogTests : IDisposable
     }
 
     [Fact]
+    public void QuickVersionsKeepsAnExistingCachedEnginePinned()
+    {
+        profile.ActionsEngine = new(new string('a', 64), 42, "abcdef1", "d1.4");
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var vm = new MainWindowViewModel(store, http, http);
+
+        Assert.Empty(vm.QuickEngineVersions);
+        vm.SelectProfileReleaseCommand.Execute("auto");
+        Assert.Equal(profile.ActionsEngine, Assert.Single(store.Load()).ActionsEngine);
+    }
+
+    [Fact]
     public async Task PackageFilterUsesActiveProfileAndCurrentAddonState()
     {
         var other = new GameProfile { Id = "cs", Name = "Clear Sky", GameId = "cs" };

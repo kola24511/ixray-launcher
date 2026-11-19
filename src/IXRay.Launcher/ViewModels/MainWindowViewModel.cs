@@ -58,6 +58,7 @@ public partial class MainWindowViewModel : ViewModelBase
     public bool IsGeneralSettings => SelectedSettingsSection == "Главная";
     public bool IsLanguageSettings => SelectedSettingsSection == "Языки";
     public bool IsProfileSettings => SelectedSettingsSection == "Профили";
+    public bool IsActionsProfile => SelectedProfile?.ActionsEngine is not null;
 
     partial void OnSelectedSettingsSectionChanged(string value)
     {
@@ -86,8 +87,8 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void SelectSettingsSection(string section)
     {
-        if (section == "Движки" && !DeveloperMode) return;
-        SelectedSettingsSection = section;
+        if (section is "Главная" or "Языки" or "Профили" || (section == "Движки" && DeveloperMode))
+            SelectedSettingsSection = section;
     }
 
     [RelayCommand]
@@ -116,7 +117,6 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private string profileName = "";
     [ObservableProperty] private string gameId = "cop";
     [ObservableProperty] private string gamePath = "";
-    [ObservableProperty] private string workflowRunUrl = "";
     [ObservableProperty] private string status = "Загрузка профилей из каталога…";
 
     public MainWindowViewModel() : this(new ProfileStore())
@@ -151,13 +151,13 @@ public partial class MainWindowViewModel : ViewModelBase
         RefreshLogs();
         IsDeletePending = false;
         OnPropertyChanged(nameof(HasSelectedProfile));
+        OnPropertyChanged(nameof(IsActionsProfile));
         LaunchProfileCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(ActiveProfileName));
         OnPropertyChanged(nameof(ActiveProfileDescription));
         ProfileName = value?.Name ?? "";
         GameId = value?.GameId ?? "cop";
         GamePath = value?.GamePath ?? "";
-        WorkflowRunUrl = value?.WorkflowRunUrl ?? "";
         GamedataPath = value?.GamedataPath ?? "";
         ProfileBuildId = value?.BuildId ?? "";
         SelectedEngineChoice = !string.IsNullOrEmpty(value?.BuildId)
@@ -177,7 +177,6 @@ public partial class MainWindowViewModel : ViewModelBase
         ProfileName = "";
         GameId = Games.FirstOrDefault()?.Id ?? "";
         GamePath = "";
-        WorkflowRunUrl = "";
         GamedataPath = "";
         ProfileBuildId = "";
         SelectedEngineChoice = "auto";
@@ -194,6 +193,11 @@ public partial class MainWindowViewModel : ViewModelBase
             Status = "Выберите игру";
             return;
         }
+        if (SelectedProfile?.ActionsEngine is not null && GameId != SelectedProfile.GameId)
+        {
+            Status = "Игра закреплена за сохранённой сборкой";
+            return;
+        }
         if (!string.IsNullOrEmpty(ProfileBuildId))
         {
             var selectedBuild = Builds.FirstOrDefault(build => build.Id == ProfileBuildId);
@@ -205,22 +209,14 @@ public partial class MainWindowViewModel : ViewModelBase
         }
         var enginePreference = string.IsNullOrWhiteSpace(SelectedEngineChoice) || SelectedEngineChoice.StartsWith("local:", StringComparison.Ordinal)
             ? "auto" : SelectedEngineChoice;
-        var runUrl = DeveloperMode ? (WorkflowRunUrl?.Trim() ?? "") : (SelectedProfile?.WorkflowRunUrl ?? "");
-        if (DeveloperMode && runUrl.Length > 0 && (!Uri.TryCreate(runUrl, UriKind.Absolute, out var uri)
-            || uri.Scheme != "https" || uri.Host != "github.com"
-            || !System.Text.RegularExpressions.Regex.IsMatch(uri.AbsolutePath,
-                @"^/[^/]+/[^/]+/actions/runs/\d+/?$")))
-        {
-            Status = "Укажите ссылку https://github.com/owner/repo/actions/runs/123";
-            return;
-        }
         var profile = new GameProfile
         {
             Id = SelectedProfile?.Id ?? Guid.NewGuid().ToString("N"),
             Name = ProfileName.Trim(), GameId = GameId,
-            GamePath = GamePath.Trim(), WorkflowRunUrl = runUrl,
+            GamePath = GamePath.Trim(), WorkflowRunUrl = SelectedProfile?.WorkflowRunUrl ?? "",
             GamedataPath = GamedataPath.Trim(), BuildId = ProfileBuildId ?? "",
-            EngineVersionPreference = enginePreference
+            EngineVersionPreference = enginePreference,
+            ActionsEngine = SelectedProfile?.ActionsEngine
         };
         var updated = Profiles.Select(item => item.Id == profile.Id ? profile : item).ToList();
         if (!updated.Any(item => item.Id == profile.Id)) updated.Add(profile);

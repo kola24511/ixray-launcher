@@ -19,14 +19,16 @@ public partial class MainWindowViewModel
     public ObservableCollection<EngineChoice> EngineChoices { get; } = [];
     [ObservableProperty] private string selectedEngineChoice = "auto";
     [ObservableProperty] private string engineStatus = "Загрузка версий движка…";
-    public string ActiveEngineLabel => SelectedProfile is null ? "" : GetEngineVersion(SelectedProfile) is { Length: > 0 } version
+    public string ActiveEngineLabel => SelectedProfile is null ? ""
+        : SelectedProfile.ActionsEngine is { } build ? build.DisplayName
+        : GetEngineVersion(SelectedProfile) is { Length: > 0 } version
         ? $"Движок · {version}" : "Для этой игры пока нет подходящего релиза движка";
 
     public IReadOnlyList<EngineChoice> QuickEngineVersions
     {
         get
         {
-            if (SelectedProfile is not { } profile) return [];
+            if (SelectedProfile is not { ActionsEngine: null } profile) return [];
             var choices = GetOfficialEngineChoices(profile.GameId);
             if (choices.Count < 2) return [];
             return choices.Select(choice => choice with
@@ -39,10 +41,11 @@ public partial class MainWindowViewModel
 
     public bool HasQuickEngineVersions => QuickEngineVersions.Count > 0;
     public string QuickEngineVersionsEmptyText => SelectedProfile is null ? "Выберите профиль"
+        : IsActionsProfile ? "За этим профилем закреплена сохранённая сборка."
         : IsCatalogLoading ? "Загрузка релизов…"
         : "Для этой игры нет доступных релизов.";
 
-    public bool CanChangeProfileEngine => !loadFailed && SelectedProfile is not null
+    public bool CanChangeProfileEngine => !loadFailed && SelectedProfile is { ActionsEngine: null }
         && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsCatalogLoading;
 
     [RelayCommand]
@@ -125,8 +128,9 @@ public partial class MainWindowViewModel
 
     private string GetEngineVersion(GameProfile profile)
     {
+        if (profile.ActionsEngine is { } build) return build.Version;
         if (!string.IsNullOrEmpty(profile.BuildId))
-            return Builds.FirstOrDefault(build => build.Id == profile.BuildId && build.GameId == profile.GameId)?.Version ?? "";
+            return Builds.FirstOrDefault(item => item.Id == profile.BuildId && item.GameId == profile.GameId)?.Version ?? "";
         var support = Games.FirstOrDefault(game => game.Id == profile.GameId)?.EngineSupport;
         return EngineReleaseService.Resolve(engineReleases, profile.EngineVersionPreference, profile.GameId, support)?.Tag ?? "";
     }
