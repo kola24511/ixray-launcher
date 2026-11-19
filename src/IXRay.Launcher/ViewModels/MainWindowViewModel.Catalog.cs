@@ -85,7 +85,7 @@ public partial class MainWindowViewModel
 
     public bool CanImportAddon => SelectedProfile is not null
         && !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading;
-    public string PackagesTabLabel => $"ПАКЕТЫ {CatalogPackages.Count(MatchesPackageSearch)}";
+    public string PackagesTabLabel => $"АДДОНЫ {CatalogPackages.Count(MatchesPackageSearch)}";
     public bool HasVisibleCatalog => IsCatalogTab && VisibleCatalog.Any();
     public bool ShowEmptyContent => IsCatalogTab && !HasVisibleCatalog;
     public string EmptyTitle => IsCatalogLoading ? "Загрузка каталога…"

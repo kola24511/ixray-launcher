@@ -155,7 +155,7 @@
             <Grid ColumnDefinitions="Auto,*">
                 <StackPanel Orientation="Horizontal">
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsPackagesTab}"
-                            Content="{Binding PackagesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Пакеты"/>
+                            Content="{Binding PackagesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Аддоны"/>
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsSavesTab}"
                             Content="{Binding SavesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Сохранения"/>
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsLogsTab}"
@@ -170,7 +170,7 @@
                               SelectedValueBinding="{Binding Value}" SelectedValue="{Binding SelectedPackageFilter}"
                               IsVisible="{Binding IsPackagesTab}" Width="170" Height="34"
                               VerticalContentAlignment="Center" FontSize="12" Padding="8,0" CornerRadius="0"
-                              AutomationProperties.Name="Состояние пакетов"
+                              AutomationProperties.Name="Состояние аддонов"
                               Background="#191B1D" BorderBrush="#2C2F33"/>
                     <Button Grid.Column="2" Classes="catalogButton" Content="↻" Padding="0" HorizontalAlignment="Stretch"
                             AutomationProperties.Name="Обновить каталог" ToolTip.Tip="Обновить каталог"
@@ -195,8 +195,8 @@
         <Border Grid.Row="1" Classes="catalogHeader" IsVisible="{Binding HasVisibleCatalog}" Background="#17191B"
                 Padding="20,0" BorderBrush="#232527" BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="*,88,Auto,106" ColumnSpacing="10">
-                <TextBlock Margin="44,0,0,0" Text="ПАКЕТ" Classes="columnLabel" IsVisible="{Binding IsPackagesTab}"/>
-                <TextBlock Margin="44,0,0,0" Text="СБОРКА" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
+                <TextBlock Text="АДДОН" Classes="columnLabel" IsVisible="{Binding IsPackagesTab}"/>
+                <TextBlock Text="СБОРКА" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
                 <TextBlock Grid.Column="1" Text="КАТЕГОРИЯ" Classes="columnLabel"/>
                 <TextBlock Grid.Column="2" Text="СОСТОЯНИЕ" Classes="columnLabel" Width="112" IsVisible="{Binding !HasCatalogDetails}"/>
                 <TextBlock Grid.Column="3" Text="УСТАНОВКА" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
@@ -348,26 +348,20 @@
                                             AutomationProperties.Name="{Binding Name, StringFormat='Подробнее — {0}'}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenCatalogDetailsCommand}"
                                             CommandParameter="{Binding}">
-                                        <Grid ColumnDefinitions="34,*" ColumnSpacing="10">
-                                            <Border Width="34" Height="34" Background="#212428" BorderBrush="#292D31" BorderThickness="1">
-                                                <TextBlock Text="{Binding Initials}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="#98A1A9" FontFamily="Consolas" FontSize="11"/>
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" HorizontalAlignment="Left">
-                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"
-                                                               VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Version}" Foreground="#A6ADB4" FontFamily="Consolas"
-                                                               FontSize="11" VerticalAlignment="Center"/>
-                                                    <Border Grid.Column="2" IsVisible="{Binding IsVerified}" BorderBrush="#835B25" BorderThickness="1"
-                                                            Padding="4,0" VerticalAlignment="Center">
-                                                        <TextBlock Text="ПРОВЕРЕН" Foreground="#E4A247" FontFamily="Consolas" FontSize="10"/>
-                                                    </Border>
-                                                </Grid>
-                                                <TextBlock Text="{Binding Subtitle}" Foreground="#939BA3" FontFamily="Consolas" FontSize="11"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
-                                        </Grid>
+                                        <StackPanel Spacing="4" VerticalAlignment="Center">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" HorizontalAlignment="Left">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Version}" Foreground="#A6ADB4" FontFamily="Consolas"
+                                                           FontSize="11" VerticalAlignment="Center"/>
+                                                <Border Grid.Column="2" IsVisible="{Binding IsVerified}" BorderBrush="#835B25" BorderThickness="1"
+                                                        Padding="4,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="ПРОВЕРЕН" Foreground="#E4A247" FontFamily="Consolas" FontSize="10"/>
+                                                </Border>
+                                            </Grid>
+                                            <TextBlock Text="{Binding Subtitle}" Foreground="#939BA3" FontFamily="Consolas" FontSize="11"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
                                     </Button>
                                     <TextBlock Grid.Column="1" Text="{Binding Category}" Foreground="#A6ADB4" FontFamily="Consolas"
                                                FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Category}"/>
@@ -459,17 +453,10 @@
 
                             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                                 <StackPanel Margin="14,6,14,14" Spacing="14">
-                                    <Grid ColumnDefinitions="40,*" ColumnSpacing="10">
-                                        <Border Width="40" Height="40" Background="#212428" BorderBrush="#292D31" BorderThickness="1"
-                                                VerticalAlignment="Top">
-                                            <TextBlock Text="{Binding Initials}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Foreground="#A6ADB4" FontFamily="Consolas" FontSize="12"/>
-                                        </Border>
-                                        <StackPanel Grid.Column="1" Spacing="3">
-                                            <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding Version}" Classes="detailsLabel"/>
-                                        </StackPanel>
-                                    </Grid>
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Version}" Classes="detailsLabel"/>
+                                    </StackPanel>
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="{Binding InstalledState}" FontSize="12" TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding Compatibility}" Classes="detailsLabel" TextWrapping="Wrap"/>

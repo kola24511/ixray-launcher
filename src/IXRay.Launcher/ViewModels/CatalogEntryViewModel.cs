@@ -16,7 +16,6 @@ public sealed record CatalogEntryViewModel(
     public bool RequiresDownload { get; init; }
     public string BuildId { get; init; } = "";
     public bool ShowActions => IsPackage || IsCollection;
-    public string Initials => Name.Length <= 2 ? Name.ToUpperInvariant() : Name[..2].ToUpperInvariant();
     public bool IsVerified { get; init; }
     public bool IsAddonInstalled { get; init; }
     public bool IsAddonEnabled { get; init; }
@@ -31,7 +30,7 @@ public sealed record CatalogEntryViewModel(
         ? "Конфликт с включёнными аддонами — " + string.Join(", ", ActiveConflicts.Select(addon => addon.Name))
         : "";
     public bool HasDetailsText => !string.IsNullOrWhiteSpace(Details);
-    public string DetailsTitle => IsPackage ? "ДЕТАЛИ ПАКЕТА" : "ДЕТАЛИ СБОРКИ";
+    public string DetailsTitle => IsPackage ? "ДЕТАЛИ АДДОНА" : "ДЕТАЛИ СБОРКИ";
     public string DetailsTextLabel => IsPackage ? "ИСТОЧНИКИ" : "СОСТАВ СБОРКИ";
     public string InstalledState { get; init; } = "";
     public string ActionText { get; init; } = "Скачать";

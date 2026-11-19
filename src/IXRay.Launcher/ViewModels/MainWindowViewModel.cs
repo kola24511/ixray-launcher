@@ -49,13 +49,13 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
     [ObservableProperty] private bool isSettingsOpen;
-    [ObservableProperty] private string selectedTab = "Пакеты";
+    [ObservableProperty] private string selectedTab = "Аддоны";
     public string ActiveProfileName => SelectedProfile?.Name ?? "Профиль не выбран";
     public string ActiveProfileDescription => SelectedProfile is null
         ? "Создайте профиль в настройках"
         : $"{Games.FirstOrDefault(game => game.Id == SelectedProfile.GameId)?.Name ?? SelectedProfile.GameId} · {SelectedProfile.GamePath}";
 
-    public bool IsPackagesTab => SelectedTab == "Пакеты";
+    public bool IsPackagesTab => SelectedTab == "Аддоны";
     public bool IsBuildsTab => SelectedTab == "Сборки";
     public bool IsCatalogTab => IsPackagesTab || IsBuildsTab;
     public bool IsSavesTab => SelectedTab == "Сохранения";
