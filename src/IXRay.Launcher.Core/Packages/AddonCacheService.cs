@@ -58,7 +58,7 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
                         if (sevenZip)
                             await ExtractSevenZipAsync(archive, extracted, package.Name, progress, cancellationToken);
                         else
-                            await ExtractAsync(archive, extracted, cancellationToken);
+                            await ExtractZipAsync(archive, extracted, cancellationToken);
                         DetectPayload(extracted, package);
                         failure = null;
                         break;
@@ -242,7 +242,7 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         return Convert.ToHexString(await SHA256.HashDataAsync(stream, token)).Equals(expected, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task ExtractAsync(string archivePath, string destination, CancellationToken token)
+    internal static async Task ExtractZipAsync(string archivePath, string destination, CancellationToken token)
     {
         using var archive = ZipFile.OpenRead(archivePath);
         foreach (var entry in archive.Entries)
@@ -281,7 +281,7 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         }
     }
 
-    private static (string Directory, string Name) DetectPayload(string raw, PackageInfo package)
+    internal static (string Directory, string Name) DetectPayload(string raw, PackageInfo package)
     {
         var addonContainers = Directory.EnumerateDirectories(raw, "ixr_addons", SearchOption.AllDirectories).ToList();
         string payload;

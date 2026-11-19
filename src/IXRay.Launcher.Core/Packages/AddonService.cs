@@ -97,6 +97,65 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         finally { files.DeleteTree(staging); }
     }
 
+    public async Task<InstalledAddon> ImportAsync(GameProfile profile, string sourcePath, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
+        var isFolder = Directory.Exists(source);
+        if (!isFolder && !Path.GetExtension(source).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Выберите папку аддона или ZIP-архив");
+        if (File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException("Выберите исходную папку или архив аддона без ссылки");
+
+        var fallbackName = isFolder ? Path.GetFileName(source) : Path.GetFileNameWithoutExtension(source);
+        using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
+        var (active, inactive) = Paths(profile);
+        var staging = Path.Combine(inactive, Guid.NewGuid().ToString("N") + ".preparing");
+        var raw = Path.Combine(staging, "payload");
+        files.RequireOwned(raw);
+        try
+        {
+            if (isFolder) await files.CopyTreeAsync(source, raw, cancellationToken);
+            else
+            {
+                Directory.CreateDirectory(raw);
+                await AddonCacheService.ExtractZipAsync(source, raw, cancellationToken);
+            }
+
+            var (directory, folderName) = AddonCacheService.DetectPayload(raw, new PackageInfo { Id = fallbackName, FolderName = fallbackName });
+            if (directory != raw)
+            {
+                var name = Path.GetFileName(directory);
+                if (!name.Equals("gamedata", StringComparison.OrdinalIgnoreCase)
+                    && !name.Equals("ixr_addons", StringComparison.OrdinalIgnoreCase))
+                    folderName = AddonNames.RequireSegment(name);
+            }
+            var payload = new AddonPayload(directory, folderName);
+            var addon = new InstalledAddon
+            {
+                PackageId = "local." + AddonNames.Hash(folderName.ToUpperInvariant()),
+                GameId = profile.GameId, FolderName = folderName, Version = "локально",
+                Origin = InstalledAddon.LocalOrigin, ComponentFolders = payload.GetComponentFolders()
+            };
+
+            var names = addon.ComponentFolders.Append(folderName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var installed = GetInstalled(profile);
+            if (installed.Any(item => item.ComponentFolders.Append(item.FolderName).Any(names.Contains))
+                || (Directory.Exists(active) && Directory.EnumerateDirectories(active).Any(path => names.Contains(Path.GetFileName(path)))))
+                throw new IOException("Аддон с такой папкой уже есть в профиле");
+
+            var destination = Path.Combine(inactive, AddonNames.Hash(addon.PackageId));
+            files.RequireOwned(Path.Combine(destination, ".check"));
+            if (Directory.Exists(destination) || File.Exists(destination))
+                throw new IOException("Папка установки аддона уже занята");
+            await File.WriteAllTextAsync(Path.Combine(directory, ReceiptName), JsonSerializer.Serialize(addon), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            Directory.Move(directory, destination);
+            return addon with { Directory = destination };
+        }
+        finally { files.DeleteTree(staging); }
+    }
+
     public void SetEnabled(GameProfile profile, IReadOnlyList<PackageInfo> catalog, string packageId, bool enabled, string engineVersion)
     {
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);

@@ -46,6 +46,53 @@ public sealed class AddonServiceTests : IDisposable
         Assert.Equal("original", File.ReadAllText(Path.Combine(again.Directory, "configs/test.ltx")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalImportUsesProfileCopyAndRejectsDuplicateFolder(bool fromZip)
+    {
+        Directory.CreateDirectory(root);
+        var source = Path.Combine(root, fromZip ? "weather-release.zip" : "weather");
+        if (fromZip)
+            File.WriteAllBytes(source, AddonCacheTests.Zip(("release/weather/addon.init", "test")));
+        else
+        {
+            Directory.CreateDirectory(source);
+            File.WriteAllText(Path.Combine(source, "addon.init"), "test");
+        }
+
+        var imported = await Service.ImportAsync(Profile(), source);
+        Assert.Equal("weather", imported.FolderName);
+        Assert.Equal(InstalledAddon.LocalOrigin, imported.Origin);
+        Assert.False(imported.IsEnabled);
+        Assert.Empty(Service.GetInstalled(Profile("other")));
+        await Assert.ThrowsAsync<IOException>(() => Service.ImportAsync(Profile(), source));
+
+        Service.SetEnabled(Profile(), catalog, imported.PackageId, true, "r1.3.6");
+        Assert.Equal("test", File.ReadAllText(Path.Combine(Active("weather"), "addon.init")));
+        Service.ValidateForLaunch(Profile(), "r1.3.6");
+        Service.SetEnabled(Profile(), catalog, imported.PackageId, false, "r1.3.6");
+        Service.Remove(Profile(), imported.PackageId);
+        Assert.Empty(Service.GetInstalled(Profile()));
+        Assert.True(fromZip ? File.Exists(source) : File.Exists(Path.Combine(source, "addon.init")));
+        Assert.Equal(0, downloads);
+    }
+
+    [Fact]
+    public async Task LocalImportPreservesUnmanagedAddonAndRejectsArchiveTraversal()
+    {
+        Manual("weather");
+        var source = Path.Combine(root, "weather.zip");
+        File.WriteAllBytes(source, AddonCacheTests.Zip(("addon.init", "replacement")));
+        await Assert.ThrowsAsync<IOException>(() => Service.ImportAsync(Profile(), source));
+        Assert.Equal("manual", File.ReadAllText(Path.Combine(Active("weather"), "addon.init")));
+
+        File.WriteAllBytes(source, AddonCacheTests.Zip(("addon.init", "replacement"), ("../escaped.txt", "escape")));
+        await Assert.ThrowsAsync<IOException>(() => Service.ImportAsync(Profile(), source));
+        Assert.Empty(Service.GetInstalled(Profile()));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "profiles", "cop", "inactive-addons")));
+    }
+
     [Fact]
     public async Task ManualFolderCollisionIsNeverOverwritten()
     {

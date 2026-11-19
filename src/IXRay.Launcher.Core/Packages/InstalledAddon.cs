@@ -5,6 +5,8 @@ namespace IXRay.Launcher.Core.Packages;
 
 public sealed record InstalledAddon
 {
+    public const string LocalOrigin = "local";
+
     public string PackageId { get; init; } = "";
     public string Version { get; init; } = "";
     public string GameId { get; init; } = "";
