@@ -165,7 +165,11 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
 
     internal static Task ExtractSevenZipAsync(string archivePath, string destination, string packageName,
         IProgress<LaunchProgress>? progress, CancellationToken token)
-        => Task.Run(() => ExtractSevenZip(archivePath, destination, packageName, progress, token), token);
+        => Task.Run(() =>
+        {
+            if (!NativeSevenZip.TryExtract(archivePath, destination, packageName, progress, token))
+                ExtractSevenZip(archivePath, destination, packageName, progress, token);
+        }, token);
 
     private static void ExtractSevenZip(string archivePath, string destination, string packageName,
         IProgress<LaunchProgress>? progress, CancellationToken token)
@@ -184,12 +188,9 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         {
             token.ThrowIfCancellationRequested();
             var entry = reader.Entry;
-            if (!string.IsNullOrEmpty(entry.LinkTarget) || entry.Key is null)
-                throw new IOException("Недопустимая запись в архиве аддона");
-            var name = entry.Key.Replace('\\', '/').TrimEnd('/');
-            foreach (var part in name.Split('/')) AddonNames.RequireSegment(part);
-            var target = Path.GetFullPath(Path.Combine(destination, name));
-            if (!ManagedFiles.IsWithin(target, destination)) throw new IOException("Файл архива выходит за каталог распаковки");
+            if (!string.IsNullOrEmpty(entry.LinkTarget))
+                throw new IOException("Недопустимая ссылка в архиве аддона");
+            var target = AddonNames.SevenZipEntryPath(destination, entry.Key, entry.IsDirectory);
             if (entry.IsDirectory) { Directory.CreateDirectory(target); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             using var input = reader.OpenEntryStream();

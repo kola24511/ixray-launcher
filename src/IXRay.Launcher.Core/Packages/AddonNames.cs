@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
 
 namespace IXRay.Launcher.Core.Packages;
@@ -12,9 +13,27 @@ internal static class AddonNames
     {
         if (string.IsNullOrWhiteSpace(value) || value is "." or ".." || value.Length > 150
             || value.EndsWith('.') || value.EndsWith(' ') || value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-            || value.Any(char.IsControl) || Regex.IsMatch(value, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", RegexOptions.IgnoreCase))
+            || value.Any(char.IsControl) || Regex.IsMatch(value, @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(?: *\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             throw new IOException("Недопустимое имя файла или папки аддона: " + value);
         return value;
+    }
+
+    public static string SevenZipEntryPath(string destination, string? name, bool isDirectory)
+    {
+        if (name is null) throw new IOException("Недопустимая запись в архиве аддона");
+        var relative = name.Replace('\\', '/');
+        if (isDirectory) relative = relative.TrimEnd('/');
+        foreach (var segment in relative.Split('/'))
+        {
+            if (segment.IndexOfAny([':', '<', '>', '"', '|', '?', '*']) >= 0)
+                throw new IOException("Недопустимое имя файла или папки аддона: " + segment);
+            RequireSegment(segment);
+        }
+
+        var target = Path.GetFullPath(Path.Combine(destination, relative));
+        if (!ManagedFiles.IsWithin(target, destination))
+            throw new IOException("Файл архива выходит за каталог распаковки");
+        return target;
     }
 
     public static string Natural(PackageInfo package)

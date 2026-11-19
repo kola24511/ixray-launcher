@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Packages;
@@ -62,6 +63,42 @@ public sealed class AddonServiceTests : IDisposable
         Assert.Equal("verified 7z", File.ReadAllText(Path.Combine(addon.Directory, "addon.init")));
         Assert.False(addon.IsEnabled);
         Assert.True(File.Exists(source));
+    }
+
+    [Theory]
+    [InlineData("../any.txt", "N3q8ryccAAOdO2FEFgAAAAAAAABsAAAAAAAAABzsF/AAOxlKq0CL4pO+kHXl9ddk//+nBgAAAQQGAAEJFgAHCwEAASMDAQEFXQAAgAAMCwAICgF5d75hAAAFAREXAC4ALgAvAGEAbgB5AC4AdAB4AHQAAAAUCgEA9osEiFV33QESCgEAb3gEiFV33QETCgEA9osEiFV33QEVBgEAIIC2gQAA")]
+    [InlineData("CONIN$.txt", "N3q8ryccAANWsfptFgAAAAAAAABsAAAAAAAAAM9T/90AOxlKq0CL4pO+kHXl9ddk//+nBgAAAQQGAAEJFgAHCwEAASMDAQEFXQAAgAAMCwAICgF5d75hAAAFAREXAEMATwBOAEkATgAkAC4AdAB4AHQAAAAUCgEA9osEiFV33QESCgEAb3gEiFV33QETCgEA9osEiFV33QEVBgEAIIC2gQAA")]
+    [InlineData("a.txt:tail", "N3q8ryccAAMmXRNGFgAAAAAAAABsAAAAAAAAAObSWEkAOxlKq0CL4pO+kHXl9ddk//+nBgAAAQQGAAEJFgAHCwEAASMDAQEFXQAAgAAMCwAICgF5d75hAAAFAREXAGEALgB0AHgAdAA6AHQAYQBpAGwAAAAUCgEA9osEiFV33QESCgEAb3gEiFV33QETCgEA9osEiFV33QEVBgEAIIC2gQAA")]
+    public async Task LocalSevenZipRejectsUnsafeEntryNames(string entryName, string archive)
+    {
+        Directory.CreateDirectory(root);
+        var source = Path.Combine(root, "invalid.7z");
+        File.WriteAllBytes(source, Convert.FromBase64String(archive));
+
+        var error = await Assert.ThrowsAsync<IOException>(() => Service.ImportAsync(Profile(), source));
+
+        Assert.Contains("Недопустимое", error.Message);
+        Assert.Contains(entryName.Split('/')[0], error.Message);
+        Assert.Empty(Directory.EnumerateFiles(root, "any.txt", SearchOption.AllDirectories));
+        Assert.Empty(Service.GetInstalled(Profile()));
+        Assert.Empty(Directory.GetDirectories(Path.Combine(root, "profiles", "cop", "inactive-addons")));
+    }
+
+    [Fact]
+    public async Task NativeSevenZipRejectsUnixLinkEntries()
+    {
+        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.X86))
+            return;
+        Directory.CreateDirectory(root);
+        var source = Path.Combine(root, "link.7z");
+        // Same fixture as the valid archive, with a Unix symlink mode in its attributes.
+        File.WriteAllBytes(source, Convert.FromBase64String(
+            "N3q8ryccAAOxsYVBFgAAAAAAAABsAAAAAAAAACwnUBEAOxlKq0CL4pO+kHXl9ddk//+nBgAAAQQGAAEJFgAHCwEAASMDAQEFXQAAgAAMCwAICgF5d75hAAAFAREXAGEAZABkAG8AbgAuAGkAbgBpAHQAAAAUCgEA9osEiFV33QESCgEAb3gEiFV33QETCgEA9osEiFV33QEVBgEAIID/oQAA"));
+
+        var error = await Assert.ThrowsAsync<IOException>(() => Service.ImportAsync(Profile(), source));
+
+        Assert.Contains("Недопустимая ссылка", error.Message);
+        Assert.Empty(Service.GetInstalled(Profile()));
     }
 
     [Fact]
