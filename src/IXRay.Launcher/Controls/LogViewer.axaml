@@ -64,14 +64,10 @@
                             Content="{Binding InfoLabel}" Command="{Binding FilterLogCommand}" CommandParameter="{x:Static logs:LogSeverity.Info}"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="logAction" Content="КОПИРОВАТЬ" ToolTip.Tip="Копировать видимые строки" Click="OnCopyClick"/>
                     <ToggleSwitch IsChecked="{Binding AutoScroll}" OnContent="Автопрокрутка" OffContent="Автопрокрутка"
                                   MinHeight="0" FontSize="11" VerticalAlignment="Center"
                                   AutomationProperties.Name="Автопрокрутка"/>
-                    <Button Classes="logAction" Content="КОПИРОВАТЬ" Click="OnCopyClick"/>
-                    <Button Classes="logAction" Content="ОБНОВИТЬ" Command="{Binding ReloadCommand}"/>
-                    <Button Classes="logAction" Content="ВНЕШНЕ"
-                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLogExternallyCommand}"
-                            CommandParameter="{Binding Log}"/>
                 </StackPanel>
             </WrapPanel>
         </Border>

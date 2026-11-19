@@ -3,6 +3,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using IXRay.Launcher.ViewModels;
@@ -15,6 +16,32 @@ public partial class CatalogPanel : UserControl
         new(values => values.Count == 2 && values[0] is CatalogEntryViewModel entry && entry.Equals(values[1]));
 
     public CatalogPanel() => InitializeComponent();
+
+    private async void OnCopyLogFileClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: ProfileLogItem log }
+            || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard } window
+            || DataContext is not MainWindowViewModel viewModel) return;
+
+        try
+        {
+            var file = await window.StorageProvider.TryGetFileFromPathAsync(log.File.FullPath);
+            if (file is null)
+            {
+                viewModel.Status = "Файл лога не найден · " + log.Name;
+                return;
+            }
+
+            await clipboard.SetFilesAsync([file]);
+            await clipboard.FlushAsync();
+            viewModel.Status = $"Файл «{log.Name}» скопирован · вставьте его через Ctrl+V";
+        }
+        catch (System.Exception exception) when (exception is IOException or System.UnauthorizedAccessException
+            or System.Runtime.InteropServices.ExternalException)
+        {
+            viewModel.Status = "Не удалось скопировать файл лога — " + exception.Message;
+        }
+    }
 
     private async void OnChooseArchive(object? sender, RoutedEventArgs e)
     {

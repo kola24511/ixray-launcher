@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -57,12 +56,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void OpenLogFile(ProfileLogItem log)
     {
-        if (!profileLogs.Contains(log)) return;
-        if (!log.File.IsText)
-        {
-            OpenLogExternally(log);
-            return;
-        }
+        if (!log.File.IsText || !profileLogs.Contains(log)) return;
 
         CloseLogViewer();
         var viewer = new LogViewerViewModel(log);
@@ -103,23 +97,5 @@ public partial class MainWindowViewModel
     {
         if (profileLogs.Contains(log) && Path.GetDirectoryName(log.File.FullPath) is { } folder)
             OpenDirectory(folder);
-    }
-    [RelayCommand]
-    private void OpenLogExternally(ProfileLogItem log)
-    {
-        if (!profileLogs.Contains(log) && LogViewer?.Log != log) return;
-        try
-        {
-            if (!File.Exists(log.File.FullPath))
-            {
-                Status = "Файл лога не найден · " + log.File.Name;
-                return;
-            }
-            Process.Start(new ProcessStartInfo { FileName = log.File.FullPath, UseShellExecute = true });
-        }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            Status = "Не удалось открыть лог внешним приложением — " + exception.Message;
-        }
     }
 }
