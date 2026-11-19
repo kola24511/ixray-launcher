@@ -200,7 +200,7 @@
             <Border Grid.ColumnSpan="2" Background="#B0000000" IsVisible="{Binding IsSettingsOpen}" Padding="24">
                 <Border Background="#1A1C1F" BorderBrush="#34383C" BorderThickness="1"
                         Width="860" MaxHeight="580" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Grid RowDefinitions="Auto,*,Auto">
+                    <Grid RowDefinitions="Auto,*">
                         <Grid ColumnDefinitions="*,Auto" Margin="24,18">
                             <TextBlock Text="Настройки" FontSize="24" VerticalAlignment="Center"/>
                             <Button Grid.Column="1" Content="Закрыть" Command="{Binding CloseSettingsCommand}"/>
@@ -212,8 +212,6 @@
                                             Command="{Binding SelectSettingsSectionCommand}" CommandParameter="Главная"/>
                                     <Button Content="Движки" Classes="navigation" Classes.selected="{Binding IsBuildSettings}" IsVisible="{Binding DeveloperMode}"
                                             Command="{Binding SelectSettingsSectionCommand}" CommandParameter="Движки"/>
-                                    <Button Content="Языки" Classes="navigation" Classes.selected="{Binding IsLanguageSettings}"
-                                            Command="{Binding SelectSettingsSectionCommand}" CommandParameter="Языки"/>
                                     <Button Content="Профили" Classes="navigation" Classes.selected="{Binding IsProfileSettings}"
                                             Command="{Binding SelectSettingsSectionCommand}" CommandParameter="Профили"/>
                                 </StackPanel>
@@ -281,14 +279,6 @@
                                             </StackPanel>
                                         </StackPanel>
                                     </StackPanel>
-                                    <StackPanel Spacing="14" IsVisible="{Binding IsLanguageSettings}">
-                                        <TextBlock Text="Языки" FontSize="20" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Язык интерфейса"/>
-                                        <ComboBox IsEnabled="False" SelectedIndex="0" HorizontalAlignment="Stretch">
-                                            <ComboBoxItem Content="Русский"/>
-                                        </ComboBox>
-                                        <TextBlock Text="Выбор языка появится позже." Foreground="#8A8F93"/>
-                                    </StackPanel>
                                     <StackPanel Spacing="12" IsVisible="{Binding IsProfileSettings}">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                             <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
@@ -341,9 +331,6 @@
                                 </Grid>
                             </ScrollViewer>
                         </Grid>
-                        <Border Grid.Row="2" Padding="24,12" BorderBrush="#34383C" BorderThickness="0,1,0,0">
-                            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="#DBA55B"/>
-                        </Border>
                     </Grid>
                 </Border>
             </Border>

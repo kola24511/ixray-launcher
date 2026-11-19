@@ -56,14 +56,12 @@ public partial class MainWindowViewModel : ViewModelBase
     public string DataDirectory => store.DirectoryPath;
     [ObservableProperty] private string selectedSettingsSection = "Главная";
     public bool IsGeneralSettings => SelectedSettingsSection == "Главная";
-    public bool IsLanguageSettings => SelectedSettingsSection == "Языки";
     public bool IsProfileSettings => SelectedSettingsSection == "Профили";
     public bool IsActionsProfile => SelectedProfile?.ActionsEngine is not null;
 
     partial void OnSelectedSettingsSectionChanged(string value)
     {
         OnPropertyChanged(nameof(IsGeneralSettings));
-        OnPropertyChanged(nameof(IsLanguageSettings));
         OnPropertyChanged(nameof(IsProfileSettings));
         OnPropertyChanged(nameof(IsBuildSettings));
         IsBuildDeletePending = false;
@@ -87,7 +85,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void SelectSettingsSection(string section)
     {
-        if (section is "Главная" or "Языки" or "Профили" || (section == "Движки" && DeveloperMode))
+        if (section is "Главная" or "Профили" || (section == "Движки" && DeveloperMode))
             SelectedSettingsSection = section;
     }
 
