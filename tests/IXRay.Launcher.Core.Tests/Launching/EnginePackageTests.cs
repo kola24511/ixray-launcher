@@ -33,11 +33,15 @@ public sealed class EnginePackageTests : IDisposable
             return Archive(("bin/xrEngine.exe", "engine"), ("fsgame.ltx", "fs"), ("gamedata/configs/test.ltx", "data"));
         }));
         var service = new EnginePackageService(http, root);
+        Assert.False(service.IsPrepared(Release));
         var first = await service.PrepareAsync(Release);
+        Assert.True(service.IsPrepared(Release));
         var second = await service.PrepareAsync(Release);
         Assert.Equal(first, second);
         Assert.Equal(1, calls);
         Assert.Equal("engine", File.ReadAllText(Path.Combine(first, "bin", "xrEngine.exe")));
+        File.Delete(Path.Combine(first, "fsgame.ltx"));
+        Assert.False(service.IsPrepared(Release));
     }
 
     [Theory]
@@ -60,7 +64,9 @@ public sealed class EnginePackageTests : IDisposable
         var service = new EnginePackageService(http, root);
         await service.PrepareAsync(Release);
         var replacement = Release with { DownloadUrl = "https://example.test/replacement.zip" };
+        Assert.False(service.IsPrepared(replacement));
         var result = await service.PrepareAsync(replacement);
+        Assert.True(service.IsPrepared(replacement));
         Assert.Equal(2, calls);
         Assert.Equal("engine-2", File.ReadAllText(Path.Combine(result, "bin", "xrEngine.exe")));
     }

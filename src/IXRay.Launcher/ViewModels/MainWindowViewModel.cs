@@ -6,6 +6,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
+using IXRay.Launcher.Core.Launching;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -121,11 +122,14 @@ public partial class MainWindowViewModel : ViewModelBase
     {
     }
 
-    public MainWindowViewModel(ProfileStore profileStore, System.Net.Http.HttpClient? catalogClient = null, System.Net.Http.HttpClient? addonClient = null)
+    public MainWindowViewModel(ProfileStore profileStore, System.Net.Http.HttpClient? catalogClient = null,
+        System.Net.Http.HttpClient? addonClient = null, System.Net.Http.HttpClient? launchClient = null)
     {
         store = profileStore;
         catalogHttp = catalogClient ?? DefaultCatalogHttp;
         addonHttp = addonClient ?? DefaultAddonHttp;
+        launchHttp = launchClient ?? DefaultLaunchHttp;
+        enginePackages = new EnginePackageService(launchHttp, store.DirectoryPath);
         LoadSettings();
         LoadBuilds();
         RebuildEngineChoices();
@@ -150,7 +154,6 @@ public partial class MainWindowViewModel : ViewModelBase
         IsDeletePending = false;
         OnPropertyChanged(nameof(HasSelectedProfile));
         OnPropertyChanged(nameof(IsActionsProfile));
-        LaunchProfileCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(ActiveProfileName));
         OnPropertyChanged(nameof(ActiveProfileDescription));
         ProfileName = value?.Name ?? "";

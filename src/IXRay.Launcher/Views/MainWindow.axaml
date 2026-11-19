@@ -142,7 +142,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="8">
                             <Button Classes="launch" Content="{Binding LaunchButtonText}" Command="{Binding LaunchProfileCommand}"
-                                    HorizontalAlignment="Stretch" ToolTip.Tip="Запуск ЗП в отдельной папке профиля"/>
+                                    HorizontalAlignment="Stretch"/>
                             <Grid ColumnDefinitions="*,38" ColumnSpacing="8">
                                 <Button x:Name="EngineVersionsButton" Classes="profileToolbar" HorizontalAlignment="Stretch"
                                         AutomationProperties.Name="Версии движка">

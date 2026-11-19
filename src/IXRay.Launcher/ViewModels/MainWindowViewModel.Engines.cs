@@ -124,14 +124,20 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(QuickEngineVersions));
         OnPropertyChanged(nameof(HasQuickEngineVersions));
         OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
+        OnPropertyChanged(nameof(LaunchButtonText));
+        LaunchProfileCommand.NotifyCanExecuteChanged();
+    }
+
+    private LocalEngineBuild? FindLocalEngine(GameProfile profile)
+        => Builds.FirstOrDefault(build => build.Id == profile.BuildId && build.GameId == profile.GameId);
+
+    private EngineRelease? ResolveProfileRelease(GameProfile profile)
+    {
+        if (profile.ActionsEngine is not null || !string.IsNullOrEmpty(profile.BuildId)) return null;
+        var support = Games.FirstOrDefault(game => game.Id == profile.GameId)?.EngineSupport;
+        return EngineReleaseService.Resolve(engineReleases, profile.EngineVersionPreference, profile.GameId, support);
     }
 
     private string GetEngineVersion(GameProfile profile)
-    {
-        if (profile.ActionsEngine is { } build) return build.Version;
-        if (!string.IsNullOrEmpty(profile.BuildId))
-            return Builds.FirstOrDefault(item => item.Id == profile.BuildId && item.GameId == profile.GameId)?.Version ?? "";
-        var support = Games.FirstOrDefault(game => game.Id == profile.GameId)?.EngineSupport;
-        return EngineReleaseService.Resolve(engineReleases, profile.EngineVersionPreference, profile.GameId, support)?.Tag ?? "";
-    }
+        => profile.ActionsEngine?.Version ?? FindLocalEngine(profile)?.Version ?? ResolveProfileRelease(profile)?.Tag ?? "";
 }

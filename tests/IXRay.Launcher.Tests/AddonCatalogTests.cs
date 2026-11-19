@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using IXRay.Launcher.Core;
+using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.ViewModels;
@@ -77,6 +78,45 @@ public sealed class AddonCatalogTests : IDisposable
 
         vm.SelectProfileReleaseCommand.Execute("auto");
         Assert.Contains("r1.3.6", vm.ActiveEngineLabel);
+    }
+
+    [Fact]
+    public async Task PrimaryButtonDownloadsOnlyTheSelectedReleaseAndThenOffersLaunch()
+    {
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var vm = new MainWindowViewModel(store, http, http, http);
+        Assert.False(vm.LaunchProfileCommand.CanExecute(null));
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        Assert.True(vm.LaunchProfileCommand.CanExecute(null));
+        Assert.Equal("СКАЧАТЬ", vm.LaunchButtonText);
+
+        vm.SelectProfileReleaseCommand.Execute("r1.3.1");
+        archiveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        releaseArchive = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var download = vm.LaunchProfileCommand.ExecuteAsync(null);
+        try
+        {
+            await archiveStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("СКАЧИВАНИЕ…", vm.LaunchButtonText);
+            Assert.False(vm.LaunchProfileCommand.CanExecute(null));
+        }
+        finally
+        {
+            releaseArchive.TrySetResult();
+            await download;
+        }
+
+        Assert.True(File.Exists(Path.Combine(root, "engines", "r1.3.1-cop", "bin", "xrEngine.exe")));
+        Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText);
+        Assert.False(vm.IsGameRunning);
+        Assert.False(vm.IsSettingsOpen);
+        Assert.False(Directory.Exists(new ProfileEnvironmentService(root).GetProfileDirectory(profile)));
+
+        vm.SelectProfileReleaseCommand.Execute("auto");
+        Assert.Equal("СКАЧАТЬ", vm.LaunchButtonText);
+        vm.SelectProfileReleaseCommand.Execute("r1.3.1");
+        Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText);
     }
 
     [Fact]
@@ -183,11 +223,15 @@ public sealed class AddonCatalogTests : IDisposable
         Assert.Empty(service.GetInstalled(second));
         Assert.False(vm.IsAddonBusy);
     }
-    private byte[] Archive()
+    private static byte[] Archive(params (string Path, string Content)[] files)
     {
         using var data = new MemoryStream();
         using (var archive = new ZipArchive(data, ZipArchiveMode.Create, true))
-        { using var writer = new StreamWriter(archive.CreateEntry("addon.init").Open()); writer.Write("addon"); }
+            foreach (var file in files)
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(file.Path).Open());
+                writer.Write(file.Content);
+            }
         return data.ToArray();
     }
     private sealed class Handler(AddonCatalogTests owner) : HttpMessageHandler
@@ -198,7 +242,10 @@ public sealed class AddonCatalogTests : IDisposable
             {
                 owner.archiveStarted?.TrySetResult();
                 if (owner.releaseArchive is not null) await owner.releaseArchive.Task.WaitAsync(token);
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(owner.Archive()) };
+                var archive = request.RequestUri.AbsolutePath == "/old.zip"
+                    ? Archive(("bin/xrEngine.exe", "engine"), ("fsgame.ltx", "config"), ("gamedata/test.ltx", "data"))
+                    : Archive(("addon.init", "addon"));
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) };
             }
             var fileName = request.RequestUri.AbsolutePath.Split('/').Last();
             var json = fileName switch

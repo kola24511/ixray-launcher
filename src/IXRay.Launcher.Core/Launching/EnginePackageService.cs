@@ -11,26 +11,32 @@ public sealed class EnginePackageService(HttpClient http, string dataDirectory)
 {
     private readonly ManagedFiles files = new(dataDirectory);
 
+    public bool IsPrepared(EngineRelease release)
+    {
+        try
+        {
+            return MatchesInstalledPackage(GetPackageDirectory(release), JsonSerializer.Serialize(release));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     public async Task<string> PrepareAsync(EngineRelease release, IProgress<LaunchProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!Regex.IsMatch(release.Tag, @"^r\d+\.\d+(?:\.\d+)?$") || !Regex.IsMatch(release.GameId, @"^[a-z0-9_-]+$"))
-            throw new InvalidDataException("Некорректный идентификатор релиза");
-        var key = release.Tag + "-" + release.GameId;
-        var package = Path.Combine(dataDirectory, "engines", key);
-        files.RequireOwned(package);
-        Directory.CreateDirectory(Path.Combine(dataDirectory, "engines"));
-        var lockPath = Path.Combine(dataDirectory, "engines", key + ".lock");
+        var package = GetPackageDirectory(release);
+        var key = Path.GetFileName(package);
+        Directory.CreateDirectory(Path.GetDirectoryName(package)!);
+        var lockPath = package + ".lock";
         files.RequireOwned(lockPath);
         await using var packageLock = await AcquireLockAsync(lockPath, cancellationToken);
-        var receipt = Path.Combine(package, ".source.json");
-        files.RequireOwned(receipt);
-        if (File.Exists(receipt) && File.ReadAllText(receipt) == JsonSerializer.Serialize(release)
-            && File.Exists(Path.Combine(package, "bin", "xrEngine.exe")) && File.Exists(Path.Combine(package, "fsgame.ltx"))
-            && Directory.Exists(Path.Combine(package, "gamedata"))) return package;
+        var source = JsonSerializer.Serialize(release);
+        if (MatchesInstalledPackage(package, source)) return package;
 
-        var sourceIdentity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(release))));
+        var sourceIdentity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
         var download = Path.Combine(dataDirectory, "downloads", key + "-" + sourceIdentity + ".zip");
         files.RequireOwned(download);
         Directory.CreateDirectory(Path.GetDirectoryName(download)!);
@@ -42,10 +48,9 @@ public sealed class EnginePackageService(HttpClient http, string dataDirectory)
         {
             progress?.Report(new("Распаковка " + release.Tag));
             await ExtractAsync(download, staging, cancellationToken);
-            if (!File.Exists(Path.Combine(staging, "bin", "xrEngine.exe")) || !File.Exists(Path.Combine(staging, "fsgame.ltx"))
-                || !Directory.Exists(Path.Combine(staging, "gamedata")))
+            if (!HasEngineFiles(staging))
                 throw new InvalidDataException("Архив движка должен содержать bin/xrEngine.exe, fsgame.ltx и gamedata");
-            await File.WriteAllTextAsync(Path.Combine(staging, ".source.json"), JsonSerializer.Serialize(release), cancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(staging, ".source.json"), source, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             files.PublishDirectory(staging, package);
             return package;
@@ -57,6 +62,27 @@ public sealed class EnginePackageService(HttpClient http, string dataDirectory)
         }
         finally { files.DeleteTree(staging); }
     }
+
+    private string GetPackageDirectory(EngineRelease release)
+    {
+        if (!Regex.IsMatch(release.Tag, @"^r\d+\.\d+(?:\.\d+)?$") || !Regex.IsMatch(release.GameId, @"^[a-z0-9_-]+$"))
+            throw new InvalidDataException("Некорректный идентификатор релиза");
+        var package = Path.Combine(dataDirectory, "engines", release.Tag + "-" + release.GameId);
+        files.RequireOwned(package);
+        return package;
+    }
+
+    private bool MatchesInstalledPackage(string package, string source)
+    {
+        var receipt = Path.Combine(package, ".source.json");
+        files.RequireOwned(receipt);
+        return HasEngineFiles(package) && File.Exists(receipt) && File.ReadAllText(receipt) == source;
+    }
+
+    private static bool HasEngineFiles(string directory)
+        => File.Exists(Path.Combine(directory, "bin", "xrEngine.exe"))
+            && File.Exists(Path.Combine(directory, "fsgame.ltx"))
+            && Directory.Exists(Path.Combine(directory, "gamedata"));
 
     private static async Task<FileStream> AcquireLockAsync(string path, CancellationToken cancellationToken)
     {

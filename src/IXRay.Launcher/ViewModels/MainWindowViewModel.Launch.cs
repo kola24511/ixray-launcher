@@ -7,15 +7,16 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
-using IXRay.Launcher.Core.Engine;
 using IXRay.Launcher.Core.Launching;
-using System.Linq;
 
 namespace IXRay.Launcher.ViewModels;
 
 public partial class MainWindowViewModel
 {
-    private static readonly HttpClient LaunchHttp = new() { Timeout = TimeSpan.FromMinutes(15) };
+    private static readonly HttpClient DefaultLaunchHttp = new() { Timeout = TimeSpan.FromMinutes(15) };
+    private readonly HttpClient launchHttp;
+    private readonly EnginePackageService enginePackages;
+    private bool downloadingEngine;
     private GameSession? runningGame;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand))]
@@ -31,8 +32,22 @@ public partial class MainWindowViewModel
     [ObservableProperty] private double launchPercent;
     [ObservableProperty] private bool isLaunchIndeterminate = true;
 
-    public string LaunchButtonText => IsPreparingGame ? "ПОДГОТОВКА…" : IsGameRunning ? "ИГРА ЗАПУЩЕНА" : "▶  ЗАПУСТИТЬ";
-    private bool CanLaunchProfile() => SelectedProfile?.GameId == "cop" && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !IsAddonBusy;
+    public string LaunchButtonText
+    {
+        get
+        {
+            if (IsPreparingGame) return downloadingEngine ? "СКАЧИВАНИЕ…" : "ПОДГОТОВКА…";
+            if (IsGameRunning) return "ИГРА ЗАПУЩЕНА";
+            return SelectedProfile is { GameId: "cop" } profile
+                && ResolveProfileRelease(profile) is { } release && !enginePackages.IsPrepared(release)
+                ? "СКАЧАТЬ" : "▶  ЗАПУСТИТЬ";
+        }
+    }
+
+    private bool CanLaunchProfile() => SelectedProfile is { GameId: "cop" } profile
+        && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !IsAddonBusy
+        && (profile.ActionsEngine is not null || FindLocalEngine(profile) is not null || ResolveProfileRelease(profile) is not null);
+
     partial void OnIsCatalogLoadingChanged(bool value)
     {
         LaunchProfileCommand.NotifyCanExecuteChanged();
@@ -45,29 +60,24 @@ public partial class MainWindowViewModel
     [RelayCommand(CanExecute = nameof(CanLaunchProfile), IncludeCancelCommand = true)]
     private async Task LaunchProfileAsync(CancellationToken cancellationToken)
     {
-        var profile = SelectedProfile;
-        if (profile is null) return;
-        if (string.IsNullOrWhiteSpace(profile.GamePath) || !Directory.Exists(profile.GamePath))
+        if (SelectedProfile is not { } profile || !CanLaunchProfile()) return;
+        var local = FindLocalEngine(profile);
+        var release = ResolveProfileRelease(profile);
+        var download = release is not null && !enginePackages.IsPrepared(release) ? release : null;
+        if (download is null && (string.IsNullOrWhiteSpace(profile.GamePath) || !Directory.Exists(profile.GamePath)))
         {
             Status = "Укажите существующую папку установленной игры и сохраните профиль";
             OpenProfileSettings();
             return;
         }
-        var local = Builds.FirstOrDefault(build => build.Id == profile.BuildId);
-        var support = Games.FirstOrDefault(game => game.Id == profile.GameId)?.EngineSupport;
-        var release = profile.ActionsEngine is null && string.IsNullOrEmpty(profile.BuildId)
-            ? EngineReleaseService.Resolve(engineReleases, profile.EngineVersionPreference, profile.GameId, support) : null;
-        if (profile.ActionsEngine is null && local is null && release is null)
-        {
-            Status = "Движок не найден. Обновите каталог или выберите доступную версию в профиле.";
-            return;
-        }
-        IsPreparingGame = true;
-        LaunchMessage = "Подготовка окружения ЗП";
+        downloadingEngine = download is not null;
+        LaunchMessage = download is null ? "Подготовка окружения ЗП" : $"Скачивание движка {download.Tag}";
+        LaunchPercent = 0;
         IsLaunchIndeterminate = true;
+        IsPreparingGame = true;
         var progress = new Progress<LaunchProgress>(update =>
         {
-            if (!IsPreparingGame) return;
+            if (!IsPreparingGame || cancellationToken.IsCancellationRequested) return;
             LaunchMessage = update.Message;
             Status = update.Message;
             IsLaunchIndeterminate = !update.Percent.HasValue;
@@ -75,19 +85,33 @@ public partial class MainWindowViewModel
         });
         try
         {
-            var session = await Task.Run(() => new GameLaunchService(LaunchHttp, store.DirectoryPath)
+            if (download is not null)
+            {
+                await Task.Run(() => enginePackages.PrepareAsync(download, progress, cancellationToken), cancellationToken);
+                Status = $"Движок {download.Tag} готов к запуску";
+                return;
+            }
+            var session = await Task.Run(() => new GameLaunchService(launchHttp, store.DirectoryPath)
                 .StartAsync(profile, release, local, progress, cancellationToken, repository?.Packages.Official), cancellationToken);
             runningGame = session;
             IsGameRunning = true;
             Status = $"Запущен профиль «{profile.Name}» · PID {session.Process.Id}";
             _ = WatchGameAsync(session, profile);
         }
-        catch (OperationCanceledException) { Status = "Подготовка игры отменена"; }
+        catch (OperationCanceledException)
+        {
+            Status = download is null ? "Подготовка игры отменена" : "Скачивание движка отменено";
+        }
         catch (Exception exception)
         {
-            Status = $"Не удалось запустить игру — {exception.Message}";
+            var message = download is null ? "Не удалось запустить игру" : "Не удалось подготовить движок";
+            Status = $"{message} — {exception.Message}";
         }
-        finally { IsPreparingGame = false; }
+        finally
+        {
+            downloadingEngine = false;
+            IsPreparingGame = false;
+        }
     }
 
     private async Task WatchGameAsync(GameSession session, GameProfile profile)
