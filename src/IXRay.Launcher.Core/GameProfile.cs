@@ -11,4 +11,12 @@ public sealed class GameProfile
     public string BuildId { get; set; } = "";
     public string WorkflowRunUrl { get; set; } = "";
     public string DisplayName => Name;
+
+    public GameProfile WithOfficialEngine(string preference)
+    {
+        var profile = (GameProfile)MemberwiseClone();
+        profile.EngineVersionPreference = preference;
+        profile.BuildId = "";
+        return profile;
+    }
 }

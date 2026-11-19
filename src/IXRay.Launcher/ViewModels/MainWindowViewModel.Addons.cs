@@ -17,6 +17,7 @@ public partial class MainWindowViewModel
     private readonly HttpClient addonHttp;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand))]
+    [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     private bool isAddonBusy;
     [ObservableProperty] private string addonMessage = "";
     [ObservableProperty] private double addonPercent;

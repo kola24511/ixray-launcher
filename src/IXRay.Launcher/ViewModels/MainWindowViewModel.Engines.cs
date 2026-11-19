@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Engine;
 
 namespace IXRay.Launcher.ViewModels;
 
-public sealed record EngineChoice(string Id, string Label);
+public sealed record EngineChoice(string Id, string Label, bool IsCurrent = false);
 
 public partial class MainWindowViewModel
 {
@@ -19,6 +21,67 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string engineStatus = "Загрузка версий движка…";
     public string ActiveEngineLabel => SelectedProfile is null ? "" : GetEngineVersion(SelectedProfile) is { Length: > 0 } version
         ? $"Движок · {version}" : "Для этой игры пока нет подходящего релиза движка";
+
+    public IReadOnlyList<EngineChoice> QuickEngineVersions
+    {
+        get
+        {
+            if (SelectedProfile is not { } profile) return [];
+            var choices = GetOfficialEngineChoices(profile.GameId);
+            if (choices.Count < 2) return [];
+            return choices.Select(choice => choice with
+            {
+                IsCurrent = string.IsNullOrEmpty(profile.BuildId)
+                    && string.Equals(choice.Id, profile.EngineVersionPreference, StringComparison.OrdinalIgnoreCase)
+            }).ToArray();
+        }
+    }
+
+    public bool HasQuickEngineVersions => QuickEngineVersions.Count > 0;
+    public string QuickEngineVersionsEmptyText => SelectedProfile is null ? "Выберите профиль"
+        : IsCatalogLoading ? "Загрузка релизов…"
+        : "Для этой игры нет доступных релизов.";
+
+    public bool CanChangeProfileEngine => !loadFailed && SelectedProfile is not null
+        && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsCatalogLoading;
+
+    [RelayCommand]
+    private void SelectProfileRelease(string preference)
+    {
+        if (!CanChangeProfileEngine || SelectedProfile is not { } profile) return;
+        var choice = QuickEngineVersions.FirstOrDefault(choice => choice.Id == preference);
+        if (choice is null || choice.IsCurrent) return;
+        var index = Profiles.IndexOf(profile);
+        if (index < 0) return;
+
+        var updated = profile.WithOfficialEngine(choice.Id);
+        try
+        {
+            store.Save(Profiles.Select(item => item == profile ? updated : item));
+            Profiles[index] = updated;
+            SelectedProfile = updated;
+            Status = $"Движок профиля «{updated.Name}» · {choice.Label}";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Status = $"Не удалось сохранить версию движка — {exception.Message}";
+        }
+    }
+
+    private IReadOnlyList<EngineChoice> GetOfficialEngineChoices(string gameId)
+    {
+        var support = Games.FirstOrDefault(game => game.Id == gameId)?.EngineSupport;
+        var releases = engineReleases.Where(release => string.Equals(release.GameId, gameId, StringComparison.OrdinalIgnoreCase))
+            .Where(release => EngineCompatibilityService.SupportsEngine(support, release.Tag))
+            .OrderByDescending(release => Version.Parse(release.Version)).ToArray();
+        return
+        [
+            new("auto", releases.Length == 0
+                ? "Автоматически — подходящего релиза пока нет"
+                : $"Автоматически · {releases[0].Tag}"),
+            .. releases.Select(release => new EngineChoice(release.Tag, release.Tag))
+        ];
+    }
 
     partial void OnGameIdChanged(string value) => RebuildEngineChoices();
 
@@ -38,18 +101,11 @@ public partial class MainWindowViewModel
     private void RebuildEngineChoices()
     {
         var selection = string.IsNullOrEmpty(SelectedEngineChoice) ? "auto" : SelectedEngineChoice;
-        var support = Games.FirstOrDefault(game => game.Id == GameId)?.EngineSupport;
-        var automatic = EngineReleaseService.Resolve(engineReleases, "auto", GameId, support);
         rebuildingEngineChoices = true;
         try
         {
             EngineChoices.Clear();
-            EngineChoices.Add(new("auto", automatic is null
-                ? "Автоматически — подходящего релиза пока нет"
-                : $"Автоматически — {automatic.Tag}"));
-            foreach (var release in engineReleases.Where(release => string.Equals(release.GameId, GameId, StringComparison.OrdinalIgnoreCase))
-                         .Where(release => EngineCompatibilityService.SupportsEngine(support, release.Tag)))
-                EngineChoices.Add(new(release.Tag, release.Tag));
+            foreach (var release in GetOfficialEngineChoices(GameId)) EngineChoices.Add(release);
             foreach (var build in Builds.Where(build => build.GameId == GameId
                          && (DeveloperMode || build.Id == ProfileBuildId || build.Id == SelectedProfile?.BuildId)))
                 EngineChoices.Add(new("local:" + build.Id, $"Локальная · {build.Name} · {build.Version}"));
@@ -62,6 +118,9 @@ public partial class MainWindowViewModel
             rebuildingEngineChoices = false;
         }
         OnPropertyChanged(nameof(ActiveEngineLabel));
+        OnPropertyChanged(nameof(QuickEngineVersions));
+        OnPropertyChanged(nameof(HasQuickEngineVersions));
+        OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
     }
 
     private string GetEngineVersion(GameProfile profile)

@@ -110,7 +110,9 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void CloseSettings() => IsSettingsOpen = false;
     public ObservableCollection<GameProfile> Profiles { get; } = [];
-    [ObservableProperty] private GameProfile? selectedProfile;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
+    private GameProfile? selectedProfile;
     [ObservableProperty] private string profileName = "";
     [ObservableProperty] private string gameId = "cop";
     [ObservableProperty] private string gamePath = "";

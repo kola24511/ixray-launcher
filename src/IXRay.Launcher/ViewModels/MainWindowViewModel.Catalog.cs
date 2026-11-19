@@ -25,7 +25,9 @@ public partial class MainWindowViewModel
     public ObservableCollection<PlatformInfo> Games { get; } = [];
     public ObservableCollection<CatalogEntryViewModel> CatalogPackages { get; } = [];
     public ObservableCollection<CatalogEntryViewModel> CatalogBuilds { get; } = [];
-    [ObservableProperty] private bool isCatalogLoading;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
+    private bool isCatalogLoading;
     [ObservableProperty] private string catalogStatus = "Каталог ещё не загружен";
     [ObservableProperty] private string catalogSearch = "";
     [ObservableProperty]

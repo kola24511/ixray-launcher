@@ -19,10 +19,12 @@ public partial class MainWindowViewModel
     private GameSession? runningGame;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand))]
+    [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     [NotifyPropertyChangedFor(nameof(LaunchButtonText))]
     private bool isPreparingGame;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand))]
+    [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     [NotifyPropertyChangedFor(nameof(LaunchButtonText))]
     private bool isGameRunning;
     [ObservableProperty] private string launchMessage = "";
@@ -34,6 +36,7 @@ public partial class MainWindowViewModel
     partial void OnIsCatalogLoadingChanged(bool value)
     {
         LaunchProfileCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
         RebuildCatalog();
     }
     partial void OnIsPreparingGameChanged(bool value) => RebuildCatalog();

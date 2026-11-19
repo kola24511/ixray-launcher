@@ -14,6 +14,15 @@ public partial class MainWindow : Window
         InitializeComponent();
     }
 
+    private void OnSelectProfileRelease(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: EngineChoice choice }
+            || DataContext is not MainWindowViewModel { CanChangeProfileEngine: true } viewModel) return;
+
+        viewModel.SelectProfileReleaseCommand.Execute(choice.Id);
+        EngineVersionsButton.Flyout?.Hide();
+    }
+
     private void OnTitlebarPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)

@@ -48,6 +48,38 @@ public sealed class AddonCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task QuickReleaseSelectionRespectsGameAndSavesOnlyTheActiveProfileEngine()
+    {
+        var local = new LocalEngineBuild { Id = "local-engine", Name = "Local", Version = "d1.4" };
+        var other = new GameProfile { Id = "other", Name = "Other", GameId = "cs", EngineVersionPreference = "r1.4" };
+        profile.BuildId = local.Id;
+        profile.GamedataPath = "custom-gamedata";
+        var store = new ProfileStore(root);
+        store.Save([profile, other]);
+        store.SaveBuilds([local]);
+
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "auto", "r1.3.6", "r1.3.1" }, vm.QuickEngineVersions.Select(item => item.Id));
+
+        vm.SelectProfileReleaseCommand.Execute("r1.4");
+        Assert.Equal(local.Id, vm.SelectedProfile?.BuildId);
+
+        vm.ProfileName = "Unsaved editor value";
+        vm.SelectProfileReleaseCommand.Execute("r1.3.1");
+        var saved = Assert.Single(store.Load(), item => item.Id == profile.Id);
+        Assert.Equal(profile.Name, saved.Name);
+        Assert.Equal("custom-gamedata", saved.GamedataPath);
+        Assert.Equal("r1.3.1", saved.EngineVersionPreference);
+        Assert.Empty(saved.BuildId);
+        Assert.Equal("r1.4", Assert.Single(store.Load(), item => item.Id == other.Id).EngineVersionPreference);
+        Assert.Equal("r1.3.1", Assert.Single(vm.QuickEngineVersions, item => item.IsCurrent).Id);
+
+        vm.SelectProfileReleaseCommand.Execute("auto");
+        Assert.Contains("r1.3.6", vm.ActiveEngineLabel);
+    }
+
+    [Fact]
     public async Task PackageFilterUsesActiveProfileAndCurrentAddonState()
     {
         var other = new GameProfile { Id = "cs", Name = "Clear Sky", GameId = "cs" };
@@ -161,7 +193,14 @@ public sealed class AddonCatalogTests : IDisposable
                 "platforms.json" => """{"platforms":[{"id":"cop","name":"CoP"}]}""",
                 "packages.json" => JsonSerializer.Serialize(new PackagesRoot { Official = owner.catalog }),
                 "builds.json" => """{"builds":[]}""",
-                _ => """[{"tag_name":"r1.3.6","draft":false,"prerelease":false,"assets":[{"name":"ixray-1.6-r1.3.6-engine-x64-game-cop.zip","browser_download_url":"https://example.test/engine.zip"}]}]"""
+                _ => """
+                [
+                    {"tag_name":"r1.3.6","assets":[{"name":"ixray-1.6-r1.3.6-engine-x64-game-cop.zip","browser_download_url":"https://example.test/engine.zip"}]},
+                    {"tag_name":"r1.3.1","assets":[{"name":"ixray-1.6-r1.3.1-engine-x64-game.zip","browser_download_url":"https://example.test/old.zip"}]},
+                    {"tag_name":"r1.2.9","assets":[{"name":"ixray-1.6-r1.2.9-engine-x64-game-cop.zip","browser_download_url":"https://example.test/unsupported.zip"}]},
+                    {"tag_name":"r1.4","assets":[{"name":"ixray-1.6-r1.4-engine-x64-game-cs.zip","browser_download_url":"https://example.test/cs.zip"}]}
+                ]
+                """
             };
             if (fileName.EndsWith(".json")) json = JsonSerializer.Serialize(new { content = Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) });
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
