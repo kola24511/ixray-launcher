@@ -100,6 +100,35 @@ public sealed class AddonCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportedAddonStaysDisabledUntilManuallyEnabled()
+    {
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var source = Path.Combine(root, "custom-addon.zip");
+        File.WriteAllBytes(source, Archive(("addon.init", "test")));
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+
+        await vm.ImportAddonCommand.ExecuteAsync(source);
+
+        var service = new AddonService(http, root);
+        var addon = Assert.Single(service.GetInstalled(profile));
+        var active = Path.Combine(new ProfileEnvironmentService(root).GetProfileDirectory(profile), "addons");
+        Assert.False(addon.IsEnabled);
+        Assert.False(Directory.Exists(active));
+        Assert.Contains("импортирован · выключен", vm.Status);
+        var row = Assert.Single(vm.CatalogPackages, entry => entry.PackageId == addon.PackageId);
+        Assert.False(row.IsAddonEnabled);
+        Assert.Equal("Выключен · локально", row.InstalledState);
+        Assert.Equal("Включить", row.ActionText);
+
+        await vm.ManageAddonCommand.ExecuteAsync(row);
+
+        Assert.True(Assert.Single(service.GetInstalled(profile)).IsEnabled);
+        Assert.True(File.Exists(Path.Combine(active, addon.FolderName, "addon.init")));
+    }
+
+    [Fact]
     public async Task QuickReleaseSelectionRespectsGameAndSavesOnlyTheActiveProfileEngine()
     {
         var local = new LocalEngineBuild { Id = "local-engine", Name = "Local", Version = "d1.4" };

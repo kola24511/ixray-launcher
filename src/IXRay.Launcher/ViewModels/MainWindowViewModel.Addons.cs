@@ -50,7 +50,7 @@ public partial class MainWindowViewModel
         {
             var service = new AddonService(addonHttp, store.DirectoryPath);
             var addon = await Task.Run(() => service.ImportAsync(profile, path, cancellationToken, progress), cancellationToken);
-            Status = $"{profile.Name} · {addon.FolderName} · Аддон импортирован";
+            Status = $"{profile.Name} · {addon.FolderName} · Аддон импортирован · выключен";
         }
         catch (OperationCanceledException) { Status = $"{profile.Name} · Импорт отменён"; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)

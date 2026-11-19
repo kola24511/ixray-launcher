@@ -236,8 +236,13 @@ public partial class MainWindowViewModel
                     IsAddonEnabled = installed?.IsEnabled == true,
                     HasAddonUpdate = installed is not null && version is not null && CatalogQuery.IsNewerVersion(version.Version, installed.Version),
                     IsAddonUnsupported = !isLocal && version is null,
-                    InstalledState = installed is null ? "Не установлен"
-                        : (installed.IsEnabled ? "Включён · " : "Установлен · ") + installed.Version,
+                    InstalledState = installed switch
+                    {
+                        null => "Не установлен",
+                        { IsEnabled: true } => "Включён · " + installed.Version,
+                        { Origin: InstalledAddon.LocalOrigin } => "Выключен · " + installed.Version,
+                        _ => "Установлен · " + installed.Version
+                    },
                     ActionText = installed is null ? "Скачать" : installed.IsEnabled ? "Выключить"
                         : activationBlocked ? "Конфликт" : "Включить",
                     CanManage = idle && !activationBlocked
