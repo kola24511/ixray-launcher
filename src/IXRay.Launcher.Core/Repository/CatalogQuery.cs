@@ -26,6 +26,9 @@ public static class CatalogQuery
             .Where(version => EngineCompatibilityService.SupportsEngine(version.EngineSupport ?? build.EngineSupport, engineVersion))
             .OrderBy(version => version.Version, VersionComparer.Instance).LastOrDefault();
 
+    public static bool IsNewerVersion(string candidate, string installed)
+        => VersionComparer.Instance.Compare(candidate, installed) > 0;
+
     private sealed class VersionComparer : IComparer<string>
     {
         public static readonly VersionComparer Instance = new();

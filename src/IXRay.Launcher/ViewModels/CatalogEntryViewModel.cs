@@ -16,6 +16,8 @@ public sealed record CatalogEntryViewModel(
     public bool IsVerified { get; init; }
     public bool IsAddonInstalled { get; init; }
     public bool IsAddonEnabled { get; init; }
+    public bool HasAddonUpdate { get; init; }
+    public bool IsAddonUnsupported { get; init; }
     public bool ShowPrimaryAction => ShowActions && !IsAddonInstalled;
     public string Dependencies { get; init; } = "—";
     public string Conflicts { get; init; } = "—";

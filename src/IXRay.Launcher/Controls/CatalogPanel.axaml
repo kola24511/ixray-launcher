@@ -115,12 +115,18 @@
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsLogsTab}"
                             Content="ЛОГИ" Command="{Binding SelectTabCommand}" CommandParameter="Логи"/>
                 </StackPanel>
-                <Grid Grid.Column="1" ColumnDefinitions="*,34" ColumnSpacing="8" Margin="12,0,0,0"
+                <Grid Grid.Column="1" ColumnDefinitions="*,Auto,34" ColumnSpacing="8" Margin="12,0,0,0"
                       IsVisible="{Binding !IsLogsTab}">
                     <TextBox Text="{Binding CatalogSearch}" PlaceholderText="Поиск в каталоге…" Height="34" MinWidth="0"
                              CornerRadius="0" FontSize="12" VerticalContentAlignment="Center" Padding="10,0"
                              Background="#191B1D" BorderBrush="#2C2F33"/>
-                    <Button Grid.Column="1" Classes="catalogButton" Content="↻" Padding="0" HorizontalAlignment="Stretch"
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding PackageFilters}" DisplayMemberBinding="{Binding Label}"
+                              SelectedValueBinding="{Binding Value}" SelectedValue="{Binding SelectedPackageFilter}"
+                              IsVisible="{Binding IsPackagesTab}" Width="170" Height="34"
+                              VerticalContentAlignment="Center" FontSize="12" Padding="8,0" CornerRadius="0"
+                              AutomationProperties.Name="Состояние пакетов"
+                              Background="#191B1D" BorderBrush="#2C2F33"/>
+                    <Button Grid.Column="2" Classes="catalogButton" Content="↻" Padding="0" HorizontalAlignment="Stretch"
                             AutomationProperties.Name="Обновить каталог" ToolTip.Tip="Обновить каталог"
                             Command="{Binding RefreshCatalogCommand}"/>
                 </Grid>

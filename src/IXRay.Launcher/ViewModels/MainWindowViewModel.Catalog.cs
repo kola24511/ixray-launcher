@@ -28,7 +28,39 @@ public partial class MainWindowViewModel
     [ObservableProperty] private bool isCatalogLoading;
     [ObservableProperty] private string catalogStatus = "Каталог ещё не загружен";
     [ObservableProperty] private string catalogSearch = "";
-    public IEnumerable<CatalogEntryViewModel> VisibleCatalog => IsPackagesTab ? CatalogPackages : CatalogBuilds;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleCatalog), nameof(HasVisibleCatalog), nameof(ShowEmptyContent), nameof(EmptyTitle))]
+    private CatalogPackageFilter selectedPackageFilter;
+
+    public IReadOnlyList<PackageFilterOption> PackageFilters { get; } =
+    [
+        new(CatalogPackageFilter.All, "Все"),
+        new(CatalogPackageFilter.Enabled, "Включённые"),
+        new(CatalogPackageFilter.Downloaded, "Загруженные"),
+        new(CatalogPackageFilter.Updates, "Доступны обновления"),
+        new(CatalogPackageFilter.Unsupported, "Не поддерживается"),
+        new(CatalogPackageFilter.NotDownloaded, "Не загруженные")
+    ];
+
+    public IEnumerable<CatalogEntryViewModel> VisibleCatalog
+        => IsPackagesTab ? CatalogPackages.Where(MatchesPackageFilter) : CatalogBuilds;
+
+    private bool MatchesPackageFilter(CatalogEntryViewModel row) => SelectedPackageFilter switch
+    {
+        CatalogPackageFilter.Enabled => row.IsAddonEnabled,
+        CatalogPackageFilter.Downloaded => row.IsAddonInstalled && !row.IsAddonEnabled,
+        CatalogPackageFilter.Updates => row.HasAddonUpdate,
+        CatalogPackageFilter.Unsupported => row.IsAddonUnsupported,
+        CatalogPackageFilter.NotDownloaded => !row.IsAddonInstalled && !row.IsAddonUnsupported,
+        _ => true
+    };
+
+    partial void OnSelectedPackageFilterChanged(CatalogPackageFilter value)
+    {
+        if (SelectedCatalogEntry is { IsPackage: true } row && !MatchesPackageFilter(row))
+            CloseCatalogDetails();
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCatalogDetails))]
     private CatalogEntryViewModel? selectedCatalogEntry;
@@ -50,6 +82,7 @@ public partial class MainWindowViewModel
         : IsLogsTab ? (SelectedProfile is null ? "Выберите профиль для просмотра логов" : "Логи пока отсутствуют")
         : SelectedProfile is null ? "Выберите профиль для просмотра каталога"
         : repository is null ? "Каталог недоступен. Нажмите «Обновить»."
+        : IsPackagesTab && SelectedPackageFilter != CatalogPackageFilter.All ? "По этому фильтру ничего не найдено"
         : "Ничего не найдено";
 
     [RelayCommand]
@@ -178,6 +211,8 @@ public partial class MainWindowViewModel
                     Conflicts = DescribePackageLinks(package.Conflicts),
                     IsAddonInstalled = installed is not null,
                     IsAddonEnabled = installed?.IsEnabled == true,
+                    HasAddonUpdate = installed is not null && version is not null && CatalogQuery.IsNewerVersion(version.Version, installed.Version),
+                    IsAddonUnsupported = !isLocal && version is null,
                     InstalledState = installed is null ? "Не установлен"
                         : (installed.IsEnabled ? "Включён · " : "Установлен · ") + installed.Version,
                     ActionText = installed is null ? "Скачать" : installed.IsEnabled ? "Выключить" : "Включить",
@@ -264,3 +299,7 @@ public partial class MainWindowViewModel
     private static string CompatibilityText(bool hasVersion, string engine)
         => !hasVersion ? "Нет совместимой версии" : engine.Length == 0 ? "Движок не выбран" : "Совместим";
 }
+
+public enum CatalogPackageFilter { All, Enabled, Downloaded, Updates, Unsupported, NotDownloaded }
+
+public sealed record PackageFilterOption(CatalogPackageFilter Value, string Label);

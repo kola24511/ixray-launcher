@@ -48,6 +48,49 @@ public sealed class AddonCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task PackageFilterUsesActiveProfileAndCurrentAddonState()
+    {
+        var other = new GameProfile { Id = "cs", Name = "Clear Sky", GameId = "cs" };
+        var store = new ProfileStore(root);
+        store.Save([profile, other]);
+        var service = new AddonService(http, root);
+        await service.InstallAsync(profile, catalog, package.Id, "r1.3.6");
+        package.Versions.Add(new() { Version = "1.1", Platforms = package.Versions[0].Platforms });
+        catalog.Add(new()
+        {
+            Id = "unsupported", Name = "Unsupported", SupportedGameIds = ["cop"],
+            EngineSupport = new() { Min = "9.0" }, Versions = [package.Versions[0]]
+        });
+        catalog.Add(new() { Id = "new", Name = "New", SupportedGameIds = ["cop"], Versions = [package.Versions[0]] });
+
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        Assert.Equal(3, vm.VisibleCatalog.Count());
+
+        vm.SelectedPackageFilter = CatalogPackageFilter.Updates;
+        Assert.Equal(package.Id, Assert.Single(vm.VisibleCatalog).PackageId);
+        vm.SelectedPackageFilter = CatalogPackageFilter.Unsupported;
+        Assert.Equal("unsupported", Assert.Single(vm.VisibleCatalog).PackageId);
+        vm.SelectedPackageFilter = CatalogPackageFilter.NotDownloaded;
+        Assert.Equal("new", Assert.Single(vm.VisibleCatalog).PackageId);
+        vm.SelectedPackageFilter = CatalogPackageFilter.Downloaded;
+        var downloaded = Assert.Single(vm.VisibleCatalog);
+        Assert.Equal(package.Id, downloaded.PackageId);
+
+        await vm.ManageAddonCommand.ExecuteAsync(downloaded);
+        Assert.Empty(vm.VisibleCatalog);
+        Assert.True(vm.ShowEmptyContent);
+        vm.SelectedPackageFilter = CatalogPackageFilter.Enabled;
+        Assert.Equal(package.Id, Assert.Single(vm.VisibleCatalog).PackageId);
+
+        vm.SelectedPackageFilter = CatalogPackageFilter.All;
+        vm.SelectedProfile = other;
+        Assert.Empty(vm.VisibleCatalog);
+        vm.SelectedProfile = profile;
+        Assert.Equal(3, vm.VisibleCatalog.Count());
+    }
+
+    [Fact]
     public async Task PackageDetailsFollowInstallAndToggleThenCloseOnProfileChange()
     {
         var other = new GameProfile { Id = "other", Name = "Другой профиль", GameId = "cop" };
