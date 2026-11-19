@@ -81,7 +81,7 @@
         </Border>
         <Grid Grid.Row="1" ColumnDefinitions="276,*">
             <controls:ProfileSidebar/>
-            <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*">
+            <Grid Grid.Column="1" RowDefinitions="Auto,*">
                 <Border Padding="24" BorderBrush="#232527" BorderThickness="0,0,0,1" Background="#17191B">
                     <Grid ColumnDefinitions="*,220" ColumnSpacing="20">
                         <StackPanel Spacing="8">
@@ -96,55 +96,7 @@
                         </StackPanel>
                     </Grid>
                 </Border>
-                <Border Grid.Row="1" Padding="24,14" BorderBrush="#232527" BorderThickness="0,0,0,1">
-                    <StackPanel Orientation="Horizontal" Spacing="0">
-                        <Button Classes.selected="{Binding IsPackagesTab}" Content="{Binding PackagesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Пакеты"/>
-                        <Button Classes.selected="{Binding IsBuildsTab}" Content="{Binding BuildsTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Сборки"/>
-                        <Button Classes.selected="{Binding IsLogsTab}" Content="ЛОГИ" Command="{Binding SelectTabCommand}" CommandParameter="Логи"/>
-                    </StackPanel>
-                </Border>
-                <StackPanel Grid.Row="3" IsVisible="{Binding ShowEmptyContent}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-                    <TextBlock Text="{Binding EmptyTitle}" FontSize="20" HorizontalAlignment="Center"/>
-                    <Button Content="Создать профиль" IsVisible="{Binding HasNoProfiles}" Command="{Binding NewProfileCommand}" HorizontalAlignment="Center"/>
-                </StackPanel>
-                <Grid Grid.Row="2" ColumnDefinitions="220,*,Auto" ColumnSpacing="12" Margin="24,12" IsVisible="{Binding !IsLogsTab}">
-                    <ComboBox ItemsSource="{Binding Games}" DisplayMemberBinding="{Binding Name}"
-                              SelectedValueBinding="{Binding Id}" SelectedValue="{Binding CatalogGameId}"
-                              IsEnabled="{Binding !IsCatalogLoading}" HorizontalAlignment="Stretch"
-                              PlaceholderText="Игра каталога"/>
-                    <TextBox Grid.Column="1" Text="{Binding CatalogSearch}" PlaceholderText="Поиск в каталоге…"/>
-                    <Button Grid.Column="2" Content="Обновить" Command="{Binding RefreshCatalogCommand}"/>
-                </Grid>
-                <ScrollViewer Grid.Row="3" IsVisible="{Binding HasVisibleCatalog}" Margin="24,0">
-                    <ItemsControl ItemsSource="{Binding VisibleCatalog}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:CatalogEntryViewModel">
-                                <Border BorderBrush="#232527" BorderThickness="0,0,0,1" Padding="12,16" ToolTip.Tip="{Binding Details}">
-                                    <Grid ColumnDefinitions="*,100,150,125" ColumnSpacing="12">
-                                        <StackPanel Spacing="5">
-                                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding Version}" Foreground="#8A8F93"/>
-                                            </StackPanel>
-                                            <TextBlock Text="{Binding Subtitle}" Foreground="#8A8F93" FontSize="12"/>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1" Text="{Binding Category}" Foreground="#8A8F93" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                        <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Compatibility}" Foreground="#8A8F93" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding InstalledState}" Foreground="#C3C7CA" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding ShowActions}"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="3" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowActions}">
-                                            <Button Content="{Binding ActionText}" Command="{Binding ActionCommand}" CommandParameter="{Binding}"
-                                                    IsEnabled="{Binding CanManage}" HorizontalAlignment="Stretch" Padding="10,7"/>
-                                            <Button Content="Удалить" Command="{Binding RemoveCommand}" CommandParameter="{Binding}"
-                                                    IsEnabled="{Binding CanRemove}" IsVisible="{Binding ShowRemove}" HorizontalAlignment="Stretch" Padding="10,5"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                <controls:CatalogPanel Grid.Row="1"/>
             </Grid>
             <Border Grid.ColumnSpan="2" Background="#B0000000" IsVisible="{Binding IsSettingsOpen}" Padding="24">
                 <Border Background="#1A1C1F" BorderBrush="#34383C" BorderThickness="1"

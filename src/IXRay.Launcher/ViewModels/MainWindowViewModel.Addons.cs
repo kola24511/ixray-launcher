@@ -32,10 +32,31 @@ public partial class MainWindowViewModel
     private Task RemoveAddonAsync(CatalogEntryViewModel row)
         => RunAddonOperationAsync(row, true, CancellationToken.None);
 
+    [RelayCommand]
+    private async Task ImportAddonAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!CanImportAddon || SelectedProfile is not { } profile) return;
+        IsAddonBusy = true;
+        AddonMessage = $"{profile.Name} · Импорт аддона";
+        IsAddonIndeterminate = true;
+        try
+        {
+            var service = new AddonService(addonHttp, store.DirectoryPath);
+            var addon = await Task.Run(() => service.ImportAsync(profile, path, cancellationToken), cancellationToken);
+            Status = $"{profile.Name} · {addon.FolderName} · Аддон импортирован";
+        }
+        catch (OperationCanceledException) { Status = $"{profile.Name} · Импорт отменён"; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Status = $"{profile.Name} · Не удалось импортировать аддон · {exception.Message}";
+        }
+        finally { IsAddonBusy = false; }
+    }
+
     private async Task RunAddonOperationAsync(CatalogEntryViewModel row, bool remove, CancellationToken cancellationToken)
     {
         var profile = SelectedProfile;
-        if (profile is null || !row.IsPackage || row.ProfileId != profile.Id || CatalogGameId != profile.GameId)
+        if (profile is null || !row.IsPackage || row.ProfileId != profile.Id)
         {
             Status = "Выберите профиль этой игры";
             return;
@@ -68,7 +89,7 @@ public partial class MainWindowViewModel
                 if (installed is null)
                 {
                     await service.InstallAsync(profile, catalog, row.PackageId, engine, progress, cancellationToken);
-                    return "Аддон скачан. Нажмите «Включить», чтобы подключить его к игре";
+                    return "Аддон скачан. Включите переключатель, чтобы подключить его к игре";
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 service.SetEnabled(profile, catalog, row.PackageId, !installed.IsEnabled, engine);

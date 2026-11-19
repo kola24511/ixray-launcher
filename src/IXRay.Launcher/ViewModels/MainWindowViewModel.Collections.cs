@@ -14,7 +14,7 @@ public partial class MainWindowViewModel
     private async Task InstallCollectionAsync(CatalogEntryViewModel row, CancellationToken cancellationToken)
     {
         var profile = SelectedProfile;
-        if (profile is null || repository is null || !row.IsCollection || row.ProfileId != profile.Id || CatalogGameId != profile.GameId)
+        if (profile is null || repository is null || !row.IsCollection || row.ProfileId != profile.Id)
         { Status = "Выберите профиль этой игры"; return; }
         if (IsAddonBusy || IsPreparingGame || IsGameRunning || IsCatalogLoading) return;
         var build = repository.Builds.Builds.FirstOrDefault(b => b.Id == row.BuildId);
@@ -55,6 +55,7 @@ public partial class MainWindowViewModel
     private void CancelPackageOperation()
     {
         ManageAddonCommand.Cancel();
+        ImportAddonCommand.Cancel();
         InstallCollectionCommand.Cancel();
     }
 }

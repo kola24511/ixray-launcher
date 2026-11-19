@@ -151,7 +151,6 @@ public partial class MainWindowViewModel : ViewModelBase
             ? "local:" + value.BuildId : value?.EngineVersionPreference ?? "auto";
         RebuildEngineChoices();
         OnPropertyChanged(nameof(ActiveEngineLabel));
-        if (value is not null) CatalogGameId = value.GameId;
         RebuildCatalog();
     }
 

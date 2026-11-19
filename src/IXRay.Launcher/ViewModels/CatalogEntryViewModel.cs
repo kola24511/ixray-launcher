@@ -12,6 +12,11 @@ public sealed record CatalogEntryViewModel(
     public bool RequiresDownload { get; init; }
     public string BuildId { get; init; } = "";
     public bool ShowActions => IsPackage || IsCollection;
+    public string Initials => Name.Length <= 2 ? Name.ToUpperInvariant() : Name[..2].ToUpperInvariant();
+    public bool IsVerified { get; init; }
+    public bool IsAddonInstalled { get; init; }
+    public bool IsAddonEnabled { get; init; }
+    public bool ShowPrimaryAction => ShowActions && !IsAddonInstalled;
     public string InstalledState { get; init; } = "";
     public string ActionText { get; init; } = "Скачать";
     public bool CanManage { get; init; }

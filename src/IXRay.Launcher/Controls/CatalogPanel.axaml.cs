@@ -1,0 +1,58 @@
+using System.IO;
+using System.Linq;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using IXRay.Launcher.ViewModels;
+
+namespace IXRay.Launcher.Controls;
+
+public partial class CatalogPanel : UserControl
+{
+    public CatalogPanel() => InitializeComponent();
+
+    private async void OnChooseArchive(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage
+            || DataContext is not MainWindowViewModel { CanImportAddon: true } viewModel) return;
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Выберите ZIP-архив аддона",
+            FileTypeFilter = [new("ZIP-архив") { Patterns = ["*.zip"] }]
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
+            await viewModel.ImportAddonCommand.ExecuteAsync(path);
+    }
+
+    private async void OnChooseFolder(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { CanPickFolder: true } storage
+            || DataContext is not MainWindowViewModel { CanImportAddon: true } viewModel) return;
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Выберите папку аддона" });
+        if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path)
+            await viewModel.ImportAddonCommand.ExecuteAsync(path);
+    }
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = DataContext is MainWindowViewModel { CanImportAddon: true } && GetDroppedPath(e) is not null
+            ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnDrop(object? sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (DataContext is MainWindowViewModel { CanImportAddon: true } viewModel && GetDroppedPath(e) is { } path)
+            await viewModel.ImportAddonCommand.ExecuteAsync(path);
+    }
+
+    private static string? GetDroppedPath(DragEventArgs e)
+    {
+        var items = e.DataTransfer.TryGetFiles();
+        if (items is not { Length: 1 } || items[0].TryGetLocalPath() is not { } path) return null;
+        return Directory.Exists(path) || Path.GetExtension(path).Equals(".zip", System.StringComparison.OrdinalIgnoreCase)
+            ? path : null;
+    }
+}
