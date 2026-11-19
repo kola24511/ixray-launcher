@@ -31,7 +31,7 @@ public sealed partial class ProfileSaves(string dataDirectory)
         catch (DirectoryNotFoundException) { return []; }
     }
 
-    public string GetStartArgument(GameProfile profile, ProfileSaveFile save)
+    private FileInfo GetProfileSaveFile(GameProfile profile, ProfileSaveFile save)
     {
         var file = new FileInfo(save.FullPath);
         if (profile.GameId != "cop"
@@ -45,6 +45,15 @@ public sealed partial class ProfileSaves(string dataDirectory)
         if (!IsSaveFile(file))
             throw new IOException("Сохранение должно быть файлом внутри папки профиля");
 
+        return file;
+    }
+
+    public ProfileSavePreview ReadPreview(GameProfile profile, ProfileSaveFile save)
+        => ProfileSavePreview.Read(GetProfileSaveFile(profile, save).FullName);
+
+    public string GetStartArgument(GameProfile profile, ProfileSaveFile save)
+    {
+        var file = GetProfileSaveFile(profile, save);
         var name = Path.GetFileNameWithoutExtension(file.Name);
         // IX-Ray scans its raw command line and ends the server argument at the first closing parenthesis.
         if (string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl) || name.Contains(')')

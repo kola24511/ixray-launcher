@@ -216,10 +216,17 @@
                 <ItemsControl ItemsSource="{Binding ProfileSaveFiles}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="launching:ProfileSaveFile">
-                            <Border Classes="catalogRow" BorderBrush="#232527" BorderThickness="0,0,0,1" Padding="20,0" MinHeight="60">
+                            <Border Classes="catalogRow" BorderBrush="#232527" BorderThickness="0,0,0,1" Padding="20,0" MinHeight="60"
+                                    ToolTip.ShowDelay="350" ToolTip.ToolTipOpening="OnSavePreviewOpening">
+                                <ToolTip.Tip>
+                                    <ToolTip MaxWidth="480" Background="#191B1D" BorderBrush="#373B40"
+                                             BorderThickness="1" CornerRadius="2">
+                                        <controls:SavePreviewTip/>
+                                    </ToolTip>
+                                </ToolTip.Tip>
                                 <Grid ColumnDefinitions="*,144,104" ColumnSpacing="12">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                                               TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Grid.Column="1" Text="{Binding ModifiedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"
                                                FontFamily="Consolas" FontSize="11" Foreground="#939BA3" VerticalAlignment="Center"/>
                                     <Button Grid.Column="2" Classes="catalogButton importButton" Content="ЗАГРУЗИТЬ"

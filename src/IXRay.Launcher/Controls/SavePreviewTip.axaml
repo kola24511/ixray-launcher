@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="IXRay.Launcher.Controls.SavePreviewTip" Foreground="#E7E8EA">
+    <Grid ColumnDefinitions="Auto,*" Margin="4">
+        <Border x:Name="ScreenshotFrame" Margin="0,0,14,0" BorderThickness="1" BorderBrush="#2C2F33"
+                Background="#141517" VerticalAlignment="Top" IsVisible="False">
+            <Image x:Name="Screenshot" Width="208" Height="117" Stretch="Uniform"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"/>
+        </Border>
+        <StackPanel Grid.Column="1" Width="226" Spacing="7" VerticalAlignment="Center">
+            <TextBlock x:Name="SaveName" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" MaxLines="2"
+                       TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="SavedAt" FontFamily="Consolas" FontSize="11" Foreground="#939BA3"/>
+            <Grid x:Name="GameplayFields" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="5">
+                <TextBlock x:Name="GameTimeLabel" Text="Игровое время" FontSize="12" Foreground="#A6ADB4"/>
+                <TextBlock x:Name="GameTimeValue" Grid.Column="1" FontFamily="Consolas" FontSize="12"/>
+                <TextBlock x:Name="HealthLabel" Grid.Row="1" Text="Здоровье" FontSize="12" Foreground="#A6ADB4"/>
+                <TextBlock x:Name="HealthValue" Grid.Row="1" Grid.Column="1" FontFamily="Consolas" FontSize="12"
+                           HorizontalAlignment="Right"/>
+            </Grid>
+            <TextBlock x:Name="PreviewStatus" FontSize="12" Foreground="#939BA3" TextWrapping="Wrap"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

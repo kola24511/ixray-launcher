@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.ViewModels;
 using IXRay.Launcher.Views;
 
@@ -19,6 +20,15 @@ public partial class CatalogPanel : UserControl
         new(values => values.Count == 2 && values[0] is CatalogEntryViewModel entry && entry.Equals(values[1]));
 
     public CatalogPanel() => InitializeComponent();
+
+    private async void OnSavePreviewOpening(object? sender, CancelRoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: ProfileSaveFile save } row
+            && ToolTip.GetTip(row) is ToolTip { Content: SavePreviewTip tip }
+            && DataContext is MainWindowViewModel { SelectedProfile: { } profile } viewModel
+            && viewModel.ProfileSaveFiles.Contains(save))
+            await tip.LoadAsync(new ProfileSaves(viewModel.DataDirectory), profile, save);
+    }
 
     private async void OnDeleteLogFileClick(object? sender, RoutedEventArgs e)
     {
