@@ -24,7 +24,7 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string gamedataPath = "";
     [ObservableProperty] private string profileBuildId = "";
     [ObservableProperty] private bool isBuildDeletePending;
-    public bool IsBuildSettings => SelectedSettingsSection == "Движки";
+    public bool IsBuildSettings => DeveloperMode && SelectedSettingsSection == "Движки";
 
     private void LoadBuilds()
     {

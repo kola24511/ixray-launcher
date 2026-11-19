@@ -14,26 +14,29 @@ public sealed class ProfileStore
 
     public string DirectoryPath => directory;
 
-    public List<GameProfile> Load() => LoadFile<GameProfile>("profiles.json");
+    public List<GameProfile> Load() => LoadFile<List<GameProfile>>("profiles.json", []);
     public void Save(IEnumerable<GameProfile> profiles) => SaveFile("profiles.json", profiles);
-    public List<LocalEngineBuild> LoadBuilds() => LoadFile<LocalEngineBuild>("builds.json");
+    public List<LocalEngineBuild> LoadBuilds() => LoadFile<List<LocalEngineBuild>>("builds.json", []);
     public void SaveBuilds(IEnumerable<LocalEngineBuild> builds) => SaveFile("builds.json", builds);
 
-    private List<T> LoadFile<T>(string fileName)
+    public LauncherSettings LoadSettings() => LoadFile("settings.json", new LauncherSettings());
+    public void SaveSettings(LauncherSettings settings) => SaveFile("settings.json", settings);
+
+    private T LoadFile<T>(string fileName, T fallback) where T : class
     {
         var path = Path.Combine(directory, fileName);
         return File.Exists(path)
-            ? JsonSerializer.Deserialize<List<T>>(File.ReadAllText(path))
+            ? JsonSerializer.Deserialize<T>(File.ReadAllText(path))
                 ?? throw new InvalidDataException($"Не удалось прочитать {fileName}")
-            : [];
+            : fallback;
     }
 
-    private void SaveFile<T>(string fileName, IEnumerable<T> items)
+    private void SaveFile<T>(string fileName, T value)
     {
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, fileName);
         var temporaryPath = path + ".tmp";
-        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(items,
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(value,
             new JsonSerializerOptions { WriteIndented = true }));
         File.Move(temporaryPath, path, overwrite: true);
     }

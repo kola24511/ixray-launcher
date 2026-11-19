@@ -50,7 +50,8 @@ public partial class MainWindowViewModel
             foreach (var release in engineReleases.Where(release => string.Equals(release.GameId, GameId, StringComparison.OrdinalIgnoreCase))
                          .Where(release => EngineCompatibilityService.SupportsEngine(support, release.Tag)))
                 EngineChoices.Add(new(release.Tag, release.Tag));
-            foreach (var build in Builds.Where(build => build.GameId == GameId))
+            foreach (var build in Builds.Where(build => build.GameId == GameId
+                         && (DeveloperMode || build.Id == ProfileBuildId || build.Id == SelectedProfile?.BuildId)))
                 EngineChoices.Add(new("local:" + build.Id, $"Локальная · {build.Name} · {build.Version}"));
             if (!EngineChoices.Any(choice => choice.Id == selection))
                 EngineChoices.Add(new(selection, $"{selection} — недоступна для выбранной игры"));

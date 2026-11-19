@@ -84,7 +84,11 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void SelectSettingsSection(string section) => SelectedSettingsSection = section;
+    private void SelectSettingsSection(string section)
+    {
+        if (section == "Движки" && !DeveloperMode) return;
+        SelectedSettingsSection = section;
+    }
 
     [RelayCommand]
     private void OpenProfileSettings()
@@ -122,6 +126,7 @@ public partial class MainWindowViewModel : ViewModelBase
         store = profileStore;
         catalogHttp = catalogClient ?? DefaultCatalogHttp;
         addonHttp = addonClient ?? DefaultAddonHttp;
+        LoadSettings();
         LoadBuilds();
         RebuildEngineChoices();
         try
@@ -198,8 +203,8 @@ public partial class MainWindowViewModel : ViewModelBase
         }
         var enginePreference = string.IsNullOrWhiteSpace(SelectedEngineChoice) || SelectedEngineChoice.StartsWith("local:", StringComparison.Ordinal)
             ? "auto" : SelectedEngineChoice;
-        var runUrl = WorkflowRunUrl.Trim();
-        if (runUrl.Length > 0 && (!Uri.TryCreate(runUrl, UriKind.Absolute, out var uri)
+        var runUrl = DeveloperMode ? (WorkflowRunUrl?.Trim() ?? "") : (SelectedProfile?.WorkflowRunUrl ?? "");
+        if (DeveloperMode && runUrl.Length > 0 && (!Uri.TryCreate(runUrl, UriKind.Absolute, out var uri)
             || uri.Scheme != "https" || uri.Host != "github.com"
             || !System.Text.RegularExpressions.Regex.IsMatch(uri.AbsolutePath,
                 @"^/[^/]+/[^/]+/actions/runs/\d+/?$")))
