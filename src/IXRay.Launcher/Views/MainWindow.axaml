@@ -34,6 +34,31 @@
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="FontWeight" Value="Bold"/>
         </Style>
+        <Style Selector="Button.launch">
+            <Setter Property="Height" Value="50"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.launch /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#D9932F"/>
+            <Setter Property="TextElement.Foreground" Value="#FFFFFF"/>
+        </Style>
+        <Style Selector="Button.launch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#E3A447"/>
+            <Setter Property="TextElement.Foreground" Value="#FFFFFF"/>
+        </Style>
+        <Style Selector="Button.launch:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#BB7925"/>
+            <Setter Property="TextElement.Foreground" Value="#FFFFFF"/>
+        </Style>
+        <Style Selector="Button.launch:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#2A2D31"/>
+            <Setter Property="TextElement.Foreground" Value="#929AA1"/>
+        </Style>
         <Style Selector="Button.caption">
             <Setter Property="Width" Value="44"/>
             <Setter Property="MinHeight" Value="0"/>
@@ -83,7 +108,7 @@
             <controls:ProfileSidebar/>
             <Grid Grid.Column="1" RowDefinitions="Auto,*">
                 <Border Padding="24" IsVisible="{Binding !HasOpenLog}" BorderBrush="#232527" BorderThickness="0,0,0,1" Background="#17191B">
-                    <Grid ColumnDefinitions="*,220" ColumnSpacing="20">
+                    <Grid ColumnDefinitions="*,236" ColumnSpacing="20">
                         <StackPanel Spacing="8">
                             <TextBlock Text="АКТИВНЫЙ ПРОФИЛЬ" Classes="label"/>
                             <TextBlock Text="{Binding ActiveProfileName}" FontSize="28" FontWeight="SemiBold"/>
@@ -91,7 +116,8 @@
                             <TextBlock Text="{Binding ActiveProfileDescription}" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="8">
-                            <Button Content="{Binding LaunchButtonText}" Classes="accent" Command="{Binding LaunchProfileCommand}" HorizontalAlignment="Stretch" ToolTip.Tip="Запуск ЗП в отдельной папке профиля"/>
+                            <Button Classes="launch" Content="{Binding LaunchButtonText}" Command="{Binding LaunchProfileCommand}"
+                                    HorizontalAlignment="Stretch" ToolTip.Tip="Запуск ЗП в отдельной папке профиля"/>
                             <Button Content="Настроить профиль" Command="{Binding OpenProfileSettingsCommand}" HorizontalAlignment="Stretch"/>
                         </StackPanel>
                     </Grid>
