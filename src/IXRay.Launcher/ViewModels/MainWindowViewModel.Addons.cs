@@ -34,6 +34,29 @@ public partial class MainWindowViewModel
         => RunAddonOperationAsync(row, true, CancellationToken.None);
 
     [RelayCommand]
+    private void OpenAddonFolder()
+    {
+        if (SelectedCatalogEntry is not { IsPackage: true, IsAddonInstalled: true } row
+            || SelectedProfile is not { } profile || row.ProfileId != profile.Id) return;
+
+        try
+        {
+            var addon = new AddonService(addonHttp, store.DirectoryPath).GetInstalled(profile)
+                .FirstOrDefault(item => item.PackageId.Equals(row.PackageId, StringComparison.OrdinalIgnoreCase));
+            if (addon is null || !Directory.Exists(addon.Directory))
+            {
+                Status = "Папка аддона не найдена";
+                return;
+            }
+            OpenDirectory(addon.Directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Status = "Не удалось открыть папку аддона — " + exception.Message;
+        }
+    }
+
+    [RelayCommand]
     private async Task ImportAddonAsync(string path, CancellationToken cancellationToken)
     {
         if (!CanImportAddon || SelectedProfile is not { } profile) return;
