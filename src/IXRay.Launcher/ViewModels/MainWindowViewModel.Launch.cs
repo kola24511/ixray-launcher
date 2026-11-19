@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,7 +48,8 @@ public partial class MainWindowViewModel
         }
     }
 
-    private bool CanLaunchProfile() => SelectedProfile is { GameId: "cop" } profile
+    private bool CanLaunchProfile(ProfileSaveFile? save) => SelectedProfile is { GameId: "cop" } profile
+        && (save is null || ProfileSaveFiles.Contains(save))
         && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !IsAddonBusy && !IsClearingShaderCache
         && (profile.ActionsEngine is not null || FindLocalEngine(profile) is not null || ResolveProfileRelease(profile) is not null);
 
@@ -61,12 +63,12 @@ public partial class MainWindowViewModel
     partial void OnIsGameRunningChanged(bool value) => RebuildCatalog();
 
     [RelayCommand(CanExecute = nameof(CanLaunchProfile), IncludeCancelCommand = true)]
-    private async Task LaunchProfileAsync(CancellationToken cancellationToken)
+    private async Task LaunchProfileAsync(ProfileSaveFile? save, CancellationToken cancellationToken)
     {
-        if (SelectedProfile is not { } profile || !CanLaunchProfile()) return;
+        if (SelectedProfile is not { } profile || !CanLaunchProfile(save)) return;
         var local = FindLocalEngine(profile);
         var release = ResolveProfileRelease(profile);
-        var download = release is not null && !enginePackages.IsPrepared(release) ? release : null;
+        var download = save is null && release is not null && !enginePackages.IsPrepared(release) ? release : null;
         if (download is null && (string.IsNullOrWhiteSpace(profile.GamePath) || !Directory.Exists(profile.GamePath)))
         {
             Status = "Укажите существующую папку установленной игры и сохраните профиль";
@@ -95,10 +97,12 @@ public partial class MainWindowViewModel
                 return;
             }
             var session = await Task.Run(() => new GameLaunchService(launchHttp, store.DirectoryPath)
-                .StartAsync(profile, release, local, progress, cancellationToken, repository?.Packages.Official), cancellationToken);
+                .StartAsync(profile, release, local, progress, cancellationToken, repository?.Packages.Official, save), cancellationToken);
             runningGame = session;
             IsGameRunning = true;
-            Status = $"Запущен профиль «{profile.Name}» · PID {session.Process.Id}";
+            Status = save is null
+                ? $"Запущен профиль «{profile.Name}» · PID {session.Process.Id}"
+                : $"Запущен профиль «{profile.Name}» · Сохранение «{save.Name}»";
             _ = WatchGameAsync(session, profile);
         }
         catch (OperationCanceledException)
@@ -107,7 +111,9 @@ public partial class MainWindowViewModel
         }
         catch (Exception exception)
         {
-            var message = download is null ? "Не удалось запустить игру" : "Не удалось подготовить движок";
+            if (exception is FileNotFoundException && save is not null) RefreshSaves();
+            var message = save is not null ? "Не удалось загрузить сохранение"
+                : download is null ? "Не удалось запустить игру" : "Не удалось подготовить движок";
             Status = $"{message} — {exception.Message}";
         }
         finally
@@ -137,7 +143,11 @@ public partial class MainWindowViewModel
             catch (Exception exception) { Status = $"Игра завершена. Ошибка освобождения профиля — {exception.Message}"; }
             runningGame = null;
             IsGameRunning = false;
-            if (SelectedProfile?.Id == profile.Id) RefreshLogs();
+            if (SelectedProfile?.Id == profile.Id)
+            {
+                RefreshLogs();
+                RefreshSaves();
+            }
         }
     }
 

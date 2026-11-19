@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:IXRay.Launcher.Controls"
+             xmlns:launching="using:IXRay.Launcher.Core.Launching"
              xmlns:vm="using:IXRay.Launcher.ViewModels"
              x:Class="IXRay.Launcher.Controls.CatalogPanel" x:DataType="vm:MainWindowViewModel">
     <UserControl.Resources>
@@ -153,13 +154,13 @@
                 <StackPanel Orientation="Horizontal">
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsPackagesTab}"
                             Content="{Binding PackagesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Пакеты"/>
-                    <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsBuildsTab}"
-                            Content="{Binding BuildsTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Сборки"/>
+                    <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsSavesTab}"
+                            Content="{Binding SavesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Сохранения"/>
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsLogsTab}"
                             Content="{Binding LogsTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Логи"/>
                 </StackPanel>
                 <Grid Grid.Column="1" ColumnDefinitions="*,Auto,34" ColumnSpacing="8" Margin="12,0,0,0"
-                      IsVisible="{Binding !IsLogsTab}">
+                      IsVisible="{Binding IsCatalogTab}">
                     <TextBox Text="{Binding CatalogSearch}" PlaceholderText="Поиск в каталоге…" Height="34" MinWidth="0"
                              CornerRadius="0" FontSize="12" VerticalContentAlignment="Center" Padding="10,0"
                              Background="#191B1D" BorderBrush="#2C2F33"/>
@@ -173,6 +174,9 @@
                             AutomationProperties.Name="Обновить каталог" ToolTip.Tip="Обновить каталог"
                             Command="{Binding RefreshCatalogCommand}"/>
                 </Grid>
+                <Button Grid.Column="1" Classes="catalogButton importButton" Content="ОБНОВИТЬ"
+                        HorizontalAlignment="Right" IsVisible="{Binding IsSavesTab}"
+                        Command="{Binding RefreshSavesCommand}"/>
                 <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,0,0,0"
                       IsVisible="{Binding IsLogsTab}">
                     <TextBox Text="{Binding LogSearch}" PlaceholderText="Поиск по имени лога…" Height="34" MinWidth="0"
@@ -196,6 +200,40 @@
                 <TextBlock Grid.Column="3" Text="УСТАНОВКА" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
             </Grid>
         </Border>
+
+        <Grid Grid.Row="1" Grid.RowSpan="3" RowDefinitions="Auto,*" IsVisible="{Binding IsSavesTab}">
+            <Border Classes="catalogHeader" IsVisible="{Binding HasProfileSaves}" Padding="20,0" Background="#17191B"
+                    BorderBrush="#232527" BorderThickness="0,0,0,1">
+                <Grid ColumnDefinitions="*,144,104" ColumnSpacing="12">
+                    <TextBlock Text="СОХРАНЕНИЕ" Classes="columnLabel"/>
+                    <TextBlock Grid.Column="1" Text="ИЗМЕНЕНО" Classes="columnLabel"/>
+                </Grid>
+            </Border>
+            <TextBlock Grid.Row="1" IsVisible="{Binding !HasProfileSaves}" Text="{Binding SavesEmptyText}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"
+                       FontSize="18" TextWrapping="Wrap" TextAlignment="Center"/>
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding HasProfileSaves}" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding ProfileSaveFiles}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="launching:ProfileSaveFile">
+                            <Border Classes="catalogRow" BorderBrush="#232527" BorderThickness="0,0,0,1" Padding="20,0" MinHeight="60">
+                                <Grid ColumnDefinitions="*,144,104" ColumnSpacing="12">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding ModifiedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"
+                                               FontFamily="Consolas" FontSize="11" Foreground="#939BA3" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="ЗАГРУЗИТЬ"
+                                            HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Загрузить сохранение — {0}'}"
+                                            Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).LaunchProfileCommand}"
+                                            CommandParameter="{Binding}"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
 
         <Grid Grid.Row="1" Grid.RowSpan="3" RowDefinitions="Auto,*" IsVisible="{Binding IsLogsTab}">
             <Border Classes="catalogHeader" IsVisible="{Binding HasVisibleLogs}" Padding="20,0" Background="#17191B"

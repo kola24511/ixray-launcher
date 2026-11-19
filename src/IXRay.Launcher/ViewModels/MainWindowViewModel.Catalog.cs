@@ -86,10 +86,9 @@ public partial class MainWindowViewModel
     public bool CanImportAddon => SelectedProfile is not null
         && !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading;
     public string PackagesTabLabel => $"ПАКЕТЫ {CatalogPackages.Count(MatchesPackageSearch)}";
-    public string BuildsTabLabel => $"СБОРКИ {CatalogBuilds.Count}";
-    public bool HasVisibleCatalog => !IsLogsTab && VisibleCatalog.Any();
-    public bool ShowEmptyContent => !IsLogsTab && !HasVisibleCatalog;
-    public string EmptyTitle => IsCatalogLoading && !IsLogsTab ? "Загрузка каталога…"
+    public bool HasVisibleCatalog => IsCatalogTab && VisibleCatalog.Any();
+    public bool ShowEmptyContent => IsCatalogTab && !HasVisibleCatalog;
+    public string EmptyTitle => IsCatalogLoading ? "Загрузка каталога…"
         : SelectedProfile is null ? "Выберите профиль для просмотра каталога"
         : repository is null ? "Каталог недоступен. Нажмите «Обновить»."
         : IsPackagesTab && SelectedPackageFilter != CatalogPackageFilter.All ? "По этому фильтру ничего не найдено"
@@ -308,7 +307,6 @@ public partial class MainWindowViewModel
         }
 
         OnPropertyChanged(nameof(PackagesTabLabel));
-        OnPropertyChanged(nameof(BuildsTabLabel));
         OnPropertyChanged(nameof(VisibleCatalog));
         OnPropertyChanged(nameof(HasVisibleCatalog));
         OnPropertyChanged(nameof(ShowEmptyContent));

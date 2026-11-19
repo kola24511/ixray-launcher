@@ -57,6 +57,8 @@ public partial class MainWindowViewModel : ViewModelBase
 
     public bool IsPackagesTab => SelectedTab == "Пакеты";
     public bool IsBuildsTab => SelectedTab == "Сборки";
+    public bool IsCatalogTab => IsPackagesTab || IsBuildsTab;
+    public bool IsSavesTab => SelectedTab == "Сохранения";
     public bool IsLogsTab => SelectedTab == "Логи";
     public bool HasNoProfiles => Profiles.Count == 0;
     public string DataDirectory => store.DirectoryPath;
@@ -79,9 +81,12 @@ public partial class MainWindowViewModel : ViewModelBase
         CloseCatalogDetails();
         if (IsLogsTab) RefreshLogs();
         else CloseLogViewer();
+        if (IsSavesTab) RefreshSaves();
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(IsPackagesTab));
         OnPropertyChanged(nameof(IsBuildsTab));
+        OnPropertyChanged(nameof(IsCatalogTab));
+        OnPropertyChanged(nameof(IsSavesTab));
         OnPropertyChanged(nameof(IsLogsTab));
         OnPropertyChanged(nameof(VisibleCatalog));
         OnPropertyChanged(nameof(HasVisibleCatalog));
@@ -157,6 +162,7 @@ public partial class MainWindowViewModel : ViewModelBase
         CloseCatalogDetails();
         CloseLogViewer();
         RefreshLogs();
+        RefreshSaves();
         IsDeletePending = false;
         OnPropertyChanged(nameof(IsActionsProfile));
         OnPropertyChanged(nameof(ActiveProfileName));

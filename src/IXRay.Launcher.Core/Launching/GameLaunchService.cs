@@ -8,7 +8,8 @@ namespace IXRay.Launcher.Core.Launching;
 public sealed class GameLaunchService(HttpClient http, string dataDirectory)
 {
     public async Task<GameSession> StartAsync(GameProfile profile, EngineRelease? release, LocalEngineBuild? localBuild,
-        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default, IReadOnlyList<PackageInfo>? packages = null)
+        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
+        IReadOnlyList<PackageInfo>? packages = null, ProfileSaveFile? save = null)
     {
         if (profile.GameId != "cop") throw new InvalidDataException("Пока реализован запуск только Зова Припяти");
         var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
@@ -41,14 +42,23 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
                 localBuild is not null, localBuild?.FsConfigPath, progress, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var executable = Path.Combine(runtime, "bin", "xrEngine.exe");
-            Log($"Starting {executable}; working directory {runtime}");
-            progress?.Report(new("Запуск игры", 100));
-            var process = Process.Start(new ProcessStartInfo
+            var startInfo = new ProcessStartInfo
             {
                 FileName = executable,
                 WorkingDirectory = runtime,
                 UseShellExecute = true
-            }) ?? throw new IOException("Windows не вернула процесс запущенной игры");
+            };
+            if (save is not null)
+            {
+                var argument = new ProfileSaves(dataDirectory).GetStartArgument(profile, save);
+                startInfo.ArgumentList.Add("-start");
+                startInfo.ArgumentList.Add(argument);
+                Log($"Loading save {save.Name}");
+            }
+
+            Log($"Starting {executable}; working directory {runtime}");
+            progress?.Report(new("Запуск игры", 100));
+            var process = Process.Start(startInfo) ?? throw new IOException("Windows не вернула процесс запущенной игры");
             try
             {
                 lease.MarkStarted(process);
