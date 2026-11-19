@@ -68,6 +68,21 @@ public sealed partial class ProfileLogs(string dataDirectory)
             .ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
+    public void Delete(GameProfile profile, ProfileLogFile log)
+    {
+        var target = new FileInfo(log.FullPath);
+        if (!Extensions.Contains(target.Extension, StringComparer.OrdinalIgnoreCase)
+            || !GetLocations(profile).Any(location => location.Legacy == log.IsLegacy
+                && string.Equals(Path.GetFullPath(location.Directory), target.DirectoryName, StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("Файл находится вне папок логов активного профиля");
+
+        new ManagedFiles(log.IsLegacy ? profile.GamePath : dataDirectory).RequireOwned(target.FullName);
+        if (target.Length != log.SizeBytes || target.LastWriteTime != log.ModifiedLocal)
+            throw new IOException("Файл изменился. Обновите список логов и попробуйте ещё раз.");
+
+        target.Delete();
+    }
+
     public static ProfileLogDocument Read(string path, int maxLines = 10_000, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLines);

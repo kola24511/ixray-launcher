@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:IXRay.Launcher.ViewModels"
+        x:Class="IXRay.Launcher.Views.DeleteLogDialog" x:DataType="vm:ProfileLogItem"
+        Title="Удалить лог" Width="440" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        WindowDecorations="None" Background="#181A1C" Foreground="#E7E8EA">
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Padding" Value="16,9"/>
+            <Setter Property="Background" Value="#24272A"/>
+            <Setter Property="BorderBrush" Value="#383C40"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Button.deleteLog">
+            <Setter Property="Background" Value="#682D2B"/>
+            <Setter Property="BorderBrush" Value="#9E4C45"/>
+            <Setter Property="Foreground" Value="#F6DFDC"/>
+        </Style>
+        <Style Selector="Button.deleteLog:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#843A34"/>
+        </Style>
+    </Window.Styles>
+    <Border BorderBrush="#383C40" BorderThickness="1" Padding="22">
+        <StackPanel Spacing="14">
+            <TextBlock Text="Удалить лог?" FontSize="20" FontWeight="SemiBold"/>
+            <StackPanel Spacing="6">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <SelectableTextBlock Text="{Binding File.FullPath}" Foreground="#A6ADB4" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+            <TextBlock Text="Файл будет удалён с диска." Foreground="#A6ADB4" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button x:Name="CancelButton" Content="Отмена" IsCancel="True" Click="OnCancel"/>
+                <Button Classes="deleteLog" Content="Удалить" Click="OnDelete"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -7,6 +7,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using IXRay.Launcher.ViewModels;
+using IXRay.Launcher.Views;
 
 namespace IXRay.Launcher.Controls;
 
@@ -16,6 +17,17 @@ public partial class CatalogPanel : UserControl
         new(values => values.Count == 2 && values[0] is CatalogEntryViewModel entry && entry.Equals(values[1]));
 
     public CatalogPanel() => InitializeComponent();
+
+    private async void OnDeleteLogFileClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { DataContext: ProfileLogItem log }
+            || TopLevel.GetTopLevel(this) is not Window owner
+            || DataContext is not MainWindowViewModel viewModel) return;
+
+        var dialog = new DeleteLogDialog { DataContext = log };
+        if (await dialog.ShowDialog<bool>(owner))
+            viewModel.DeleteLogFileCommand.Execute(log);
+    }
 
     private async void OnCopyLogFileClick(object? sender, RoutedEventArgs e)
     {

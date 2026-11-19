@@ -93,6 +93,27 @@ public partial class MainWindowViewModel
     }
 
     [RelayCommand]
+    private void DeleteLogFile(ProfileLogItem log)
+    {
+        if (SelectedProfile is not { } profile || !profileLogs.Contains(log))
+        {
+            Status = "Этот лог больше не доступен в списке активного профиля";
+            return;
+        }
+
+        try
+        {
+            new ProfileLogs(store.DirectoryPath).Delete(profile, log.File);
+            Status = $"Лог «{log.Name}» удалён";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            Status = "Не удалось удалить лог — " + exception.Message;
+        }
+        RefreshLogs();
+    }
+
+    [RelayCommand]
     private void OpenLogFileFolder(ProfileLogItem log)
     {
         if (profileLogs.Contains(log) && Path.GetDirectoryName(log.File.FullPath) is { } folder)

@@ -56,6 +56,35 @@ public sealed class ProfileLogsTests : IDisposable
         Assert.Equal("! Ошибка запуска", Assert.Single(ProfileLogs.Read(log).Lines).Text);
     }
 
+    [Fact]
+    public void DeleteRemovesOnlyTheSelectedLogWhenNamesMatch()
+    {
+        var service = new ProfileLogs(Data);
+        var profileDirectory = new ProfileEnvironmentService(Data).GetProfileDirectory(Profile);
+        var profileLog = Write(Path.Combine(profileDirectory, "userdata", "logs", "same.log"));
+        var legacyLog = Write(Path.Combine(Profile.GamePath, "_appdata_ixray_", "logs", "same.log"));
+
+        service.Delete(Profile, service.List(Profile).Single(log => log.IsLegacy));
+
+        Assert.False(File.Exists(legacyLog));
+        Assert.Equal(profileLog, Assert.Single(service.List(Profile)).FullPath);
+    }
+
+    [Fact]
+    public void DeleteRejectsLogsFromAnotherProfileAndFilesChangedSinceListing()
+    {
+        var service = new ProfileLogs(Data);
+        var other = new GameProfile { Id = "other" };
+        var profileDirectory = new ProfileEnvironmentService(Data).GetProfileDirectory(other);
+        var path = Write(Path.Combine(profileDirectory, "userdata", "logs", "engine.log"));
+        var log = Assert.Single(service.List(other));
+        Assert.Throws<IOException>(() => service.Delete(Profile, log));
+
+        File.AppendAllText(path, "new output");
+        Assert.Throws<IOException>(() => service.Delete(other, log));
+        Assert.Equal("lognew output", File.ReadAllText(path));
+    }
+
     private static string Write(string path, string text = "log")
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

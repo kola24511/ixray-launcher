@@ -3,6 +3,17 @@
              xmlns:controls="using:IXRay.Launcher.Controls"
              xmlns:vm="using:IXRay.Launcher.ViewModels"
              x:Class="IXRay.Launcher.Controls.CatalogPanel" x:DataType="vm:MainWindowViewModel">
+    <UserControl.Resources>
+        <ControlTheme x:Key="LogFileMenuTheme" TargetType="MenuFlyoutPresenter"
+                      BasedOn="{StaticResource {x:Type MenuFlyoutPresenter}}">
+            <Setter Property="Background" Value="#191B1D"/>
+            <Setter Property="BorderBrush" Value="#373B40"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="2"/>
+            <Setter Property="Padding" Value="4"/>
+        </ControlTheme>
+    </UserControl.Resources>
+
     <UserControl.Styles>
         <Style Selector="Button.catalogButton">
             <Setter Property="CornerRadius" Value="0"/>
@@ -29,6 +40,16 @@
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Foreground" Value="#A6ADB4"/>
         </Style>
+        <Style Selector="MenuItem.logFileAction">
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="MinWidth" Value="198"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style Selector="MenuItem.logFileAction.delete">
+            <Setter Property="Foreground" Value="#EE9388"/>
+        </Style>
+
         <Style Selector="Button.entryDetails">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -189,14 +210,36 @@
                                     <Button Grid.Column="3" Classes="catalogButton rowIcon" Content="⋯" VerticalAlignment="Center"
                                             AutomationProperties.Name="Действия с файлом лога">
                                         <Button.Flyout>
-                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                                <MenuItem Header="Копировать файл" Click="OnCopyLogFileClick"/>
-                                                <MenuItem Header="Открыть в лаунчере" IsVisible="{Binding File.IsText}"
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight" FlyoutPresenterTheme="{StaticResource LogFileMenuTheme}">
+                                                <MenuItem Classes="logFileAction" Header="Копировать файл" Click="OnCopyLogFileClick">
+                                                    <MenuItem.Icon>
+                                                        <PathIcon Width="14" Height="14" Foreground="#A6ADB4"
+                                                                  Data="F0 M2,1 H11 V3 H10 V2 H3 V10 H4 V11 H2 Z M5,4 H14 V15 H5 Z M6,5 V14 H13 V5 Z"/>
+                                                    </MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Classes="logFileAction" Header="Открыть в лаунчере" IsVisible="{Binding File.IsText}"
                                                           Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLogFileCommand}"
-                                                          CommandParameter="{Binding}"/>
-                                                <MenuItem Header="Открыть папку файла"
+                                                          CommandParameter="{Binding}">
+                                                    <MenuItem.Icon>
+                                                        <PathIcon Width="14" Height="14" Foreground="#A6ADB4"
+                                                                  Data="F0 M3,1 H10 L13,4 V15 H3 Z M4,2 V14 H12 V5 H9 V2 Z M6,7 H10 V8 H6 Z M6,10 H10 V11 H6 Z"/>
+                                                    </MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Classes="logFileAction" Header="Открыть папку файла"
                                                           Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLogFileFolderCommand}"
-                                                          CommandParameter="{Binding}"/>
+                                                          CommandParameter="{Binding}">
+                                                    <MenuItem.Icon>
+                                                        <PathIcon Width="14" Height="14" Foreground="#A6ADB4"
+                                                                  Data="F0 M1,3 H6 L8,5 H15 V13 H1 Z M2,4 V12 H14 V6 H7.6 L5.6,4 Z"/>
+                                                    </MenuItem.Icon>
+                                                </MenuItem>
+                                                <Separator/>
+                                                <MenuItem Classes="logFileAction delete" Header="Удалить" Click="OnDeleteLogFileClick">
+                                                    <MenuItem.Icon>
+                                                        <PathIcon Width="14" Height="14" Foreground="#EE9388"
+                                                                  Data="F0 M5,1 H11 V3 H15 V4 H1 V3 H5 Z M6,2 V3 H10 V2 Z M3,5 H13 L12,15 H4 Z M4.1,6 L4.9,14 H11.1 L11.9,6 Z M7.5,7 H8.5 V13 H7.5 Z"/>
+                                                    </MenuItem.Icon>
+                                                </MenuItem>
                                             </MenuFlyout>
                                         </Button.Flyout>
                                     </Button>
