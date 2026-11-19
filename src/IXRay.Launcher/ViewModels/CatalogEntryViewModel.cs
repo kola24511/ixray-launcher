@@ -1,6 +1,10 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Input;
 
 namespace IXRay.Launcher.ViewModels;
+
+public sealed record CatalogConflictLink(string PackageId, string Name);
 
 public sealed record CatalogEntryViewModel(
     string Name, string Version, string Subtitle, string Category, string Compatibility, string Details)
@@ -21,6 +25,11 @@ public sealed record CatalogEntryViewModel(
     public bool ShowPrimaryAction => ShowActions && !IsAddonInstalled;
     public string Dependencies { get; init; } = "—";
     public string Conflicts { get; init; } = "—";
+    public IReadOnlyList<CatalogConflictLink> ActiveConflicts { get; init; } = [];
+    public bool HasActiveConflict => ActiveConflicts.Count > 0;
+    public string ActiveConflictMessage => HasActiveConflict
+        ? "Конфликт с включёнными аддонами — " + string.Join(", ", ActiveConflicts.Select(addon => addon.Name))
+        : "";
     public bool HasDetailsText => !string.IsNullOrWhiteSpace(Details);
     public string DetailsTitle => IsPackage ? "ДЕТАЛИ ПАКЕТА" : "ДЕТАЛИ СБОРКИ";
     public string DetailsTextLabel => IsPackage ? "ИСТОЧНИКИ" : "СОСТАВ СБОРКИ";

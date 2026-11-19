@@ -48,6 +48,57 @@ public sealed class AddonCatalogTests : IDisposable
         Assert.Empty(service.GetInstalled(profile));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ActiveManifestConflictIsVisibleAndBlocksOnlyActivation(bool reverse)
+    {
+        var other = new PackageInfo
+        {
+            Id = "community.fog", Name = "Fog", SupportedGameIds = ["cop"], Versions = package.Versions
+        };
+        catalog.Add(other);
+        (reverse ? other : package).Conflicts.Add((reverse ? package : other).Id);
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var service = new AddonService(http, root);
+        await service.InstallAsync(profile, catalog, other.Id, "r1.3.6");
+
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        CatalogEntryViewModel Row(string id) => Assert.Single(vm.CatalogPackages, row => row.PackageId == id);
+        Assert.Equal(other.Name, Row(package.Id).Conflicts);
+        Assert.Equal(package.Name, Row(other.Id).Conflicts);
+        Assert.False(Row(package.Id).HasActiveConflict);
+        vm.OpenCatalogDetailsCommand.Execute(Row(package.Id));
+
+        await vm.ManageAddonCommand.ExecuteAsync(Row(other.Id));
+        Assert.True(Row(package.Id).HasActiveConflict);
+        Assert.Contains(other.Name, vm.SelectedCatalogEntry?.ActiveConflictMessage);
+        Assert.True(Row(package.Id).CanManage);
+
+        vm.CatalogSearch = package.Name;
+        Assert.DoesNotContain(vm.VisibleCatalog, item => item.PackageId == other.Id);
+        var conflict = Assert.Single(Row(package.Id).ActiveConflicts);
+        Assert.Equal(other.Name, conflict.Name);
+        vm.OpenConflictingAddonCommand.Execute(conflict.PackageId);
+        Assert.Equal(other.Id, vm.SelectedCatalogEntry?.PackageId);
+        Assert.Equal(package.Name, vm.CatalogSearch);
+        vm.CatalogSearch = "";
+
+        await vm.ManageAddonCommand.ExecuteAsync(Row(package.Id));
+        Assert.True(Row(package.Id).IsAddonInstalled);
+        Assert.False(Row(package.Id).IsAddonEnabled);
+        Assert.False(Row(package.Id).CanManage);
+
+        await vm.ManageAddonCommand.ExecuteAsync(Row(other.Id));
+        Assert.False(Row(package.Id).HasActiveConflict);
+        Assert.True(Row(package.Id).CanManage);
+        Assert.Equal(other.Name, Row(package.Id).Conflicts);
+        await vm.ManageAddonCommand.ExecuteAsync(Row(package.Id));
+        Assert.True(Row(package.Id).IsAddonEnabled);
+    }
+
     [Fact]
     public async Task QuickReleaseSelectionRespectsGameAndSavesOnlyTheActiveProfileEngine()
     {

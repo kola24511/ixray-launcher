@@ -215,15 +215,31 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         foreach (var addon in active) Validate(addon, profile, engineVersion, active, paths.Active, catalog ?? []);
     }
 
+    public static IReadOnlySet<string> GetDeclaredConflictIds(string packageId, IReadOnlyList<PackageInfo> catalog,
+        IEnumerable<InstalledAddon> installed)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var package in catalog) AddConflicts(package.Id, package.Conflicts);
+        foreach (var addon in installed) AddConflicts(addon.PackageId, addon.Conflicts);
+        ids.Remove(packageId);
+        return ids;
+
+        void AddConflicts(string id, IReadOnlyList<string>? conflicts)
+        {
+            if (conflicts is null || conflicts.Count == 0) return;
+            if (id.Equals(packageId, StringComparison.OrdinalIgnoreCase)) ids.UnionWith(conflicts);
+            else if (conflicts.Contains(packageId, StringComparer.OrdinalIgnoreCase)) ids.Add(id);
+        }
+    }
+
     internal static InstalledAddon Describe(GameProfile profile, PackageInfo package, PackageVersion version, PackagePlatform platform,
         IReadOnlyList<PackageInfo> catalog, string folderName, string origin = "manual") => new()
     {
         PackageId = package.Id, Version = version.Version, GameId = profile.GameId, FolderName = folderName, Origin = origin,
         EngineSupport = version.EngineSupport ?? package.EngineSupport,
-        Dependencies = platform.Dependencies.ToList(), Conflicts = package.Conflicts.ToList(),
-        ConflictFolderNames = catalog.Where(other => package.Conflicts.Contains(other.Id, StringComparer.OrdinalIgnoreCase)
-            || other.Conflicts.Contains(package.Id, StringComparer.OrdinalIgnoreCase))
-            .SelectMany(AddonNames.Aliases).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+        Dependencies = platform.Dependencies.ToList(), Conflicts = package.Conflicts?.ToList() ?? [],
+        ConflictFolderNames = ConflictFolders(catalog, GetDeclaredConflictIds(package.Id, catalog, []))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList()
     };
     internal static void Validate(InstalledAddon addon, GameProfile profile, string engineVersion, IReadOnlyList<InstalledAddon> active,
         string activeRoot, IReadOnlyList<PackageInfo> catalog)
@@ -243,23 +259,18 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         foreach (var dependency in addon.Dependencies)
             if (!active.Any(a => a.PackageId.Equals(dependency, StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("Для «" + addon.PackageId + "» сначала установите и включите: " + dependency);
+        var conflictIds = GetDeclaredConflictIds(addon.PackageId, catalog, active.Append(addon));
         var addonFolders = addon.ComponentFolders.Append(addon.FolderName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var other in active.Where(a => !a.PackageId.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)))
         {
             if (other.ComponentFolders.Append(other.FolderName).Any(addonFolders.Contains))
                 throw new IOException($"Пакеты используют одну папку аддона: {addon.PackageId} и {other.PackageId}");
-            var otherDefinition = catalog.FirstOrDefault(p => p.Id.Equals(other.PackageId, StringComparison.OrdinalIgnoreCase));
-            if (addon.Conflicts.Contains(other.PackageId, StringComparer.OrdinalIgnoreCase)
-                || other.Conflicts.Contains(addon.PackageId, StringComparer.OrdinalIgnoreCase)
-                || current?.Conflicts.Contains(other.PackageId, StringComparer.OrdinalIgnoreCase) == true
-                || otherDefinition?.Conflicts.Contains(addon.PackageId, StringComparer.OrdinalIgnoreCase) == true)
+            if (conflictIds.Contains(other.PackageId))
                 throw new IOException("Конфликт аддонов: " + addon.PackageId + " и " + other.PackageId);
         }
         if (!Directory.Exists(activeRoot)) return;
-        var conflictingNames = addon.ConflictFolderNames.Concat(catalog
-            .Where(p => addon.Conflicts.Contains(p.Id, StringComparer.OrdinalIgnoreCase)
-                || p.Conflicts.Contains(addon.PackageId, StringComparer.OrdinalIgnoreCase))
-            .SelectMany(AddonNames.Aliases)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var conflictingNames = addon.ConflictFolderNames.Concat(ConflictFolders(catalog, conflictIds))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (Directory.Exists(activeRoot))
         {
             foreach (var directory in Directory.EnumerateDirectories(activeRoot))
@@ -271,4 +282,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             }
         }
     }
+
+    private static IEnumerable<string> ConflictFolders(IReadOnlyList<PackageInfo> catalog, IReadOnlySet<string> conflictIds)
+        => catalog.Where(package => conflictIds.Contains(package.Id)).SelectMany(AddonNames.Aliases);
 }

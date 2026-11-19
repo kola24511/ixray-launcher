@@ -64,6 +64,32 @@
         <Style Selector="Button.entryDetails:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#24272A"/>
         </Style>
+        <Style Selector="Button.entryDetails:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="Button.conflictOverlay">
+            <Setter Property="Background" Value="#D9281F20"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="Button.conflictOverlay:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#D9281F20"/>
+        </Style>
+        <Style Selector="Button.conflictLink">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0,1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="#F3AF9D"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+        <Style Selector="Button.conflictLink:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="TextElement.Foreground" Value="#FFDBD0"/>
+        </Style>
         <Style Selector="TextBlock.detailsLabel">
             <Setter Property="Foreground" Value="#939BA3"/>
             <Setter Property="FontFamily" Value="Consolas"/>
@@ -86,7 +112,7 @@
         <Style Selector="ContentPresenter:nth-child(odd) Border.catalogRow">
             <Setter Property="Background" Value="#181A1C"/>
         </Style>
-        <Style Selector="Border.catalogRow:pointerover">
+        <Style Selector="Border.catalogRow:not(.conflicted):pointerover">
             <Setter Property="Background" Value="#1D2023"/>
         </Style>
         <Style Selector="ToggleButton.addonToggle">
@@ -259,56 +285,82 @@
             <ItemsControl ItemsSource="{Binding VisibleCatalog}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:CatalogEntryViewModel">
-                        <Border Classes="catalogRow" BorderBrush="#232527" BorderThickness="0,0,0,1" Padding="20,0" MinHeight="60">
-                            <Grid ColumnDefinitions="*,88,Auto,106" ColumnSpacing="10">
-                                <Button Classes="entryDetails" ToolTip.Tip="Подробнее"
-                                        AutomationProperties.Name="{Binding Name, StringFormat='Подробнее — {0}'}"
-                                        Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenCatalogDetailsCommand}"
-                                        CommandParameter="{Binding}">
-                                    <Grid ColumnDefinitions="34,*" ColumnSpacing="10">
-                                        <Border Width="34" Height="34" Background="#212428" BorderBrush="#292D31" BorderThickness="1">
-                                            <TextBlock Text="{Binding Initials}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Foreground="#98A1A9" FontFamily="Consolas" FontSize="11"/>
-                                        </Border>
-                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" HorizontalAlignment="Left">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"
-                                                           VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Version}" Foreground="#A6ADB4" FontFamily="Consolas"
-                                                           FontSize="11" VerticalAlignment="Center"/>
-                                                <Border Grid.Column="2" IsVisible="{Binding IsVerified}" BorderBrush="#835B25" BorderThickness="1"
-                                                        Padding="4,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="ПРОВЕРЕН" Foreground="#E4A247" FontFamily="Consolas" FontSize="10"/>
-                                                </Border>
-                                            </Grid>
-                                            <TextBlock Text="{Binding Subtitle}" Foreground="#939BA3" FontFamily="Consolas" FontSize="11"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                                <TextBlock Grid.Column="1" Text="{Binding Category}" Foreground="#A6ADB4" FontFamily="Consolas"
-                                           FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Category}"/>
-                                <TextBlock Grid.Column="2" Text="{Binding InstalledState}" Foreground="#A6ADB4" FontSize="11" Width="112"
-                                           IsVisible="{Binding !$parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).HasCatalogDetails}"
-                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding InstalledState}"/>
-                                <ToggleButton Grid.Column="3" Classes="addonToggle" IsVisible="{Binding IsAddonInstalled}"
-                                              IsChecked="{Binding IsAddonEnabled, Mode=OneWay}" IsEnabled="{Binding CanManage}"
-                                              Command="{Binding ActionCommand}" CommandParameter="{Binding}"
-                                              AutomationProperties.Name="{Binding ActionText}" ToolTip.Tip="{Binding ActionText}"
-                                              VerticalAlignment="Center"/>
-                                <Button Grid.Column="3" Classes="catalogButton" IsVisible="{Binding ShowPrimaryAction}"
-                                        Content="{Binding ActionText}" IsEnabled="{Binding CanManage}" Command="{Binding ActionCommand}"
-                                        CommandParameter="{Binding}" VerticalAlignment="Center" Padding="8,0"/>
-                                <Border Width="3" Margin="-20,0,0,0" Background="#D9932F"
-                                        HorizontalAlignment="Left" IsHitTestVisible="False">
-                                    <Border.IsVisible>
-                                        <MultiBinding Converter="{x:Static controls:CatalogPanel.IsSelectedEntry}">
-                                            <Binding/>
-                                            <Binding Path="$parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).SelectedCatalogEntry"/>
-                                        </MultiBinding>
-                                    </Border.IsVisible>
-                                </Border>
-                            </Grid>
+                        <Border Classes="catalogRow" Classes.conflicted="{Binding HasActiveConflict}"
+                                BorderBrush="#232527" BorderThickness="0,0,0,1" MinHeight="60">
+                            <Panel>
+                                <Grid Margin="20,0" ColumnDefinitions="*,88,Auto,106" ColumnSpacing="10" IsEnabled="{Binding !HasActiveConflict}">
+                                    <Button Classes="entryDetails" ToolTip.Tip="Подробнее"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Подробнее — {0}'}"
+                                            Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenCatalogDetailsCommand}"
+                                            CommandParameter="{Binding}">
+                                        <Grid ColumnDefinitions="34,*" ColumnSpacing="10">
+                                            <Border Width="34" Height="34" Background="#212428" BorderBrush="#292D31" BorderThickness="1">
+                                                <TextBlock Text="{Binding Initials}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="#98A1A9" FontFamily="Consolas" FontSize="11"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" HorizontalAlignment="Left">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Version}" Foreground="#A6ADB4" FontFamily="Consolas"
+                                                               FontSize="11" VerticalAlignment="Center"/>
+                                                    <Border Grid.Column="2" IsVisible="{Binding IsVerified}" BorderBrush="#835B25" BorderThickness="1"
+                                                            Padding="4,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="ПРОВЕРЕН" Foreground="#E4A247" FontFamily="Consolas" FontSize="10"/>
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Subtitle}" Foreground="#939BA3" FontFamily="Consolas" FontSize="11"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                    <TextBlock Grid.Column="1" Text="{Binding Category}" Foreground="#A6ADB4" FontFamily="Consolas"
+                                               FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Category}"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding InstalledState}" Foreground="#A6ADB4" FontSize="11" Width="112"
+                                               IsVisible="{Binding !$parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).HasCatalogDetails}"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding InstalledState}"/>
+                                    <ToggleButton Grid.Column="3" Classes="addonToggle" IsVisible="{Binding IsAddonInstalled}"
+                                                  IsChecked="{Binding IsAddonEnabled, Mode=OneWay}" IsEnabled="{Binding CanManage}"
+                                                  Command="{Binding ActionCommand}" CommandParameter="{Binding}"
+                                                  AutomationProperties.Name="{Binding ActionText}" ToolTip.Tip="{Binding ActionText}"
+                                                  VerticalAlignment="Center"/>
+                                    <Button Grid.Column="3" Classes="catalogButton" IsVisible="{Binding ShowPrimaryAction}"
+                                            Content="{Binding ActionText}" IsEnabled="{Binding CanManage}" Command="{Binding ActionCommand}"
+                                            CommandParameter="{Binding}" VerticalAlignment="Center" Padding="8,0"/>
+                                    <Border Width="3" Margin="-20,0,0,0" Background="#D9932F"
+                                            HorizontalAlignment="Left" IsHitTestVisible="False">
+                                        <Border.IsVisible>
+                                            <MultiBinding Converter="{x:Static controls:CatalogPanel.IsSelectedEntry}">
+                                                <Binding/>
+                                                <Binding Path="$parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).SelectedCatalogEntry"/>
+                                            </MultiBinding>
+                                        </Border.IsVisible>
+                                    </Border>
+                                </Grid>
+                                <Panel IsVisible="{Binding HasActiveConflict}">
+                                    <Button Classes="conflictOverlay"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Подробнее — {0}'}"
+                                            Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenCatalogDetailsCommand}"
+                                            CommandParameter="{Binding}"/>
+                                    <WrapPanel Margin="20,8" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
+                                        <TextBlock Text="Несовместим с" Foreground="#EAB8AA" FontSize="13"
+                                                   Margin="0,2,8,0" IsHitTestVisible="False"/>
+                                        <ItemsControl ItemsSource="{Binding ActiveConflicts}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:CatalogConflictLink">
+                                                    <Button Classes="conflictLink" ToolTip.Tip="{Binding Name}"
+                                                            AutomationProperties.Name="{Binding Name, StringFormat='Открыть карточку — {0}'}"
+                                                            Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenConflictingAddonCommand}"
+                                                            CommandParameter="{Binding PackageId}">
+                                                        <TextBlock Text="{Binding Name}" TextDecorations="Underline" FontSize="13"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </WrapPanel>
+                                </Panel>
+                            </Panel>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -367,6 +419,11 @@
                                         <TextBlock Text="{Binding InstalledState}" FontSize="12" TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding Compatibility}" Classes="detailsLabel" TextWrapping="Wrap"/>
                                     </StackPanel>
+
+                                    <Border IsVisible="{Binding HasActiveConflict}" Background="#261B1A"
+                                            BorderBrush="#8E5348" BorderThickness="1" Padding="8,6">
+                                        <TextBlock Text="{Binding ActiveConflictMessage}" Foreground="#E59A89" FontSize="12" TextWrapping="Wrap"/>
+                                    </Border>
 
                                     <Grid IsVisible="{Binding IsPackage}" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto"
                                           ColumnSpacing="12" RowSpacing="8">

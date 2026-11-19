@@ -45,7 +45,9 @@ public partial class MainWindowViewModel
     ];
 
     public IEnumerable<CatalogEntryViewModel> VisibleCatalog
-        => IsPackagesTab ? CatalogPackages.Where(MatchesPackageFilter) : CatalogBuilds;
+        => IsPackagesTab ? CatalogPackages.Where(row => MatchesPackageSearch(row) && MatchesPackageFilter(row)) : CatalogBuilds;
+
+    private bool MatchesPackageSearch(CatalogEntryViewModel row) => MatchesSearch(row.Name, row.Subtitle, row.Category);
 
     private bool MatchesPackageFilter(CatalogEntryViewModel row) => SelectedPackageFilter switch
     {
@@ -72,11 +74,18 @@ public partial class MainWindowViewModel
     private void OpenCatalogDetails(CatalogEntryViewModel entry) => SelectedCatalogEntry = entry;
 
     [RelayCommand]
+    private void OpenConflictingAddon(string packageId)
+    {
+        var entry = CatalogPackages.FirstOrDefault(row => row.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase));
+        if (entry is not null) OpenCatalogDetails(entry);
+    }
+
+    [RelayCommand]
     private void CloseCatalogDetails() => SelectedCatalogEntry = null;
 
     public bool CanImportAddon => SelectedProfile is not null
         && !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading;
-    public string PackagesTabLabel => $"ПАКЕТЫ {CatalogPackages.Count}";
+    public string PackagesTabLabel => $"ПАКЕТЫ {CatalogPackages.Count(MatchesPackageSearch)}";
     public string BuildsTabLabel => $"СБОРКИ {CatalogBuilds.Count}";
     public bool HasVisibleCatalog => !IsLogsTab && VisibleCatalog.Any();
     public bool ShowEmptyContent => !IsLogsTab && !HasVisibleCatalog;
@@ -157,7 +166,12 @@ public partial class MainWindowViewModel
         }
     }
 
-    partial void OnCatalogSearchChanged(string value) => RebuildCatalog();
+    partial void OnCatalogSearchChanged(string value)
+    {
+        if (SelectedCatalogEntry is { IsPackage: true } row && !MatchesPackageSearch(row))
+            CloseCatalogDetails();
+        RebuildCatalog();
+    }
     private void RebuildCatalog()
     {
         CatalogPackages.Clear();
@@ -183,25 +197,33 @@ public partial class MainWindowViewModel
                 collectionReadFailed = true;
                 Status = "Не удалось прочитать сборки профиля — " + exception.Message;
             }
-            var definitions = (repository?.Packages.Official ?? []).Concat(installedAddons
-                .Where(addon => repository?.Packages.Official.Any(p => p.Id.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)) != true)
+            var catalog = repository?.Packages.Official ?? [];
+            var definitions = catalog.Concat(installedAddons
+                .Where(addon => !catalog.Any(p => p.Id.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)))
                 .Select(addon => new PackageInfo
                 {
                     Id = addon.PackageId,
                     Name = addon.Origin == InstalledAddon.LocalOrigin ? addon.FolderName : addon.PackageId,
                     Author = "Установлено в профиле",
                     Category = addon.Origin == InstalledAddon.LocalOrigin ? "Локальный" : ""
-                }));
+                })).ToArray();
+            string PackageName(string id)
+                => definitions.FirstOrDefault(package => package.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+                    is { Name.Length: > 0 } definition ? definition.Name : id;
+
             foreach (var package in definitions
                          .Where(package => CatalogQuery.PackageSupportsGame(package, gameId)
-                             || installedAddons.Any(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase)))
-                         .Where(package => MatchesSearch(package.Name, package.Author, package.Category)))
+                             || installedAddons.Any(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase))))
             {
                 var version = CatalogQuery.LatestPackageVersion(package, gameId, engine);
                 var platform = version is null ? null : PackagePlatformResolver.ResolveForGame(package, version, gameId);
                 var installed = installedAddons.FirstOrDefault(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase));
                 var idle = profileIdle && !addonReadFailed;
                 var isLocal = installed?.Origin == InstalledAddon.LocalOrigin;
+                var conflicts = AddonService.GetDeclaredConflictIds(package.Id, catalog, installedAddons);
+                var activeConflicts = installedAddons.Where(addon => addon.IsEnabled && conflicts.Contains(addon.PackageId))
+                    .Select(addon => new CatalogConflictLink(addon.PackageId, PackageName(addon.PackageId))).ToArray();
+                var activationBlocked = installed is { IsEnabled: false } && activeConflicts.Length > 0;
                 CatalogPackages.Add(new(package.Name, version?.Version ?? installed?.Version ?? "—", package.Author, package.Category,
                     isLocal ? (engine.Length == 0 ? "Движок не выбран" : "Локальный аддон") : CompatibilityText(version is not null, engine),
                     platform is null ? "" : string.Join("\n", platform.Sources.Select(source => source.Url)))
@@ -209,15 +231,18 @@ public partial class MainWindowViewModel
                     IsPackage = true, PackageId = package.Id, ProfileId = profile.Id,
                     IsVerified = package.Status.Equals("verified", StringComparison.OrdinalIgnoreCase),
                     Dependencies = DescribePackageLinks(installed?.Dependencies ?? platform?.Dependencies),
-                    Conflicts = DescribePackageLinks(package.Conflicts),
+                    Conflicts = DescribePackageLinks(conflicts.Select(PackageName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()),
+                    ActiveConflicts = activeConflicts,
                     IsAddonInstalled = installed is not null,
                     IsAddonEnabled = installed?.IsEnabled == true,
                     HasAddonUpdate = installed is not null && version is not null && CatalogQuery.IsNewerVersion(version.Version, installed.Version),
                     IsAddonUnsupported = !isLocal && version is null,
                     InstalledState = installed is null ? "Не установлен"
                         : (installed.IsEnabled ? "Включён · " : "Установлен · ") + installed.Version,
-                    ActionText = installed is null ? "Скачать" : installed.IsEnabled ? "Выключить" : "Включить",
-                    CanManage = idle && (installed?.IsEnabled == true || ((isLocal || version is not null) && engine.Length > 0)),
+                    ActionText = installed is null ? "Скачать" : installed.IsEnabled ? "Выключить"
+                        : activationBlocked ? "Конфликт" : "Включить",
+                    CanManage = idle && !activationBlocked
+                        && (installed?.IsEnabled == true || ((isLocal || version is not null) && engine.Length > 0)),
                     ShowRemove = installed is { IsEnabled: false },
                     CanRemove = idle && installed is { IsEnabled: false },
                     ActionCommand = ManageAddonCommand, RemoveCommand = RemoveAddonCommand
