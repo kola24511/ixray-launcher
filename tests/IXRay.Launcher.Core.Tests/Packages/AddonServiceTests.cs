@@ -46,6 +46,34 @@ public sealed class AddonServiceTests : IDisposable
         Assert.Equal("original", File.ReadAllText(Path.Combine(again.Directory, "configs/test.ltx")));
     }
 
+    [Fact]
+    public async Task LocalImportSupportsSevenZipArchives()
+    {
+        Directory.CreateDirectory(root);
+        var source = Path.Combine(root, "weather.7Z");
+        File.WriteAllBytes(source, AddonCacheTests.SevenZipFixture());
+
+        var addon = await Service.ImportAsync(Profile(), source);
+
+        Assert.Equal("weather", addon.FolderName);
+        Assert.Equal("verified 7z", File.ReadAllText(Path.Combine(addon.Directory, "addon.init")));
+        Assert.False(addon.IsEnabled);
+        Assert.True(File.Exists(source));
+    }
+
+    [Fact]
+    public async Task CorruptLocalSevenZipIsReportedWithoutInstallingAnAddon()
+    {
+        Directory.CreateDirectory(root);
+        var source = Path.Combine(root, "broken.7z");
+        File.WriteAllText(source, "not an archive");
+
+        await Assert.ThrowsAnyAsync<IOException>(() => Service.ImportAsync(Profile(), source));
+
+        Assert.Empty(Service.GetInstalled(Profile()));
+        Assert.Empty(Directory.GetDirectories(Path.Combine(root, "profiles", "cop", "inactive-addons")));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

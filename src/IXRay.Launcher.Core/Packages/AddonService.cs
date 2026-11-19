@@ -4,6 +4,7 @@ using IXRay.Launcher.Core.Engine;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Repository;
+using SharpCompress.Common;
 
 namespace IXRay.Launcher.Core.Packages;
 
@@ -94,16 +95,26 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             progress?.Report(new("Аддон скачан и установлен · " + package.Name, 100));
             return addon with { Directory = destination };
         }
+        catch (SharpCompressException exception)
+        {
+            throw new IOException("Не удалось распаковать архив 7z — " + exception.Message, exception);
+        }
         finally { files.DeleteTree(staging); }
     }
+
+    public static bool IsSupportedArchive(string path)
+        => IsSevenZip(path) || Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSevenZip(string path)
+        => Path.GetExtension(path).Equals(".7z", StringComparison.OrdinalIgnoreCase);
 
     public async Task<InstalledAddon> ImportAsync(GameProfile profile, string sourcePath, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
         var isFolder = Directory.Exists(source);
-        if (!isFolder && !Path.GetExtension(source).Equals(".zip", StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Выберите папку аддона или ZIP-архив");
+        if (!isFolder && !IsSupportedArchive(source))
+            throw new IOException("Выберите папку аддона или архив ZIP / 7z");
         if (File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint))
             throw new IOException("Выберите исходную папку или архив аддона без ссылки");
 
@@ -119,7 +130,10 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             else
             {
                 Directory.CreateDirectory(raw);
-                await AddonCacheService.ExtractZipAsync(source, raw, cancellationToken);
+                if (IsSevenZip(source))
+                    await AddonCacheService.ExtractSevenZipAsync(source, raw, fallbackName, null, cancellationToken);
+                else
+                    await AddonCacheService.ExtractZipAsync(source, raw, cancellationToken);
             }
 
             var (directory, folderName) = AddonCacheService.DetectPayload(raw, new PackageInfo { Id = fallbackName, FolderName = fallbackName });
@@ -152,6 +166,10 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(directory, destination);
             return addon with { Directory = destination };
+        }
+        catch (SharpCompressException exception)
+        {
+            throw new IOException("Не удалось распаковать архив 7z — " + exception.Message, exception);
         }
         finally { files.DeleteTree(staging); }
     }

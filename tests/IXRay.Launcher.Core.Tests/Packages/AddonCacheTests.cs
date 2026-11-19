@@ -122,13 +122,16 @@ public sealed class AddonCacheTests : IDisposable
         source.Mirrors.Add(new() { Url = "https://mirror.test/unverified.zip" });
         await Assert.ThrowsAsync<IOException>(() => Prepare(http, package));
     }
+    // A 7z archive with one addon.init, created using bsdtar.
+    internal static byte[] SevenZipFixture() => Convert.FromBase64String(
+        "N3q8ryccAAPrUeq4FgAAAAAAAABsAAAAAAAAAHt2Ac8AOxlKq0CL4pO+kHXl9ddk//+nBgAAAQQGAAEJFgAHCwEAASMDAQEFXQAAgAAMCwAICgF5d75hAAAFAREXAGEAZABkAG8AbgAuAGkAbgBpAHQAAAAUCgEA9osEiFV33QESCgEAb3gEiFV33QETCgEA9osEiFV33QEVBgEAIIC2gQAA");
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SevenZipMirrorIsPreparedAndReusedWithoutNetwork(bool failFirstExtraction)
     {
-        // A 7z archive with one addon.init, created using bsdtar.
-        var archive = Convert.FromBase64String("N3q8ryccAAPrUeq4FgAAAAAAAABsAAAAAAAAAHt2Ac8AOxlKq0CL4pO+kHXl9ddk//+nBgAAAQQGAAEJFgAHCwEAASMDAQEFXQAAgAAMCwAICgF5d75hAAAFAREXAGEAZABkAG8AbgAuAGkAbgBpAHQAAAAUCgEA9osEiFV33QESCgEAb3gEiFV33QETCgEA9osEiFV33QEVBgEAIIC2gQAA");
+        var archive = SevenZipFixture();
         var package = Package();
         var version = package.Versions[0];
         var platform = version.Platforms[0];

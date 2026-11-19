@@ -162,7 +162,7 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         catch (JsonException exception) { throw new IOException("Запись кэша аддона повреждена", exception); }
     }
 
-    private static async Task ExtractSevenZipAsync(string archivePath, string destination, string packageName,
+    internal static async Task ExtractSevenZipAsync(string archivePath, string destination, string packageName,
         IProgress<LaunchProgress>? progress, CancellationToken token)
     {
         using var archive = SevenZipArchive.OpenArchive(archivePath);

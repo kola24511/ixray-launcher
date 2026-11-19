@@ -9,6 +9,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.ViewModels;
 using IXRay.Launcher.Views;
 
@@ -85,8 +86,8 @@ public partial class CatalogPanel : UserControl
             || DataContext is not MainWindowViewModel { CanImportAddon: true } viewModel) return;
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Выберите ZIP-архив аддона",
-            FileTypeFilter = [new("ZIP-архив") { Patterns = ["*.zip"] }]
+            Title = "Выберите архив аддона",
+            FileTypeFilter = [new("Архивы ZIP и 7z") { Patterns = ["*.zip", "*.7z"] }]
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
             await viewModel.ImportAddonCommand.ExecuteAsync(path);
@@ -133,7 +134,7 @@ public partial class CatalogPanel : UserControl
     {
         var items = e.DataTransfer.TryGetFiles();
         if (items is not { Length: 1 } || items[0].TryGetLocalPath() is not { } path) return null;
-        return Directory.Exists(path) || Path.GetExtension(path).Equals(".zip", System.StringComparison.OrdinalIgnoreCase)
+        return Directory.Exists(path) || AddonService.IsSupportedArchive(path)
             ? path : null;
     }
 }

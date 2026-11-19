@@ -432,7 +432,7 @@
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                         <TextBlock Text="Свой аддон" FontSize="13" FontWeight="SemiBold"/>
-                        <TextBlock Text="Перетащите ZIP-архив или папку аддона" Foreground="#939BA3" FontSize="11"
+                        <TextBlock Text="Перетащите архив ZIP, 7z или папку аддона" Foreground="#939BA3" FontSize="11"
                                    IsVisible="{Binding CanImportAddon}" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="Импорт доступен после выбора профиля и завершения текущей операции" Foreground="#939BA3" FontSize="11"
                                    IsVisible="{Binding !CanImportAddon}" TextTrimming="CharacterEllipsis"/>
@@ -524,7 +524,7 @@
                 </Border>
                 <TextBlock Text="Отпустите, чтобы добавить аддон" FontSize="19" FontWeight="SemiBold"
                            Foreground="#E7E8EA" TextWrapping="Wrap" TextAlignment="Center"/>
-                <TextBlock Text="ZIP-архив или папка аддона" FontSize="13" Foreground="#A6ADB4" TextAlignment="Center"/>
+                <TextBlock Text="Архив ZIP, 7z или папка аддона" FontSize="13" Foreground="#A6ADB4" TextAlignment="Center"/>
             </StackPanel>
         </Panel>
     </Grid>
