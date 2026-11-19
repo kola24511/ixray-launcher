@@ -17,6 +17,11 @@ public sealed record CatalogEntryViewModel(
     public bool IsAddonInstalled { get; init; }
     public bool IsAddonEnabled { get; init; }
     public bool ShowPrimaryAction => ShowActions && !IsAddonInstalled;
+    public string Dependencies { get; init; } = "—";
+    public string Conflicts { get; init; } = "—";
+    public bool HasDetailsText => !string.IsNullOrWhiteSpace(Details);
+    public string DetailsTitle => IsPackage ? "ДЕТАЛИ ПАКЕТА" : "ДЕТАЛИ СБОРКИ";
+    public string DetailsTextLabel => IsPackage ? "ИСТОЧНИКИ" : "СОСТАВ СБОРКИ";
     public string InstalledState { get; init; } = "";
     public string ActionText { get; init; } = "Скачать";
     public bool CanManage { get; init; }

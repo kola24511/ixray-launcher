@@ -48,6 +48,35 @@ public sealed class AddonCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task PackageDetailsFollowInstallAndToggleThenCloseOnProfileChange()
+    {
+        var other = new GameProfile { Id = "other", Name = "Другой профиль", GameId = "cop" };
+        var store = new ProfileStore(root);
+        store.Save([profile, other]);
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+
+        vm.OpenCatalogDetailsCommand.Execute(Assert.Single(vm.CatalogPackages));
+        var available = Assert.IsType<CatalogEntryViewModel>(vm.SelectedCatalogEntry);
+        Assert.Equal("Скачать", available.ActionText);
+        await vm.ManageAddonCommand.ExecuteAsync(available);
+
+        var installed = Assert.IsType<CatalogEntryViewModel>(vm.SelectedCatalogEntry);
+        Assert.Equal(available.PackageId, installed.PackageId);
+        Assert.Equal("Включить", installed.ActionText);
+        Assert.True(installed.CanRemove);
+        await vm.ManageAddonCommand.ExecuteAsync(installed);
+
+        var enabled = Assert.IsType<CatalogEntryViewModel>(vm.SelectedCatalogEntry);
+        Assert.Equal("Выключить", enabled.ActionText);
+        Assert.False(enabled.ShowRemove);
+
+        vm.SelectedProfile = vm.Profiles.Single(p => p.Id == other.Id);
+        Assert.Null(vm.SelectedCatalogEntry);
+        Assert.False(vm.HasCatalogDetails);
+    }
+
+    [Fact]
     public async Task SwitchingProfilesDuringDownloadKeepsInstallationInOriginalProfile()
     {
         var second = new GameProfile { Id = "second", Name = "Second", GameId = "cop" };

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -10,6 +11,9 @@ namespace IXRay.Launcher.Controls;
 
 public partial class CatalogPanel : UserControl
 {
+    public static FuncMultiValueConverter<object?, bool> IsSelectedEntry { get; } =
+        new(values => values.Count == 2 && values[0] is CatalogEntryViewModel entry && entry.Equals(values[1]));
+
     public CatalogPanel() => InitializeComponent();
 
     private async void OnChooseArchive(object? sender, RoutedEventArgs e)

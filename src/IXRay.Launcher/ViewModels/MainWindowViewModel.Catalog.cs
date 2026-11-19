@@ -29,6 +29,17 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string catalogStatus = "Каталог ещё не загружен";
     [ObservableProperty] private string catalogSearch = "";
     public IEnumerable<CatalogEntryViewModel> VisibleCatalog => IsPackagesTab ? CatalogPackages : CatalogBuilds;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCatalogDetails))]
+    private CatalogEntryViewModel? selectedCatalogEntry;
+    public bool HasCatalogDetails => SelectedCatalogEntry is not null;
+
+    [RelayCommand]
+    private void OpenCatalogDetails(CatalogEntryViewModel entry) => SelectedCatalogEntry = entry;
+
+    [RelayCommand]
+    private void CloseCatalogDetails() => SelectedCatalogEntry = null;
+
     public bool CanImportAddon => SelectedProfile is not null
         && !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading;
     public string PackagesTabLabel => $"ПАКЕТЫ {CatalogPackages.Count}";
@@ -163,6 +174,8 @@ public partial class MainWindowViewModel
                 {
                     IsPackage = true, PackageId = package.Id, ProfileId = profile.Id,
                     IsVerified = package.Status.Equals("verified", StringComparison.OrdinalIgnoreCase),
+                    Dependencies = DescribePackageLinks(installed?.Dependencies ?? platform?.Dependencies),
+                    Conflicts = DescribePackageLinks(package.Conflicts),
                     IsAddonInstalled = installed is not null,
                     IsAddonEnabled = installed?.IsEnabled == true,
                     InstalledState = installed is null ? "Не установлен"
@@ -225,6 +238,14 @@ public partial class MainWindowViewModel
                 });
             }
         }
+        if (SelectedCatalogEntry is { } active)
+        {
+            // Rebind the details to the latest action and installation state for this row.
+            SelectedCatalogEntry = active.IsPackage
+                ? CatalogPackages.FirstOrDefault(row => row.PackageId == active.PackageId)
+                : CatalogBuilds.FirstOrDefault(row => row.BuildId == active.BuildId);
+        }
+
         OnPropertyChanged(nameof(PackagesTabLabel));
         OnPropertyChanged(nameof(BuildsTabLabel));
         OnPropertyChanged(nameof(VisibleCatalog));
@@ -233,6 +254,9 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(CanImportAddon));
         OnPropertyChanged(nameof(EmptyTitle));
     }
+
+    private static string DescribePackageLinks(IReadOnlyList<string>? ids)
+        => ids is null ? "—" : ids.Count == 0 ? "Нет" : string.Join(", ", ids);
 
     private bool MatchesSearch(params string[] values)
         => values.Any(value => value?.Contains(CatalogSearch.Trim(), StringComparison.OrdinalIgnoreCase) == true);

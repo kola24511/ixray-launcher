@@ -71,6 +71,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     partial void OnSelectedTabChanged(string value)
     {
+        CloseCatalogDetails();
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(IsPackagesTab));
         OnPropertyChanged(nameof(IsBuildsTab));
@@ -136,6 +137,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     partial void OnSelectedProfileChanged(GameProfile? value)
     {
+        CloseCatalogDetails();
         IsDeletePending = false;
         OnPropertyChanged(nameof(HasSelectedProfile));
         LaunchProfileCommand.NotifyCanExecuteChanged();
