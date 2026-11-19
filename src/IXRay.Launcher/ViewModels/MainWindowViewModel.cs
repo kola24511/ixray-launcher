@@ -14,20 +14,25 @@ public partial class MainWindowViewModel : ViewModelBase
 {
     private readonly ProfileStore store;
     private bool loadFailed;
-    [ObservableProperty] private bool isDeletePending;
-    public bool HasSelectedProfile => SelectedProfile is not null;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(DeleteProfileCommand))]
+    private bool isDeletePending;
 
-    [RelayCommand]
-    private void RequestDeleteProfile() => IsDeletePending = HasSelectedProfile;
+    private bool CanRequestDeleteProfile()
+        => !loadFailed && SelectedProfile is { } profile && !ManifestProfiles.IsProvided(profile);
+
+    private bool CanDeleteProfile() => IsDeletePending && CanRequestDeleteProfile();
+
+    [RelayCommand(CanExecute = nameof(CanRequestDeleteProfile))]
+    private void RequestDeleteProfile() => IsDeletePending = CanRequestDeleteProfile();
 
     [RelayCommand]
     private void CancelDeleteProfile() => IsDeletePending = false;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanDeleteProfile))]
     private void DeleteProfile()
     {
-        if (SelectedProfile is null || !IsDeletePending || loadFailed) return;
-        var target = SelectedProfile;
+        if (!CanDeleteProfile() || SelectedProfile is not { } target) return;
         var remaining = Profiles.Where(profile => profile.Id != target.Id).ToList();
         try
         {
@@ -112,6 +117,7 @@ public partial class MainWindowViewModel : ViewModelBase
     public ObservableCollection<GameProfile> Profiles { get; } = [];
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
+    [NotifyCanExecuteChangedFor(nameof(RequestDeleteProfileCommand), nameof(DeleteProfileCommand))]
     private GameProfile? selectedProfile;
     [ObservableProperty] private string profileName = "";
     [ObservableProperty] private string gameId = "cop";
@@ -152,7 +158,6 @@ public partial class MainWindowViewModel : ViewModelBase
         CloseLogViewer();
         RefreshLogs();
         IsDeletePending = false;
-        OnPropertyChanged(nameof(HasSelectedProfile));
         OnPropertyChanged(nameof(IsActionsProfile));
         OnPropertyChanged(nameof(ActiveProfileName));
         OnPropertyChanged(nameof(ActiveProfileDescription));
@@ -213,6 +218,7 @@ public partial class MainWindowViewModel : ViewModelBase
         var profile = new GameProfile
         {
             Id = SelectedProfile?.Id ?? Guid.NewGuid().ToString("N"),
+            CreatedFromManifest = SelectedProfile is { } existing && ManifestProfiles.IsProvided(existing),
             Name = ProfileName.Trim(), GameId = GameId,
             GamePath = GamePath.Trim(), WorkflowRunUrl = SelectedProfile?.WorkflowRunUrl ?? "",
             GamedataPath = GamedataPath.Trim(), BuildId = ProfileBuildId ?? "",

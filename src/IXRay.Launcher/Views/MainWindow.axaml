@@ -318,8 +318,7 @@
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <Button Content="Сохранить" Classes="accent" Command="{Binding SaveProfileCommand}"/>
-                                            <Button Content="Удалить профиль" IsEnabled="{Binding HasSelectedProfile}"
-                                                    Command="{Binding RequestDeleteProfileCommand}"/>
+                                            <Button Content="Удалить профиль" Command="{Binding RequestDeleteProfileCommand}"/>
                                         </StackPanel>
                                         <StackPanel IsVisible="{Binding IsDeletePending}" Spacing="8">
                                             <TextBlock Text="Удалить выбранный профиль? Файлы игры сохранятся." TextWrapping="Wrap"/>

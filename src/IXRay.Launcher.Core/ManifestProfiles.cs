@@ -4,6 +4,10 @@ namespace IXRay.Launcher.Core;
 
 public static class ManifestProfiles
 {
+    // Older profiles have no origin marker. Locally created profiles used GUIDs.
+    public static bool IsProvided(GameProfile profile)
+        => profile.CreatedFromManifest ?? !Guid.TryParseExact(profile.Id, "N", out _);
+
     public static IReadOnlyList<GameProfile> GetMissing(
         IEnumerable<GameProfile> savedProfiles, IEnumerable<PlatformInfo> platforms)
     {
@@ -12,6 +16,7 @@ public static class ManifestProfiles
             .Select(platform => new GameProfile
             {
                 Id = platform.Id,
+                CreatedFromManifest = true,
                 GameId = platform.Id,
                 Name = platform.Name,
                 GamedataPath = platform.Gamedata
