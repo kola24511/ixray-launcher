@@ -24,6 +24,44 @@ public sealed class ProfileEnvironmentTests : IDisposable
     }
 
     [Fact]
+    public void ClearsOnlyTheSelectedProfilesShaderCache()
+    {
+        var service = new ProfileEnvironmentService(Data);
+        var profile = Profile;
+        var other = new GameProfile { Id = "other", GamePath = Game };
+        var userdata = Path.Combine(service.GetProfileDirectory(profile), "userdata");
+        var cache = Path.Combine(userdata, "shaders_cache");
+        var otherCache = Path.Combine(service.GetProfileDirectory(other), "userdata", "shaders_cache", "other");
+        var steamCache = Path.Combine(Game, "_appdata_ixray_", "shaders_cache", "original");
+        var save = Path.Combine(userdata, "savedgames", "game.sav");
+        Write(Path.Combine(cache, "r1.3.6", "d3d11", "shader"), "compiled shader");
+        Write(otherCache, "other profile");
+        Write(steamCache, "original game");
+        Write(save, "save");
+
+        Assert.True(service.ClearShaderCache(profile));
+
+        Assert.False(Directory.Exists(cache));
+        Assert.False(service.ClearShaderCache(profile));
+        Assert.Equal("other profile", File.ReadAllText(otherCache));
+        Assert.Equal("original game", File.ReadAllText(steamCache));
+        Assert.Equal("save", File.ReadAllText(save));
+    }
+
+    [Fact]
+    public void ShaderCacheCannotBeClearedWhileTheProfileIsInUse()
+    {
+        var service = new ProfileEnvironmentService(Data);
+        var profile = Profile;
+        var shader = Path.Combine(service.GetProfileDirectory(profile), "userdata", "shaders_cache", "shader");
+        Write(shader, "compiled shader");
+
+        using var lease = ProfileLaunchLease.Acquire(Data, profile);
+        Assert.Throws<IOException>(() => service.ClearShaderCache(profile));
+        Assert.Equal("compiled shader", File.ReadAllText(shader));
+    }
+
+    [Fact]
     public async Task PreparesRuntimeWithOriginalResourcesLinkedAndSteamFilesUnchanged()
     {
         Populate();

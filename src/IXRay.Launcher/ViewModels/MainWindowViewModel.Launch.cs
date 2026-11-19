@@ -19,15 +19,18 @@ public partial class MainWindowViewModel
     private bool downloadingEngine;
     private GameSession? runningGame;
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     [NotifyPropertyChangedFor(nameof(LaunchButtonText))]
     private bool isPreparingGame;
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     [NotifyPropertyChangedFor(nameof(LaunchButtonText))]
     private bool isGameRunning;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(ClearShaderCacheCommand))]
+    private bool isClearingShaderCache;
     [ObservableProperty] private string launchMessage = "";
     [ObservableProperty] private double launchPercent;
     [ObservableProperty] private bool isLaunchIndeterminate = true;
@@ -45,7 +48,7 @@ public partial class MainWindowViewModel
     }
 
     private bool CanLaunchProfile() => SelectedProfile is { GameId: "cop" } profile
-        && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !IsAddonBusy
+        && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !IsAddonBusy && !IsClearingShaderCache
         && (profile.ActionsEngine is not null || FindLocalEngine(profile) is not null || ResolveProfileRelease(profile) is not null);
 
     partial void OnIsCatalogLoadingChanged(bool value)
@@ -136,6 +139,27 @@ public partial class MainWindowViewModel
             IsGameRunning = false;
             if (SelectedProfile?.Id == profile.Id) RefreshLogs();
         }
+    }
+
+    private bool CanClearShaderCache()
+        => SelectedProfile is not null && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsClearingShaderCache;
+
+    [RelayCommand(CanExecute = nameof(CanClearShaderCache))]
+    private async Task ClearShaderCacheAsync()
+    {
+        if (!CanClearShaderCache() || SelectedProfile is not { } profile) return;
+        IsClearingShaderCache = true;
+        Status = $"Очистка кэша шейдеров · {profile.Name}";
+        try
+        {
+            var cleared = await Task.Run(() => new ProfileEnvironmentService(store.DirectoryPath).ClearShaderCache(profile));
+            Status = cleared ? $"Кэш шейдеров очищен · {profile.Name}" : $"Кэш шейдеров отсутствует · {profile.Name}";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Status = "Не удалось очистить кэш шейдеров — " + exception.Message;
+        }
+        finally { IsClearingShaderCache = false; }
     }
 
     [RelayCommand]

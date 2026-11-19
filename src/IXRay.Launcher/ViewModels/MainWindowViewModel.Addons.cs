@@ -16,7 +16,7 @@ public partial class MainWindowViewModel
     private static readonly HttpClient DefaultAddonHttp = new() { Timeout = TimeSpan.FromMinutes(30) };
     private readonly HttpClient addonHttp;
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     private bool isAddonBusy;
     [ObservableProperty] private string addonMessage = "";

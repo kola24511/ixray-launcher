@@ -17,6 +17,17 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         return path;
     }
 
+    public bool ClearShaderCache(GameProfile profile)
+    {
+        var cache = Path.Combine(GetProfileDirectory(profile), "userdata", "shaders_cache");
+        files.RequireOwned(Path.Combine(cache, ".check"));
+        if (!Directory.Exists(cache)) return false;
+
+        using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
+        files.DeleteTree(cache);
+        return true;
+    }
+
     public async Task<string> PrepareAsync(GameProfile profile, string engineRoot, bool localBuild = false,
         string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
     {

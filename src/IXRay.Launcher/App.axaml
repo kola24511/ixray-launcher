@@ -5,11 +5,32 @@
              RequestedThemeVariant="Dark">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
+    <Application.Resources>
+        <SolidColorBrush x:Key="LauncherMenuDestructiveBrush" Color="#EE9388"/>
+        <ControlTheme x:Key="LauncherMenuTheme" TargetType="MenuFlyoutPresenter"
+                      BasedOn="{StaticResource {x:Type MenuFlyoutPresenter}}">
+            <Setter Property="Background" Value="#191B1D"/>
+            <Setter Property="BorderBrush" Value="#373B40"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="2"/>
+            <Setter Property="Padding" Value="4"/>
+        </ControlTheme>
+    </Application.Resources>
+
     <Application.DataTemplates>
         <local:ViewLocator/>
     </Application.DataTemplates>
   
     <Application.Styles>
         <FluentTheme />
+        <Style Selector="MenuItem.launcherMenuItem">
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="MinWidth" Value="198"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style Selector="MenuItem.launcherMenuItem.destructive">
+            <Setter Property="Foreground" Value="{StaticResource LauncherMenuDestructiveBrush}"/>
+        </Style>
     </Application.Styles>
 </Application>

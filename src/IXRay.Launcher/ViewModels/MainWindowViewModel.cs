@@ -117,7 +117,7 @@ public partial class MainWindowViewModel : ViewModelBase
     public ObservableCollection<GameProfile> Profiles { get; } = [];
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
-    [NotifyCanExecuteChangedFor(nameof(RequestDeleteProfileCommand), nameof(DeleteProfileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RequestDeleteProfileCommand), nameof(DeleteProfileCommand), nameof(ClearShaderCacheCommand))]
     private GameProfile? selectedProfile;
     [ObservableProperty] private string profileName = "";
     [ObservableProperty] private string gameId = "cop";

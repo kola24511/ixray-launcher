@@ -179,10 +179,24 @@
                                         <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontSize="10" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Grid.Column="1" Classes="profileToolbar" HorizontalAlignment="Stretch"
-                                        Command="{Binding OpenProfileSettingsCommand}" AutomationProperties.Name="Настроить профиль"
-                                        ToolTip.Tip="Настроить профиль">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE713;" VerticalAlignment="Center"/>
+                                <Button x:Name="ProfileActionsButton" Grid.Column="1" Classes="profileToolbar" HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Действия с профилем" ToolTip.Tip="Действия с профилем">
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight" FlyoutPresenterTheme="{StaticResource LauncherMenuTheme}">
+                                            <MenuItem Classes="launcherMenuItem" Header="Настройки профиля" Command="{Binding OpenProfileSettingsCommand}">
+                                                <MenuItem.Icon>
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE713;" Foreground="#A6ADB4"/>
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Classes="launcherMenuItem destructive" Header="Очистить кэш шейдеров" Command="{Binding ClearShaderCacheCommand}">
+                                                <MenuItem.Icon>
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE75C;"
+                                                               Foreground="{StaticResource LauncherMenuDestructiveBrush}"/>
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE90F;" VerticalAlignment="Center"/>
                                 </Button>
                             </Grid>
                         </StackPanel>
