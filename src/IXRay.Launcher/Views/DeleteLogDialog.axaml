@@ -1,8 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:IXRay.Launcher.ViewModels"
-        x:Class="IXRay.Launcher.Views.DeleteLogDialog" x:DataType="vm:ProfileLogItem"
-        Title="Удалить лог" Width="440" SizeToContent="Height"
+        xmlns:views="using:IXRay.Launcher.Views"
+        x:Class="IXRay.Launcher.Views.DeleteLogDialog" x:DataType="views:LogDeletionPrompt"
+        Title="{Binding Heading}" Width="440" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
         WindowDecorations="None" Background="#181A1C" Foreground="#E7E8EA">
     <Window.Styles>
@@ -24,12 +24,13 @@
     </Window.Styles>
     <Border BorderBrush="#383C40" BorderThickness="1" Padding="22">
         <StackPanel Spacing="14">
-            <TextBlock Text="Удалить лог?" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold"/>
             <StackPanel Spacing="6">
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                <SelectableTextBlock Text="{Binding File.FullPath}" Foreground="#A6ADB4" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <SelectableTextBlock Text="{Binding FilePath}" IsVisible="{Binding IsSingleLog}"
+                                     Foreground="#A6ADB4" FontSize="12" TextWrapping="Wrap"/>
             </StackPanel>
-            <TextBlock Text="Файл будет удалён с диска." Foreground="#A6ADB4" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Description}" Foreground="#A6ADB4" TextWrapping="Wrap"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                 <Button x:Name="CancelButton" Content="Отмена" IsCancel="True" Click="OnCancel"/>
                 <Button Classes="deleteLog" Content="Удалить" Click="OnDelete"/>

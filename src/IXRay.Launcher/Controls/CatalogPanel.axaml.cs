@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
@@ -20,13 +22,25 @@ public partial class CatalogPanel : UserControl
 
     private async void OnDeleteLogFileClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem { DataContext: ProfileLogItem log }
-            || TopLevel.GetTopLevel(this) is not Window owner
-            || DataContext is not MainWindowViewModel viewModel) return;
+        if (sender is MenuItem { DataContext: ProfileLogItem log })
+            await ConfirmLogDeletionAsync([log]);
+    }
 
-        var dialog = new DeleteLogDialog { DataContext = log };
+    private async void OnDeleteSelectedLogsClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+            await ConfirmLogDeletionAsync(viewModel.GetSelectedLogs());
+    }
+
+    private async Task ConfirmLogDeletionAsync(IReadOnlyList<ProfileLogItem> logs)
+    {
+        if (logs.Count == 0 || TopLevel.GetTopLevel(this) is not Window owner
+            || DataContext is not MainWindowViewModel viewModel
+            || !viewModel.DeleteLogFilesCommand.CanExecute(logs)) return;
+
+        var dialog = new DeleteLogDialog { DataContext = new LogDeletionPrompt(logs) };
         if (await dialog.ShowDialog<bool>(owner))
-            viewModel.DeleteLogFileCommand.Execute(log);
+            await viewModel.DeleteLogFilesCommand.ExecuteAsync(logs);
     }
 
     private async void OnCopyLogFileClick(object? sender, RoutedEventArgs e)

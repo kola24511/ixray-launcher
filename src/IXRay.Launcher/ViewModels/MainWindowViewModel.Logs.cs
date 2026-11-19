@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core.Launching;
@@ -11,6 +12,7 @@ namespace IXRay.Launcher.ViewModels;
 public partial class MainWindowViewModel
 {
     private IReadOnlyList<ProfileLogItem> profileLogs = [];
+    private string? logsProfileId;
     private string? logsError;
 
     [ObservableProperty]
@@ -26,20 +28,69 @@ public partial class MainWindowViewModel
     public IEnumerable<ProfileLogItem> VisibleLogs
         => profileLogs.Where(log => log.File.Name.Contains(LogSearch.Trim(), StringComparison.OrdinalIgnoreCase));
     public bool HasVisibleLogs => VisibleLogs.Any();
+    private int SelectedLogCount => VisibleLogs.Count(log => log.IsSelected);
+    public bool HasSelectedLogs => SelectedLogCount > 0;
+    public bool? AllVisibleLogsSelected
+    {
+        get
+        {
+            var count = SelectedLogCount;
+            return count == 0 ? false : count == VisibleLogs.Count() ? true : null;
+        }
+    }
+    public string DeleteSelectedLogsLabel => $"УДАЛИТЬ ({SelectedLogCount})";
+
+    public IReadOnlyList<ProfileLogItem> GetSelectedLogs() => VisibleLogs.Where(log => log.IsSelected).ToArray();
     public string LogsEmptyText => SelectedProfile is null ? "Выберите профиль для просмотра логов"
         : logsError ?? (profileLogs.Count == 0 ? "Логи игры пока отсутствуют" : "По этому запросу логи не найдены");
+
+    partial void OnLogSearchChanged(string value)
+    {
+        var visible = VisibleLogs.ToHashSet();
+        foreach (var log in profileLogs.Where(log => !visible.Contains(log)))
+            log.IsSelected = false;
+        NotifyLogSelectionChanged();
+    }
+
+    [RelayCommand]
+    private void ToggleLogSelection(ProfileLogItem log)
+    {
+        if (!VisibleLogs.Contains(log)) return;
+        log.IsSelected = !log.IsSelected;
+        NotifyLogSelectionChanged();
+    }
+
+    [RelayCommand]
+    private void ToggleAllVisibleLogs()
+    {
+        var selected = AllVisibleLogsSelected != true;
+        foreach (var log in VisibleLogs)
+            log.IsSelected = selected;
+        NotifyLogSelectionChanged();
+    }
+
+    private void NotifyLogSelectionChanged()
+    {
+        OnPropertyChanged(nameof(HasSelectedLogs));
+        OnPropertyChanged(nameof(AllVisibleLogsSelected));
+        OnPropertyChanged(nameof(DeleteSelectedLogsLabel));
+    }
 
     [RelayCommand]
     private void RefreshLogs()
     {
+        var profile = SelectedProfile;
+        HashSet<ProfileLogFile> selected = profile?.Id == logsProfileId
+            ? GetSelectedLogs().Select(log => log.File).ToHashSet() : [];
+        logsProfileId = profile?.Id;
         logsError = null;
         profileLogs = [];
-        if (SelectedProfile is { } profile)
+        if (profile is not null)
         {
             try
             {
                 profileLogs = new ProfileLogs(store.DirectoryPath).List(profile)
-                    .Select(file => new ProfileLogItem(file)).ToArray();
+                    .Select(file => new ProfileLogItem(file) { IsSelected = selected.Contains(file) }).ToArray();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
             {
@@ -51,6 +102,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(VisibleLogs));
         OnPropertyChanged(nameof(HasVisibleLogs));
         OnPropertyChanged(nameof(LogsEmptyText));
+        NotifyLogSelectionChanged();
     }
 
     [RelayCommand]
@@ -93,24 +145,36 @@ public partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void DeleteLogFile(ProfileLogItem log)
+    private async Task DeleteLogFilesAsync(IReadOnlyList<ProfileLogItem> logs)
     {
-        if (SelectedProfile is not { } profile || !profileLogs.Contains(log))
+        if (logs.Count == 0) return;
+        var targets = logs.Distinct().ToArray();
+        if (SelectedProfile is not { } profile || targets.Any(log => !profileLogs.Contains(log)))
         {
-            Status = "Этот лог больше не доступен в списке активного профиля";
+            Status = "Список логов изменился. Выберите файлы заново.";
             return;
         }
 
-        try
+        var errors = await Task.Run(() =>
         {
-            new ProfileLogs(store.DirectoryPath).Delete(profile, log.File);
-            Status = $"Лог «{log.Name}» удалён";
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
-        {
-            Status = "Не удалось удалить лог — " + exception.Message;
-        }
+            var service = new ProfileLogs(store.DirectoryPath);
+            var failures = new List<string>();
+            foreach (var log in targets)
+            {
+                try { service.Delete(profile, log.File); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+                {
+                    failures.Add($"{log.Name} — {exception.Message}");
+                }
+            }
+            return failures;
+        });
+
         RefreshLogs();
+        if (errors.Count == 0)
+            Status = targets.Length == 1 ? $"Лог «{targets[0].Name}» удалён" : $"Удалено файлов логов · {targets.Length}";
+        else
+            Status = $"Удалено {targets.Length - errors.Count} из {targets.Length} · Не удалось удалить {string.Join(" · ", errors)}";
     }
 
     [RelayCommand]

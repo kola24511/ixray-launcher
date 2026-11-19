@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace IXRay.Launcher.Core.Launching;
 
-public sealed record ProfileLogFile(string Name, string FullPath, long SizeBytes, DateTime ModifiedLocal, bool IsLegacy)
+public sealed record ProfileLogFile(string Name, string FullPath, long SizeBytes, DateTime ModifiedLocal)
 {
     public bool IsText => !Name.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase);
 }
@@ -20,36 +20,18 @@ public sealed partial class ProfileLogs(string dataDirectory)
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
     private readonly ProfileEnvironmentService environments = new(dataDirectory);
 
-    private string GetUserData(GameProfile profile) => Path.Combine(environments.GetProfileDirectory(profile), "userdata");
-
-    private static string? GetLegacyData(GameProfile profile)
-        => !string.IsNullOrWhiteSpace(profile.GamePath) && Path.IsPathFullyQualified(profile.GamePath)
-        ? Path.Combine(profile.GamePath, "_appdata_ixray_")
-        : null;
-
-    private IEnumerable<(string Directory, bool Legacy)> GetLocations(GameProfile profile)
+    private string[] GetLocations(GameProfile profile)
     {
-        var userdata = GetUserData(profile);
-        yield return (Path.Combine(userdata, "logs"), false);
-        yield return (userdata, false);
-        if (GetLegacyData(profile) is { } legacy)
-        {
-            yield return (Path.Combine(legacy, "logs"), true);
-            yield return (legacy, true);
-        }
+        var userdata = Path.Combine(environments.GetProfileDirectory(profile), "userdata");
+        return [Path.Combine(userdata, "logs"), userdata];
     }
 
-    public string? GetLogsFolder(GameProfile profile)
-    {
-        var locations = GetLocations(profile).Where(location => Directory.Exists(location.Directory)).ToArray();
-        return locations.FirstOrDefault(location => Path.GetFileName(location.Directory) == "logs").Directory
-            ?? locations.FirstOrDefault().Directory;
-    }
+    public string? GetLogsFolder(GameProfile profile) => GetLocations(profile).FirstOrDefault(Directory.Exists);
 
     public IReadOnlyList<ProfileLogFile> List(GameProfile profile)
     {
-        var result = new Dictionary<string, ProfileLogFile>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (directory, legacy) in GetLocations(profile))
+        var result = new List<ProfileLogFile>();
+        foreach (var directory in GetLocations(profile))
         {
             if (!Directory.Exists(directory)) continue;
             try
@@ -57,14 +39,14 @@ public sealed partial class ProfileLogs(string dataDirectory)
                 foreach (var file in new DirectoryInfo(directory).EnumerateFiles())
                 {
                     if (!Extensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) continue;
-                    try { result.TryAdd(file.FullName, new(file.Name, file.FullName, file.Length, file.LastWriteTime, legacy)); }
+                    try { result.Add(new(file.Name, file.FullName, file.Length, file.LastWriteTime)); }
                     catch (FileNotFoundException) { } // The engine can rotate a log during enumeration.
                 }
             }
             catch (DirectoryNotFoundException) { }
         }
 
-        return result.Values.OrderByDescending(file => file.ModifiedLocal)
+        return result.OrderByDescending(file => file.ModifiedLocal)
             .ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
@@ -72,11 +54,11 @@ public sealed partial class ProfileLogs(string dataDirectory)
     {
         var target = new FileInfo(log.FullPath);
         if (!Extensions.Contains(target.Extension, StringComparer.OrdinalIgnoreCase)
-            || !GetLocations(profile).Any(location => location.Legacy == log.IsLegacy
-                && string.Equals(Path.GetFullPath(location.Directory), target.DirectoryName, StringComparison.OrdinalIgnoreCase)))
+            || !GetLocations(profile).Any(location
+                => string.Equals(Path.GetFullPath(location), target.DirectoryName, StringComparison.OrdinalIgnoreCase)))
             throw new IOException("Файл находится вне папок логов активного профиля");
 
-        new ManagedFiles(log.IsLegacy ? profile.GamePath : dataDirectory).RequireOwned(target.FullName);
+        new ManagedFiles(dataDirectory).RequireOwned(target.FullName);
         if (target.Length != log.SizeBytes || target.LastWriteTime != log.ModifiedLocal)
             throw new IOException("Файл изменился. Обновите список логов и попробуйте ещё раз.");
 

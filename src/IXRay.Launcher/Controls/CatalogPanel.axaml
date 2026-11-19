@@ -4,6 +4,7 @@
              xmlns:vm="using:IXRay.Launcher.ViewModels"
              x:Class="IXRay.Launcher.Controls.CatalogPanel" x:DataType="vm:MainWindowViewModel">
     <UserControl.Resources>
+        <x:Double x:Key="CheckBoxMinHeight">24</x:Double>
         <ControlTheme x:Key="LogFileMenuTheme" TargetType="MenuFlyoutPresenter"
                       BasedOn="{StaticResource {x:Type MenuFlyoutPresenter}}">
             <Setter Property="Background" Value="#191B1D"/>
@@ -39,6 +40,13 @@
             <Setter Property="Height" Value="30"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Foreground" Value="#A6ADB4"/>
+        </Style>
+        <Style Selector="CheckBox.logSelect">
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="{DynamicResource CheckBoxMinHeight}"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style Selector="MenuItem.logFileAction">
             <Setter Property="MinHeight" Value="34"/>
@@ -105,6 +113,12 @@
             <Setter Property="LetterSpacing" Value="0.7"/>
             <Setter Property="Foreground" Value="#969DA4"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.catalogHeader">
+            <Setter Property="Height" Value="36"/>
+        </Style>
+        <Style Selector="Border.catalogHeader TextBlock.columnLabel">
+            <Setter Property="FontSize" Value="12"/>
         </Style>
         <Style Selector="Border.catalogRow">
             <Setter Property="Background" Value="#151618"/>
@@ -190,8 +204,8 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" IsVisible="{Binding HasVisibleCatalog}" Background="#17191B" Padding="20,0"
-                BorderBrush="#232527" BorderThickness="0,0,0,1" Height="30">
+        <Border Grid.Row="1" Classes="catalogHeader" IsVisible="{Binding HasVisibleCatalog}" Background="#17191B"
+                Padding="20,0" BorderBrush="#232527" BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="*,88,Auto,106" ColumnSpacing="10">
                 <TextBlock Margin="44,0,0,0" Text="ПАКЕТ" Classes="columnLabel" IsVisible="{Binding IsPackagesTab}"/>
                 <TextBlock Margin="44,0,0,0" Text="СБОРКА" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
@@ -201,12 +215,20 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Grid.RowSpan="3" RowDefinitions="30,*" IsVisible="{Binding IsLogsTab}">
-            <Border IsVisible="{Binding HasVisibleLogs}" Padding="20,0" Background="#17191B"
+        <Grid Grid.Row="1" Grid.RowSpan="3" RowDefinitions="Auto,*" IsVisible="{Binding IsLogsTab}">
+            <Border Classes="catalogHeader" IsVisible="{Binding HasVisibleLogs}" Padding="20,0" Background="#17191B"
                     BorderBrush="#232527" BorderThickness="0,0,0,1">
-                <Grid ColumnDefinitions="*,84,88,30" ColumnSpacing="8">
-                    <TextBlock Text="ФАЙЛ ЛОГА" Classes="columnLabel"/>
-                    <TextBlock Grid.Column="1" Text="РАЗМЕР" Classes="columnLabel" HorizontalAlignment="Right"/>
+                <Grid ColumnDefinitions="24,*,84,88,30" ColumnSpacing="8">
+                    <CheckBox Classes="logSelect" Margin="0,0,0,4" IsThreeState="True"
+                              IsChecked="{Binding AllVisibleLogsSelected, Mode=OneWay}"
+                              Command="{Binding ToggleAllVisibleLogsCommand}" AutomationProperties.Name="Выбрать все видимые логи"
+                              ToolTip.Tip="Выбрать все видимые логи"/>
+                    <TextBlock Grid.Column="1" Text="ФАЙЛ ЛОГА" Classes="columnLabel"/>
+                    <TextBlock Grid.Column="2" Text="РАЗМЕР" Classes="columnLabel" HorizontalAlignment="Right"/>
+                    <Button Grid.Column="3" Grid.ColumnSpan="2" Classes="catalogButton" Height="24" FontSize="11" Padding="4,0"
+                            Content="{Binding DeleteSelectedLogsLabel}" Foreground="#EE9388" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                            IsVisible="{Binding HasSelectedLogs}" IsEnabled="{Binding !DeleteLogFilesCommand.IsRunning}"
+                            AutomationProperties.Name="Удалить выбранные логи" Click="OnDeleteSelectedLogsClick"/>
                 </Grid>
             </Border>
             <TextBlock Grid.Row="1" IsVisible="{Binding !HasVisibleLogs}" Text="{Binding LogsEmptyText}"
@@ -217,23 +239,27 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ProfileLogItem">
                             <Border Classes="catalogRow" BorderBrush="#232527" BorderThickness="0,0,0,1" Padding="20,0" MinHeight="60">
-                                <Grid ColumnDefinitions="*,84,88,30" ColumnSpacing="8">
-                                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                                <Grid ColumnDefinitions="24,*,84,88,30" ColumnSpacing="8">
+                                    <CheckBox Classes="logSelect" IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                              Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).ToggleLogSelectionCommand}"
+                                              CommandParameter="{Binding}"
+                                              AutomationProperties.Name="{Binding Name, StringFormat='Выбрать лог — {0}'}"/>
+                                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"
                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.FullPath}"/>
                                         <TextBlock Text="{Binding Description}" FontFamily="Consolas" FontSize="11" Foreground="#939BA3"
                                                    TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="{Binding Size}" FontFamily="Consolas" FontSize="11"
+                                    <TextBlock Grid.Column="2" Text="{Binding Size}" FontFamily="Consolas" FontSize="11"
                                                Foreground="#A6ADB4" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="ОТКРЫТЬ" Padding="6,0" IsVisible="{Binding File.IsText}"
+                                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="ОТКРЫТЬ" Padding="6,0" IsVisible="{Binding File.IsText}"
                                             HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenLogFileCommand}"
                                             CommandParameter="{Binding}"/>
-                                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="КОПИРОВАТЬ" Padding="6,0"
+                                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="КОПИРОВАТЬ" Padding="6,0"
                                             HorizontalAlignment="Stretch" VerticalAlignment="Center" IsVisible="{Binding !File.IsText}"
                                             ToolTip.Tip="Копировать файл" Click="OnCopyLogFileClick"/>
-                                    <Button Grid.Column="3" Classes="catalogButton rowIcon" Content="⋯" VerticalAlignment="Center"
+                                    <Button Grid.Column="4" Classes="catalogButton rowIcon" Content="⋯" VerticalAlignment="Center"
                                             AutomationProperties.Name="Действия с файлом лога">
                                         <Button.Flyout>
                                             <MenuFlyout Placement="BottomEdgeAlignedRight" FlyoutPresenterTheme="{StaticResource LogFileMenuTheme}">

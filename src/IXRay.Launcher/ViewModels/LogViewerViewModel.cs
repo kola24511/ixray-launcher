@@ -11,11 +11,14 @@ using IXRay.Launcher.Core.Launching;
 
 namespace IXRay.Launcher.ViewModels;
 
-public sealed record ProfileLogItem(ProfileLogFile File)
+public sealed partial class ProfileLogItem(ProfileLogFile file) : ObservableObject
 {
+    [ObservableProperty] private bool isSelected;
+
+    public ProfileLogFile File { get; } = file;
     public string Name => File.Name;
     public string Size => FormatSize(File.SizeBytes);
-    public string Description => $"изменён {File.ModifiedLocal:yyyy-MM-dd HH:mm} · {(File.IsLegacy ? "папка игры" : "профиль")}";
+    public string Description => $"изменён {File.ModifiedLocal:yyyy-MM-dd HH:mm}";
 
     internal static string FormatSize(long bytes)
     {

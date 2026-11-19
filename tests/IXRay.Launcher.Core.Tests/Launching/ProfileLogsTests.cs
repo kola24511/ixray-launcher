@@ -11,14 +11,15 @@ public sealed class ProfileLogsTests : IDisposable
     private GameProfile Profile => new() { Id = "cop", GamePath = Path.Combine(root, "game") };
 
     [Fact]
-    public void ListsProfileAndLegacyLogsWithoutReadingOtherProfiles()
+    public void ListsOnlyActiveProfileLogsEvenWhenGameAndOtherProfilesHaveLogs()
     {
         var service = new ProfileLogs(Data);
         var userdata = Path.Combine(new ProfileEnvironmentService(Data).GetProfileDirectory(Profile), "userdata");
         var legacy = Path.Combine(Profile.GamePath, "_appdata_ixray_");
         var profileLog = Write(Path.Combine(userdata, "logs", "same.log"));
         var legacyLog = Write(Path.Combine(legacy, "logs", "same.log"));
-        var crashDump = Write(Path.Combine(legacy, "crash.dmp"));
+        Write(Path.Combine(legacy, "old.log"));
+        var crashDump = Write(Path.Combine(userdata, "crash.dmp"));
         Write(Path.Combine(userdata, "user.ltx"));
         var other = new GameProfile { Id = "other" };
         Write(Path.Combine(new ProfileEnvironmentService(Data).GetProfileDirectory(other), "userdata", "logs", "other.log"));
@@ -27,10 +28,8 @@ public sealed class ProfileLogsTests : IDisposable
         File.SetLastWriteTimeUtc(crashDump, new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc));
 
         var logs = service.List(Profile);
-        Assert.Equal(new[] { profileLog, legacyLog, crashDump }, logs.Select(log => log.FullPath));
-        Assert.False(logs[0].IsLegacy);
-        Assert.True(logs[1].IsLegacy);
-        Assert.False(logs[2].IsText);
+        Assert.Equal(new[] { profileLog, crashDump }, logs.Select(log => log.FullPath));
+        Assert.False(logs[1].IsText);
         Assert.Equal(Path.GetDirectoryName(profileLog), service.GetLogsFolder(Profile));
     }
 
@@ -57,17 +56,21 @@ public sealed class ProfileLogsTests : IDisposable
     }
 
     [Fact]
-    public void DeleteRemovesOnlyTheSelectedLogWhenNamesMatch()
+    public void DeleteNeverTouchesTheSteamCopyOfAProfileLog()
     {
         var service = new ProfileLogs(Data);
         var profileDirectory = new ProfileEnvironmentService(Data).GetProfileDirectory(Profile);
+        var steamLog = new FileInfo(Write(Path.Combine(Profile.GamePath, "_appdata_ixray_", "logs", "same.log")));
+        var logOutsideProfile = new ProfileLogFile(steamLog.Name, steamLog.FullName, steamLog.Length, steamLog.LastWriteTime);
+        Assert.Throws<IOException>(() => service.Delete(Profile, logOutsideProfile));
+        Assert.Null(service.GetLogsFolder(Profile));
+
         var profileLog = Write(Path.Combine(profileDirectory, "userdata", "logs", "same.log"));
-        var legacyLog = Write(Path.Combine(Profile.GamePath, "_appdata_ixray_", "logs", "same.log"));
+        service.Delete(Profile, Assert.Single(service.List(Profile)));
 
-        service.Delete(Profile, service.List(Profile).Single(log => log.IsLegacy));
-
-        Assert.False(File.Exists(legacyLog));
-        Assert.Equal(profileLog, Assert.Single(service.List(Profile)).FullPath);
+        Assert.False(File.Exists(profileLog));
+        Assert.True(File.Exists(steamLog.FullName));
+        Assert.Empty(service.List(Profile));
     }
 
     [Fact]
