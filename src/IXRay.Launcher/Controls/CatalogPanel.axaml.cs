@@ -103,16 +103,30 @@ public partial class CatalogPanel : UserControl
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        e.DragEffects = DataContext is MainWindowViewModel { CanImportAddon: true } && GetDroppedPath(e) is not null
-            ? DragDropEffects.Copy : DragDropEffects.None;
+        var acceptsDrop = DataContext is MainWindowViewModel { IsPackagesTab: true, CanImportAddon: true }
+            && GetDroppedPath(e) is not null;
+        AddonDropOverlay.IsVisible = acceptsDrop;
+        e.DragEffects = acceptsDrop ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
+    private void OnDragLeave(object? sender, DragEventArgs e)
+        => AddonDropOverlay.IsVisible = false;
+
     private async void OnDrop(object? sender, DragEventArgs e)
     {
+        AddonDropOverlay.IsVisible = false;
         e.Handled = true;
-        if (DataContext is MainWindowViewModel { CanImportAddon: true } viewModel && GetDroppedPath(e) is { } path)
+        if (DataContext is MainWindowViewModel { IsPackagesTab: true, CanImportAddon: true } viewModel
+            && GetDroppedPath(e) is { } path)
+        {
+            e.DragEffects = DragDropEffects.Copy;
             await viewModel.ImportAddonCommand.ExecuteAsync(path);
+        }
+        else
+        {
+            e.DragEffects = DragDropEffects.None;
+        }
     }
 
     private static string? GetDroppedPath(DragEventArgs e)
