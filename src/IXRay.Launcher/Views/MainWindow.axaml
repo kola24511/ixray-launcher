@@ -151,8 +151,9 @@
                                             <StackPanel Width="282" Spacing="8" x:DataType="vm:MainWindowViewModel">
                                                 <TextBlock Text="Версии движка" FontSize="15" FontWeight="SemiBold"/>
                                                 <TextBlock Text="{Binding ActiveProfileName}" Foreground="#A6ADB4" TextTrimming="CharacterEllipsis"/>
-                                                <ScrollViewer MaxHeight="238" IsVisible="{Binding HasQuickEngineVersions}"
-                                                              HorizontalScrollBarVisibility="Disabled">
+                                                <ScrollViewer MaxHeight="252" IsVisible="{Binding HasQuickEngineVersions}"
+                                                              HorizontalScrollBarVisibility="Disabled"
+                                                              VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
                                                     <ItemsControl ItemsSource="{Binding QuickEngineVersions}" IsEnabled="{Binding CanChangeProfileEngine}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="vm:EngineChoice">
