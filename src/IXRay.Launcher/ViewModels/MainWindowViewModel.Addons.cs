@@ -38,12 +38,18 @@ public partial class MainWindowViewModel
     {
         if (!CanImportAddon || SelectedProfile is not { } profile) return;
         IsAddonBusy = true;
-        AddonMessage = $"{profile.Name} · Импорт аддона";
+        AddonMessage = $"{profile.Name} · Импорт аддона · {Path.GetFileName(path)}";
+        AddonPercent = 0;
         IsAddonIndeterminate = true;
+        var progress = new Progress<LaunchProgress>(update =>
+        {
+            if (cancellationToken.IsCancellationRequested) return;
+            ReportAddonProgress(profile.Name, update);
+        });
         try
         {
             var service = new AddonService(addonHttp, store.DirectoryPath);
-            var addon = await Task.Run(() => service.ImportAsync(profile, path, cancellationToken), cancellationToken);
+            var addon = await Task.Run(() => service.ImportAsync(profile, path, cancellationToken, progress), cancellationToken);
             Status = $"{profile.Name} · {addon.FolderName} · Аддон импортирован";
         }
         catch (OperationCanceledException) { Status = $"{profile.Name} · Импорт отменён"; }
@@ -52,6 +58,15 @@ public partial class MainWindowViewModel
             Status = $"{profile.Name} · Не удалось импортировать аддон · {exception.Message}";
         }
         finally { IsAddonBusy = false; }
+    }
+
+    private void ReportAddonProgress(string profileName, LaunchProgress update)
+    {
+        if (!IsAddonBusy) return;
+        AddonMessage = $"{profileName} · {update.Message}";
+        Status = AddonMessage;
+        AddonPercent = update.Percent ?? 0;
+        IsAddonIndeterminate = !update.Percent.HasValue;
     }
 
     private async Task RunAddonOperationAsync(CatalogEntryViewModel row, bool remove, CancellationToken cancellationToken)
@@ -68,14 +83,7 @@ public partial class MainWindowViewModel
         IsAddonBusy = true;
         AddonMessage = $"{profile.Name} · {row.Name}";
         IsAddonIndeterminate = true;
-        var progress = new Progress<LaunchProgress>(update =>
-        {
-            if (!IsAddonBusy) return;
-            AddonMessage = $"{profile.Name} · {update.Message}";
-            Status = AddonMessage;
-            AddonPercent = update.Percent ?? 0;
-            IsAddonIndeterminate = !update.Percent.HasValue;
-        });
+        var progress = new Progress<LaunchProgress>(update => ReportAddonProgress(profile.Name, update));
         try
         {
             var outcome = await Task.Run(async () =>

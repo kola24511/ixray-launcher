@@ -108,7 +108,8 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
     private static bool IsSevenZip(string path)
         => Path.GetExtension(path).Equals(".7z", StringComparison.OrdinalIgnoreCase);
 
-    public async Task<InstalledAddon> ImportAsync(GameProfile profile, string sourcePath, CancellationToken cancellationToken = default)
+    public async Task<InstalledAddon> ImportAsync(GameProfile profile, string sourcePath,
+        CancellationToken cancellationToken = default, IProgress<LaunchProgress>? progress = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
@@ -131,11 +132,15 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             {
                 Directory.CreateDirectory(raw);
                 if (IsSevenZip(source))
-                    await AddonCacheService.ExtractSevenZipAsync(source, raw, fallbackName, null, cancellationToken);
+                    await AddonCacheService.ExtractSevenZipAsync(source, raw, fallbackName, progress, cancellationToken);
                 else
+                {
+                    progress?.Report(new($"Распаковка аддона · {fallbackName}"));
                     await AddonCacheService.ExtractZipAsync(source, raw, cancellationToken);
+                }
             }
 
+            progress?.Report(new($"Подготовка аддона · {fallbackName}"));
             var (directory, folderName) = AddonCacheService.DetectPayload(raw, new PackageInfo { Id = fallbackName, FolderName = fallbackName });
             if (directory != raw)
             {

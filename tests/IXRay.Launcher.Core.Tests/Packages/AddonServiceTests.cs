@@ -53,8 +53,11 @@ public sealed class AddonServiceTests : IDisposable
         var source = Path.Combine(root, "weather.7Z");
         File.WriteAllBytes(source, AddonCacheTests.SevenZipFixture());
 
-        var addon = await Service.ImportAsync(Profile(), source);
+        var progress = new ImportProgress();
+        var addon = await Service.ImportAsync(Profile(), source, progress: progress);
 
+        Assert.Contains(progress.Updates, update => update.Percent == 0);
+        Assert.Contains(progress.Updates, update => update.Percent == 100);
         Assert.Equal("weather", addon.FolderName);
         Assert.Equal("verified 7z", File.ReadAllText(Path.Combine(addon.Directory, "addon.init")));
         Assert.False(addon.IsEnabled);
@@ -232,6 +235,12 @@ public sealed class AddonServiceTests : IDisposable
         Service.Remove(Profile(), installed.PackageId);
         Assert.Empty(Service.GetInstalled(Profile()));
     }
+    private sealed class ImportProgress : IProgress<LaunchProgress>
+    {
+        public List<LaunchProgress> Updates { get; } = [];
+        public void Report(LaunchProgress value) => Updates.Add(value);
+    }
+
     private sealed class CancelAtCopy(CancellationTokenSource cancellation) : IProgress<LaunchProgress>
     { public void Report(LaunchProgress update) { if (update.Message == "Подготовка аддона профиля") cancellation.Cancel(); } }
     public void Dispose() { http.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, true); }

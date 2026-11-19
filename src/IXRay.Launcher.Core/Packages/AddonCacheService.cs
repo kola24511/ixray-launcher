@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -162,12 +163,22 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         catch (JsonException exception) { throw new IOException("Запись кэша аддона повреждена", exception); }
     }
 
-    internal static async Task ExtractSevenZipAsync(string archivePath, string destination, string packageName,
+    internal static Task ExtractSevenZipAsync(string archivePath, string destination, string packageName,
+        IProgress<LaunchProgress>? progress, CancellationToken token)
+        => Task.Run(() => ExtractSevenZip(archivePath, destination, packageName, progress, token), token);
+
+    private static void ExtractSevenZip(string archivePath, string destination, string packageName,
         IProgress<LaunchProgress>? progress, CancellationToken token)
     {
+        // A solid 7z is decoded sequentially. Synchronous reads avoid the slower async LZMA path.
         using var archive = SevenZipArchive.OpenArchive(archivePath);
-        var total = archive.Entries.Count(entry => !entry.IsDirectory);
-        var extracted = 0;
+        var totalBytes = progress is null ? 0 : archive.Entries.Where(entry => !entry.IsDirectory).Sum(entry => (double)entry.Size);
+        var extractedBytes = 0L;
+        var buffer = new byte[128 * 1024];
+        var reportInterval = Stopwatch.StartNew();
+        void ReportExtraction(double? percent)
+            => progress?.Report(new($"Распаковка аддона · {packageName} · {extractedBytes / 1048576d:F1} МиБ", percent));
+        ReportExtraction(totalBytes > 0 ? 0 : null);
         using var reader = archive.ExtractAllEntries();
         while (reader.MoveToNextEntry())
         {
@@ -182,12 +193,22 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
             if (entry.IsDirectory) { Directory.CreateDirectory(target); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             using var input = reader.OpenEntryStream();
-            await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
-            await input.CopyToAsync(output, token);
-            extracted++;
-            if (extracted % 32 == 0 || extracted == total)
-                progress?.Report(new($"Распаковка аддона · {packageName} · {extracted}/{total}", 100d * extracted / total));
+            using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920);
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                var count = input.Read(buffer, 0, buffer.Length);
+                if (count == 0) break;
+                output.Write(buffer, 0, count);
+                extractedBytes += count;
+                if (progress is not null && reportInterval.ElapsedMilliseconds >= 250)
+                {
+                    ReportExtraction(totalBytes > 0 ? Math.Min(100, extractedBytes * 100 / totalBytes) : null);
+                    reportInterval.Restart();
+                }
+            }
         }
+        ReportExtraction(100);
     }
 
     private async Task DownloadAsync(string packageName, string url, string checksum, string destination, IProgress<LaunchProgress>? progress, CancellationToken token, bool cachedOnly = false)
