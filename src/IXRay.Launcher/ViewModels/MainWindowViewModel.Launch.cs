@@ -107,6 +107,7 @@ public partial class MainWindowViewModel
             catch (Exception exception) { Status = $"Игра завершена. Ошибка освобождения профиля — {exception.Message}"; }
             runningGame = null;
             IsGameRunning = false;
+            if (SelectedProfile?.Id == profile.Id) RefreshLogs();
         }
     }
 
@@ -115,14 +116,6 @@ public partial class MainWindowViewModel
     {
         if (SelectedProfile is null) { Status = "Выберите профиль"; return; }
         OpenDirectory(new ProfileEnvironmentService(store.DirectoryPath).GetProfileDirectory(SelectedProfile));
-    }
-
-    [RelayCommand]
-    private void OpenProfileLogs()
-    {
-        if (SelectedProfile is null) { Status = "Выберите профиль"; return; }
-        var directory = new ProfileEnvironmentService(store.DirectoryPath).GetProfileDirectory(SelectedProfile);
-        OpenDirectory(Path.Combine(directory, "userdata", "logs"));
     }
 
     private void OpenDirectory(string path)

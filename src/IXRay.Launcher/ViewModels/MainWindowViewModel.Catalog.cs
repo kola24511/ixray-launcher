@@ -77,9 +77,8 @@ public partial class MainWindowViewModel
     public string PackagesTabLabel => $"ПАКЕТЫ {CatalogPackages.Count}";
     public string BuildsTabLabel => $"СБОРКИ {CatalogBuilds.Count}";
     public bool HasVisibleCatalog => !IsLogsTab && VisibleCatalog.Any();
-    public bool ShowEmptyContent => !HasVisibleCatalog;
+    public bool ShowEmptyContent => !IsLogsTab && !HasVisibleCatalog;
     public string EmptyTitle => IsCatalogLoading && !IsLogsTab ? "Загрузка каталога…"
-        : IsLogsTab ? (SelectedProfile is null ? "Выберите профиль для просмотра логов" : "Логи пока отсутствуют")
         : SelectedProfile is null ? "Выберите профиль для просмотра каталога"
         : repository is null ? "Каталог недоступен. Нажмите «Обновить»."
         : IsPackagesTab && SelectedPackageFilter != CatalogPackageFilter.All ? "По этому фильтру ничего не найдено"

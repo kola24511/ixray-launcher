@@ -113,7 +113,7 @@
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsBuildsTab}"
                             Content="{Binding BuildsTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Сборки"/>
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsLogsTab}"
-                            Content="ЛОГИ" Command="{Binding SelectTabCommand}" CommandParameter="Логи"/>
+                            Content="{Binding LogsTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Логи"/>
                 </StackPanel>
                 <Grid Grid.Column="1" ColumnDefinitions="*,Auto,34" ColumnSpacing="8" Margin="12,0,0,0"
                       IsVisible="{Binding !IsLogsTab}">
@@ -130,6 +130,16 @@
                             AutomationProperties.Name="Обновить каталог" ToolTip.Tip="Обновить каталог"
                             Command="{Binding RefreshCatalogCommand}"/>
                 </Grid>
+                <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,0,0,0"
+                      IsVisible="{Binding IsLogsTab}">
+                    <TextBox Text="{Binding LogSearch}" PlaceholderText="Поиск по имени лога…" Height="34" MinWidth="0"
+                             CornerRadius="0" FontSize="12" VerticalContentAlignment="Center" Padding="10,0"
+                             Background="#191B1D" BorderBrush="#2C2F33"/>
+                    <Button Grid.Column="1" Classes="catalogButton importButton" Content="ОБНОВИТЬ"
+                            Command="{Binding RefreshLogsCommand}"/>
+                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="ПАПКА ЛОГОВ"
+                            Command="{Binding OpenProfileLogsCommand}"/>
+                </Grid>
             </Grid>
         </Border>
 
@@ -143,6 +153,59 @@
                 <TextBlock Grid.Column="3" Text="УСТАНОВКА" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
             </Grid>
         </Border>
+
+        <Grid Grid.Row="1" Grid.RowSpan="3" RowDefinitions="30,*" IsVisible="{Binding IsLogsTab}">
+            <Border IsVisible="{Binding HasVisibleLogs}" Padding="20,0" Background="#17191B"
+                    BorderBrush="#232527" BorderThickness="0,0,0,1">
+                <Grid ColumnDefinitions="*,84,75,30" ColumnSpacing="8">
+                    <TextBlock Text="ФАЙЛ ЛОГА" Classes="columnLabel"/>
+                    <TextBlock Grid.Column="1" Text="РАЗМЕР" Classes="columnLabel" HorizontalAlignment="Right"/>
+                </Grid>
+            </Border>
+            <TextBlock Grid.Row="1" IsVisible="{Binding !HasVisibleLogs}" Text="{Binding LogsEmptyText}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"
+                       FontSize="18" TextWrapping="Wrap" TextAlignment="Center"/>
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding HasVisibleLogs}" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding VisibleLogs}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProfileLogItem">
+                            <Border Classes="catalogRow" BorderBrush="#232527" BorderThickness="0,0,0,1" Padding="20,0" MinHeight="60">
+                                <Grid ColumnDefinitions="*,84,75,30" ColumnSpacing="8">
+                                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.FullPath}"/>
+                                        <TextBlock Text="{Binding Description}" FontFamily="Consolas" FontSize="11" Foreground="#939BA3"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding Size}" FontFamily="Consolas" FontSize="11"
+                                               Foreground="#A6ADB4" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="ОТКРЫТЬ" Padding="6,0"
+                                            HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                            Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenLogFileCommand}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Grid.Column="3" Classes="catalogButton rowIcon" Content="⋯" VerticalAlignment="Center"
+                                            AutomationProperties.Name="Действия с файлом лога">
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem Header="Открыть в лаунчере" IsVisible="{Binding File.IsText}"
+                                                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLogFileCommand}"
+                                                          CommandParameter="{Binding}"/>
+                                                <MenuItem Header="Открыть внешним приложением"
+                                                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLogExternallyCommand}"
+                                                          CommandParameter="{Binding}"/>
+                                                <MenuItem Header="Открыть папку файла"
+                                                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLogFileFolderCommand}"
+                                                          CommandParameter="{Binding}"/>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
 
         <StackPanel Grid.Row="2" IsVisible="{Binding ShowEmptyContent}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
             <TextBlock Text="{Binding EmptyTitle}" FontSize="18" TextAlignment="Center" TextWrapping="Wrap"/>

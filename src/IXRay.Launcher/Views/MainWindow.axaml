@@ -82,7 +82,7 @@
         <Grid Grid.Row="1" ColumnDefinitions="276,*">
             <controls:ProfileSidebar/>
             <Grid Grid.Column="1" RowDefinitions="Auto,*">
-                <Border Padding="24" BorderBrush="#232527" BorderThickness="0,0,0,1" Background="#17191B">
+                <Border Padding="24" IsVisible="{Binding !HasOpenLog}" BorderBrush="#232527" BorderThickness="0,0,0,1" Background="#17191B">
                     <Grid ColumnDefinitions="*,220" ColumnSpacing="20">
                         <StackPanel Spacing="8">
                             <TextBlock Text="АКТИВНЫЙ ПРОФИЛЬ" Classes="label"/>
@@ -96,7 +96,15 @@
                         </StackPanel>
                     </Grid>
                 </Border>
-                <controls:CatalogPanel Grid.Row="1"/>
+                <controls:CatalogPanel Grid.Row="1" IsVisible="{Binding !HasOpenLog}"/>
+                <ContentControl Grid.RowSpan="2" Content="{Binding LogViewer}" IsVisible="{Binding HasOpenLog}"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate x:DataType="vm:LogViewerViewModel">
+                            <controls:LogViewer/>
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
             </Grid>
             <Border Grid.ColumnSpan="2" Background="#B0000000" IsVisible="{Binding IsSettingsOpen}" Padding="24">
                 <Border Background="#1A1C1F" BorderBrush="#34383C" BorderThickness="1"

@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:IXRay.Launcher.Controls"
+             xmlns:vm="using:IXRay.Launcher.ViewModels"
+             xmlns:logs="using:IXRay.Launcher.Core.Launching"
+             x:Class="IXRay.Launcher.Controls.LogViewer" x:DataType="vm:LogViewerViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.logAction">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.levelFilter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="Button.levelFilter.current">
+            <Setter Property="Background" Value="#2A2D31"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="ListBox.logLines">
+            <Setter Property="Background" Value="#141517"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+        <Style Selector="ListBox.logLines ListBoxItem">
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="ListBox.logLines ListBoxItem:nth-child(even)">
+            <Setter Property="Background" Value="#181A1C"/>
+        </Style>
+        <Style Selector="TextBlock.logText">
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+    </UserControl.Styles>
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Escape" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseLogViewerCommand}"/>
+    </UserControl.KeyBindings>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Border Background="#17191B" Padding="20,6" BorderBrush="#232527" BorderThickness="0,0,0,1">
+            <Button Classes="logAction" Background="Transparent" BorderThickness="0" Padding="0"
+                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseLogViewerCommand}">
+                <TextBlock Text="{Binding Log.Name, StringFormat='←  ЛОГИ / {0}'}" TextTrimming="CharacterEllipsis"/>
+            </Button>
+        </Border>
+
+        <Border Grid.Row="1" Padding="20,8" BorderBrush="#232527" BorderThickness="0,0,0,1">
+            <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="5">
+                <StackPanel Orientation="Horizontal">
+                    <Button Classes="logAction levelFilter" Classes.current="{Binding IsAllSelected}"
+                            Content="{Binding AllLabel}" Command="{Binding FilterLogCommand}" CommandParameter="{x:Null}"/>
+                    <Button Classes="logAction levelFilter" Classes.current="{Binding IsErrorSelected}" Foreground="#E78378"
+                            Content="{Binding ErrorLabel}" Command="{Binding FilterLogCommand}" CommandParameter="{x:Static logs:LogSeverity.Error}"/>
+                    <Button Classes="logAction levelFilter" Classes.current="{Binding IsWarningSelected}" Foreground="#E4A247"
+                            Content="{Binding WarningLabel}" Command="{Binding FilterLogCommand}" CommandParameter="{x:Static logs:LogSeverity.Warning}"/>
+                    <Button Classes="logAction levelFilter" Classes.current="{Binding IsInfoSelected}"
+                            Content="{Binding InfoLabel}" Command="{Binding FilterLogCommand}" CommandParameter="{x:Static logs:LogSeverity.Info}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ToggleSwitch IsChecked="{Binding AutoScroll}" OnContent="Автопрокрутка" OffContent="Автопрокрутка"
+                                  MinHeight="0" FontSize="11" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Автопрокрутка"/>
+                    <Button Classes="logAction" Content="КОПИРОВАТЬ" Click="OnCopyClick"/>
+                    <Button Classes="logAction" Content="ОБНОВИТЬ" Command="{Binding ReloadCommand}"/>
+                    <Button Classes="logAction" Content="ВНЕШНЕ"
+                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLogExternallyCommand}"
+                            CommandParameter="{Binding Log}"/>
+                </StackPanel>
+            </WrapPanel>
+        </Border>
+
+        <ListBox Grid.Row="2" x:Name="LogLines" Classes="logLines" ItemsSource="{Binding VisibleLines}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="logs:ProfileLogLine">
+                    <Grid ColumnDefinitions="52,56,*" ColumnSpacing="12" Margin="16,2">
+                        <TextBlock Classes="logText" Text="{Binding Number}" Foreground="#939BA3" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Column="1" Classes="logText" Text="{Binding Severity, Converter={x:Static controls:LogViewer.SeverityText}}"
+                                   Foreground="{Binding Severity, Converter={x:Static controls:LogViewer.SeverityColor}}"/>
+                        <TextBlock Grid.Column="2" Classes="logText" Text="{Binding Text}" TextWrapping="NoWrap"/>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="2" IsVisible="{Binding IsReading}" Text="Чтение лога…" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="2" Text="{Binding Error}" Foreground="#E78378" Margin="20,10" TextWrapping="Wrap"
+                   HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False"/>
+
+        <Border Grid.Row="3" Background="#17191B" BorderBrush="#232527" BorderThickness="0,1,0,0" Padding="20,6">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                <TextBlock Classes="logText" Text="{Binding ViewerStatus}" Foreground="#939BA3"/>
+                <TextBlock Grid.Column="1" Classes="logText" Text="{Binding Log.Name}" Foreground="#939BA3"
+                           HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
