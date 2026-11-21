@@ -21,6 +21,7 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string buildGameId = "cop";
     [ObservableProperty] private string binariesPath = "";
     [ObservableProperty] private string fsConfigPath = "";
+    [ObservableProperty] private string buildGamedataPath = "";
     [ObservableProperty] private string gamedataPath = "";
     [ObservableProperty] private string profileBuildId = "";
     [ObservableProperty] private bool isBuildDeletePending;
@@ -46,6 +47,7 @@ public partial class MainWindowViewModel
         BuildGameId = value?.GameId ?? "cop";
         BinariesPath = value?.BinariesPath ?? "";
         FsConfigPath = value?.FsConfigPath ?? "";
+        BuildGamedataPath = value?.GamedataPath ?? "";
         IsBuildDeletePending = false;
         OnPropertyChanged(nameof(CanDeleteBuild));
     }
@@ -59,6 +61,7 @@ public partial class MainWindowViewModel
         BuildGameId = Games.FirstOrDefault()?.Id ?? "";
         BinariesPath = "";
         FsConfigPath = "";
+        BuildGamedataPath = "";
         IsBuildDeletePending = false;
         SelectedSettingsSection = "Движки";
         IsSettingsOpen = true;
@@ -89,9 +92,15 @@ public partial class MainWindowViewModel
         var binaries = BinariesPath.Trim();
         var fsConfig = FsConfigPath.Trim();
         if (!Directory.Exists(binaries)) { Status = "Папка бинарников не найдена"; return; }
-        if (fsConfig.Length > 0 && !Directory.Exists(fsConfig))
+        if (fsConfig.Length > 0 && !Directory.Exists(fsConfig) && !File.Exists(fsConfig))
         {
-            Status = "Папка LTX не найдена";
+            Status = "Файл или папка LTX не найдены";
+            return;
+        }
+        var gamedata = BuildGamedataPath.Trim();
+        if (gamedata.Length > 0 && !Directory.Exists(gamedata))
+        {
+            Status = "Папка геймдаты не найдена";
             return;
         }
         if (SelectedEngineBuild is { } existing && existing.GameId != BuildGameId
@@ -105,20 +114,13 @@ public partial class MainWindowViewModel
             Id = SelectedEngineBuild?.Id ?? Guid.NewGuid().ToString("N"),
             Name = BuildName.Trim(), Version = BuildVersion.Trim(), GameId = BuildGameId,
             BinariesPath = Path.GetFullPath(binaries),
+            GamedataPath = gamedata.Length == 0 ? "" : Path.GetFullPath(gamedata),
             FsConfigPath = fsConfig.Length == 0 ? "" : Path.GetFullPath(fsConfig)
         };
-        var updated = Builds.Select(item => item.Id == build.Id ? build : item).ToList();
-        if (!updated.Any(item => item.Id == build.Id)) updated.Add(build);
         try
         {
-            store.SaveBuilds(updated);
-            var profileBuild = ProfileBuildId;
-            var index = Builds.IndexOf(SelectedEngineBuild!);
-            if (index < 0) Builds.Add(build);
-            else Builds[index] = build;
-            ProfileBuildId = profileBuild;
+            PersistBuild(build);
             SelectedEngineBuild = build;
-            NotifyBuildsChanged();
             Status = "Сборка сохранена";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -158,9 +160,20 @@ public partial class MainWindowViewModel
         }
     }
 
+    private void PersistBuild(LocalEngineBuild build)
+    {
+        var existing = Builds.FirstOrDefault(item => item.Id == build.Id);
+        var updated = existing is null ? Builds.Append(build) : Builds.Select(item => item == existing ? build : item);
+        store.SaveBuilds(updated);
+        if (existing is null) Builds.Add(build);
+        else Builds[Builds.IndexOf(existing)] = build;
+        NotifyBuildsChanged();
+    }
+
     private void NotifyBuildsChanged()
     {
         OnPropertyChanged(nameof(HasNoBuilds));
+        NotifyAvailableLocalBuildsChanged();
         RebuildEngineChoices();
         RebuildCatalog();
     }

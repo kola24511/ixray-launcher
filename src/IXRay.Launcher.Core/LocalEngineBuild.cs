@@ -7,6 +7,7 @@ public sealed class LocalEngineBuild
     public string Version { get; set; } = "";
     public string GameId { get; set; } = "cop";
     public string BinariesPath { get; set; } = "";
+    public string GamedataPath { get; set; } = "";
     public string FsConfigPath { get; set; } = "";
     public string DisplayName => $"{Name} · {Version} · {GameId.ToUpperInvariant()}";
 }

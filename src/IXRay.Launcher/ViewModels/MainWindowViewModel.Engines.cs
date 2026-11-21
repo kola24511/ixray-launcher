@@ -86,7 +86,13 @@ public partial class MainWindowViewModel
         ];
     }
 
-    partial void OnGameIdChanged(string value) => RebuildEngineChoices();
+    partial void OnGameIdChanged(string value)
+    {
+        CloseLocalBuildImport();
+        NotifyAvailableLocalBuildsChanged();
+        if (RequiresLocalProfileBuild) SelectedEngineChoice = "";
+        RebuildEngineChoices();
+    }
 
     partial void OnSelectedEngineChoiceChanged(string value)
     {
@@ -103,18 +109,24 @@ public partial class MainWindowViewModel
 
     private void RebuildEngineChoices()
     {
-        var selection = string.IsNullOrEmpty(SelectedEngineChoice) ? "auto" : SelectedEngineChoice;
+        var fallback = RequiresLocalProfileBuild ? "" : "auto";
+        var selection = string.IsNullOrEmpty(SelectedEngineChoice) ? fallback : SelectedEngineChoice;
         rebuildingEngineChoices = true;
         try
         {
             EngineChoices.Clear();
-            foreach (var release in GetOfficialEngineChoices(GameId)) EngineChoices.Add(release);
+            if (!RequiresLocalProfileBuild)
+                foreach (var release in GetOfficialEngineChoices(GameId)) EngineChoices.Add(release);
             foreach (var build in Builds.Where(build => build.GameId == GameId
-                         && (DeveloperMode || build.Id == ProfileBuildId)))
+                         && (RequiresLocalProfileBuild || DeveloperMode || build.Id == ProfileBuildId)))
                 EngineChoices.Add(new("local:" + build.Id, $"Локальная · {build.Name} · {build.Version}"));
             if (!EngineChoices.Any(choice => choice.Id == selection))
-                EngineChoices.Add(new(selection, $"{selection} — недоступна для выбранной игры"));
+            {
+                if (RequiresLocalProfileBuild) selection = fallback;
+                else EngineChoices.Add(new(selection, $"{selection} — недоступна для выбранной игры"));
+            }
             SelectedEngineChoice = selection;
+            ProfileBuildId = selection.StartsWith("local:", StringComparison.Ordinal) ? selection[6..] : "";
         }
         finally
         {

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using IXRay.Launcher.Core.Launching;
 using Xunit;
 
@@ -125,6 +126,52 @@ public sealed class ProfileEnvironmentTests : IDisposable
         var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, binaries, true, Engine);
         Assert.Equal("local", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
         Assert.Equal("steam-gamedata", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
+    }
+
+    [Theory]
+    [InlineData("folder")]
+    [InlineData("zip")]
+    [InlineData("7z")]
+    public async Task ImportsBetaWithSeparateBinariesAndLtxAndUsesCopGamedata(string format)
+    {
+        Populate();
+        var folder = Path.Combine(root, "ixray-beta-1.4");
+        var extractedSource = Path.Combine(folder, "wrapped");
+        Write(Path.Combine(extractedSource, "bins", "xrEngine.exe"), "beta");
+        Write(Path.Combine(extractedSource, "gamedata_cop", "test.ltx"), "cop-beta");
+        Write(Path.Combine(extractedSource, "gamedata_cs", "test.ltx"), "cs-beta");
+        Write(Path.Combine(extractedSource, "fs.ltx"), FsConfig + "$beta$ = true|false|$fs_root$");
+        var input = format == "folder" ? folder : folder + "." + format;
+        if (format == "zip") ZipFile.CreateFromDirectory(folder, input);
+        if (format == "7z")
+        {
+            // Archive made by 7-Zip with the same layout as the folder and ZIP fixtures.
+            File.WriteAllBytes(input, Convert.FromBase64String(
+                "N3q8ryccAAQy+N9MPAEAAAAAAAAiAAAAAAAAAPmEXCngAI4AXl0AMRlK7pTYZ0pkZPMtMde3qjztSFRYRsTDqG3EblfQtOmacS2w7C7gxZaRB6UAahfEKJVePwrxXw1A8FM16ysaeKFnHKIi/EBzhlzxCod9NzBQLLDWIyTWKfIRvKyuAAAAAIEzB64P091PfUDAkNL/fWlNjxbqxWN56Hg9evhkcJgd/z3U6E8iZ8XB6qC+ug2mLYj11HwkrqiYcyqOOjPQ/9+DuPOr9cJt5+q7VlOkyE/2NHRsBcHVMkNO9GtROLmH3JEQLgZax3SzHqPt0AOWKuIMLQ5pyYSv+/wkxyuAB021oqrRO3fEeQfhAX2uR3PAY1iiTAJHIIBbwqTH17uC4uYNKbH/cgGSM9E9nO1BdlvifUFGjyNnyMC4HH3pBRZJOaI8GRoF37O/WfQmzIFImFA4i6PgFwZmAQmA1gAHCwEAASMDAQEFXQAQAAAMgl4KAXGOC2QAAA=="));
+        }
+
+        var importer = new LocalBuildImportService(Data);
+        var draft = await importer.ImportAsync(input, "cop");
+        var build = draft.Build;
+        Assert.Equal("d1.4", build.Version);
+        Assert.Equal("bins", Path.GetFileName(build.BinariesPath));
+        Assert.Equal("gamedata_cop", Path.GetFileName(build.GamedataPath));
+        Assert.Equal("fs.ltx", Path.GetFileName(build.FsConfigPath));
+        var originalConfig = File.ReadAllText(build.FsConfigPath);
+
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, build.BinariesPath,
+            localBuild: true, fsConfigPath: build.FsConfigPath, buildGamedataPath: build.GamedataPath);
+
+        Assert.Equal("beta", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
+        Assert.Equal("cop-beta", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
+        Assert.Contains("$beta$", File.ReadAllText(Path.Combine(runtime, "fsgame.ltx")));
+        Assert.Equal("steam-engine", File.ReadAllText(Path.Combine(Game, "bin", "xrEngine.exe")));
+        Assert.Equal("steam-fs", File.ReadAllText(Path.Combine(Game, "fsgame.ltx")));
+        Assert.Equal(originalConfig, File.ReadAllText(build.FsConfigPath));
+
+        importer.Discard(draft);
+        Assert.True(Directory.Exists(extractedSource));
+        Assert.Equal(format == "folder", Directory.Exists(build.BinariesPath));
     }
 
     [Fact]

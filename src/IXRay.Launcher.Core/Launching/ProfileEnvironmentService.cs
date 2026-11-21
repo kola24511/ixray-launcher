@@ -29,7 +29,8 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
     }
 
     public async Task<string> PrepareAsync(GameProfile profile, string engineRoot, bool localBuild = false,
-        string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+        string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
+        string? buildGamedataPath = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (profile.GameId != "cop") throw new InvalidDataException("Пока реализован запуск только Зова Припяти");
@@ -42,13 +43,11 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         var runtime = Path.Combine(profileDirectory, "game");
         if (Directory.Exists(runtime) && File.GetAttributes(runtime).HasFlag(FileAttributes.ReparsePoint))
             throw new IOException("Рабочая папка игры не должна быть внешней ссылкой");
-        var bin = File.Exists(Path.Combine(engineRoot, "bin", "xrEngine.exe")) ? Path.Combine(engineRoot, "bin") : engineRoot;
-        if (!File.Exists(Path.Combine(bin, "xrEngine.exe")))
-            throw new InvalidDataException("В выбранной сборке отсутствует xrEngine.exe");
-        var fs = string.IsNullOrWhiteSpace(fsConfigPath) ? engineRoot : fsConfigPath;
-        if (!File.Exists(Path.Combine(fs, "fsgame.ltx")))
-            throw new InvalidDataException("В сборке отсутствует fsgame.ltx. Для локального движка укажите папку LTX.");
-        var gamedata = ResolveGamedata(profile, engineRoot, localBuild);
+        var bin = LocalBuildImportService.FindBinaries(engineRoot, profile.GameId)
+            ?? throw new InvalidDataException("В выбранной сборке отсутствует xrEngine.exe");
+        var fs = ResolveFsConfig(engineRoot, fsConfigPath, localBuild)
+            ?? throw new InvalidDataException("В сборке отсутствует fsgame.ltx. Укажите файл LTX в настройках локальной сборки.");
+        var gamedata = ResolveGamedata(profile, engineRoot, localBuild, buildGamedataPath);
         if (!Directory.Exists(gamedata)) throw new DirectoryNotFoundException("Геймдата не найдена: " + gamedata);
         var archiveFolders = ArchiveDirectories.Where(name => Directory.Exists(Path.Combine(original, name))).ToList();
         var looseArchives = Directory.EnumerateFiles(original).Where(IsGameArchive).ToList();
@@ -71,10 +70,13 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
             await files.CopyTreeAsync(bin, Path.Combine(staging, "bin"), cancellationToken);
             progress?.Report(new("Подготовка геймдаты профиля"));
             await files.CopyTreeAsync(gamedata, Path.Combine(staging, "gamedata"), cancellationToken);
-            foreach (var config in Directory.EnumerateFiles(fs).Where(path => path.EndsWith(".ltx", StringComparison.OrdinalIgnoreCase)
-                         || Path.GetFileName(path) == ".xrignore"))
+            var runtimeConfig = Path.Combine(staging, "fsgame.ltx");
+            foreach (var config in Directory.EnumerateFiles(Path.GetDirectoryName(fs)!).Where(path =>
+                         (path.EndsWith(".ltx", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(path) == ".xrignore")
+                         && !string.Equals(Path.GetFileName(path), "fsgame.ltx", StringComparison.OrdinalIgnoreCase)))
                 await files.CopyFileAsync(config, Path.Combine(staging, Path.GetFileName(config)), cancellationToken);
-            await PrepareFsConfigAsync(Path.Combine(staging, "fsgame.ltx"), cancellationToken);
+            await files.CopyFileAsync(fs, runtimeConfig, cancellationToken);
+            await PrepareFsConfigAsync(runtimeConfig, cancellationToken);
             progress?.Report(new("Подключение оригинальных архивов"));
             foreach (var name in archiveFolders)
             {
@@ -96,14 +98,28 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         finally { files.DeleteTree(staging); }
     }
 
-    private static string ResolveGamedata(GameProfile profile, string engineRoot, bool localBuild)
+    private static string? ResolveFsConfig(string engineRoot, string? fsConfigPath, bool localBuild)
+    {
+        if (!string.IsNullOrWhiteSpace(fsConfigPath))
+            return File.Exists(fsConfigPath) ? Path.GetFullPath(fsConfigPath) : LocalBuildImportService.FindConfig(fsConfigPath);
+
+        var config = LocalBuildImportService.FindConfig(engineRoot);
+        if (config is null && localBuild && IsBinariesDirectory(engineRoot))
+            config = LocalBuildImportService.FindConfig(Directory.GetParent(Path.GetFullPath(engineRoot))!.FullName);
+        return config;
+    }
+
+    private static bool IsBinariesDirectory(string path)
+        => Path.GetFileName(Path.TrimEndingDirectorySeparator(path)).ToLowerInvariant() is "bin" or "bins";
+
+    private static string ResolveGamedata(GameProfile profile, string engineRoot, bool localBuild, string? buildGamedataPath)
     {
         var path = profile.GamedataPath?.Trim() ?? "";
         if (path.Length == 0 || string.Equals(path.TrimEnd('\\', '/'), "gamedata", StringComparison.OrdinalIgnoreCase))
         {
+            if (localBuild && !string.IsNullOrWhiteSpace(buildGamedataPath)) return buildGamedataPath;
             var bundled = Path.Combine(engineRoot, "gamedata");
-            if (localBuild && !Directory.Exists(bundled)
-                && Path.GetFileName(Path.TrimEndingDirectorySeparator(engineRoot)).ToLowerInvariant() is "bin" or "bins")
+            if (localBuild && !Directory.Exists(bundled) && IsBinariesDirectory(engineRoot))
                 bundled = Path.Combine(Directory.GetParent(Path.GetFullPath(engineRoot))!.FullName, "gamedata");
             return !localBuild || Directory.Exists(bundled) ? bundled : Path.Combine(profile.GamePath, "gamedata");
         }

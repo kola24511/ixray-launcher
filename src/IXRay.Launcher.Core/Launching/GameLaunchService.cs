@@ -39,7 +39,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
                 engineRoot = await new EnginePackageService(http, dataDirectory).PrepareAsync(release, progress, cancellationToken);
             }
             var runtime = await new ProfileEnvironmentService(dataDirectory).PrepareAsync(profile, engineRoot,
-                localBuild is not null, localBuild?.FsConfigPath, progress, cancellationToken);
+                localBuild is not null, localBuild?.FsConfigPath, progress, cancellationToken, localBuild?.GamedataPath);
             cancellationToken.ThrowIfCancellationRequested();
             var executable = Path.Combine(runtime, "bin", "xrEngine.exe");
             var startInfo = new ProcessStartInfo

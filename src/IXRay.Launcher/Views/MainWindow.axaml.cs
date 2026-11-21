@@ -81,6 +81,7 @@ public partial class MainWindow : Window
             viewModel.LaunchProfileCommand.Cancel();
             viewModel.ManageAddonCommand.Cancel();
             viewModel.InstallCollectionCommand.Cancel();
+            viewModel.CloseSettingsCommand.Execute(null);
         }
         base.OnClosed(e);
     }
@@ -95,8 +96,9 @@ public partial class MainWindow : Window
                 Title = field switch
                 {
                     "GamePath" => "Папка установленной игры",
-                    "GamedataPath" => "Папка геймдаты",
-                    "BinariesPath" => "Папка бинарников движка",
+                    "GamedataPath" or "BuildGamedataPath" or "ImportBuildGamedataPath" => "Папка геймдаты",
+                    "BinariesPath" or "ImportBuildBinariesPath" => "Папка бинарников движка",
+                    "ImportBuildSource" => "Папка локальной сборки",
                     "FsConfigPath" => "Папка LTX",
                     _ => "Выберите папку"
                 },
@@ -109,11 +111,45 @@ public partial class MainWindow : Window
                 case "GamedataPath": viewModel.GamedataPath = path; break;
                 case "BinariesPath": viewModel.BinariesPath = path; break;
                 case "FsConfigPath": viewModel.FsConfigPath = path; break;
+                case "BuildGamedataPath": viewModel.BuildGamedataPath = path; break;
+                case "ImportBuildBinariesPath": viewModel.ImportBuildBinariesPath = path; break;
+                case "ImportBuildGamedataPath": viewModel.ImportBuildGamedataPath = path; break;
+                case "ImportBuildSource": await viewModel.ImportLocalBuildCommand.ExecuteAsync(path); break;
             }
         }
         catch (Exception exception)
         {
-            viewModel.Status = $"Не удалось выбрать папку — {exception.Message}";
+            var message = $"Не удалось выбрать папку — {exception.Message}";
+            if (viewModel.IsLocalBuildImportOpen) viewModel.LocalBuildImportMessage = message;
+            else viewModel.Status = message;
+        }
+    }
+
+    private async void PickBuildFile(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel viewModel || sender is not Button { Tag: string field }) return;
+        var archive = field == "Archive";
+        try
+        {
+            var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = archive ? "Архив локальной сборки" : "Файл LTX сборки",
+                AllowMultiple = false,
+                FileTypeFilter = archive
+                    ? [new("Архивы ZIP и 7z") { Patterns = ["*.zip", "*.7z"] }]
+                    : [new("Файлы LTX") { Patterns = ["*.ltx"] }]
+            });
+            if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
+
+            if (archive) await viewModel.ImportLocalBuildCommand.ExecuteAsync(path);
+            else if (field == "FsConfigPath") viewModel.FsConfigPath = path;
+            else viewModel.ImportBuildFsConfigPath = path;
+        }
+        catch (Exception exception)
+        {
+            var message = $"Не удалось выбрать файл — {exception.Message}";
+            if (viewModel.IsLocalBuildImportOpen) viewModel.LocalBuildImportMessage = message;
+            else viewModel.Status = message;
         }
     }
 }

@@ -277,10 +277,16 @@
                                             <TextBox Text="{Binding BinariesPath}" PlaceholderText="Папка с exe и dll или с bin/"/>
                                             <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="BinariesPath"/>
                                         </Grid>
-                                        <TextBlock Text="Папка LTX"/>
+                                        <TextBlock Text="Геймдата сборки"/>
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox Text="{Binding BuildGamedataPath}"/>
+                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="BuildGamedataPath"/>
+                                        </Grid>
+                                        <TextBlock Text="Файл или папка LTX"/>
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                             <TextBox Text="{Binding FsConfigPath}" PlaceholderText="Необязательно, если LTX входят в сборку"/>
-                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="FsConfigPath"/>
+                                            <Button Grid.Column="1" Content="Файл…" Click="PickBuildFile" Tag="FsConfigPath"/>
+                                            <Button Grid.Column="2" Content="Папка…" Click="BrowseFolder" Tag="FsConfigPath"/>
                                         </Grid>
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <Button Content="Сохранить" Classes="accent" Command="{Binding SaveBuildCommand}"/>
@@ -358,18 +364,77 @@
                                             </Grid>
                                             <TextBlock Text="Геймдата"/>
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                <TextBox Text="{Binding GamedataPath}"/>
+                                                <TextBox Text="{Binding GamedataPath}" PlaceholderText="По умолчанию из выбранной сборки"/>
                                                 <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="GamedataPath"/>
                                             </Grid>
                                             <TextBlock Text="Версия движка"/>
                                             <TextBlock Text="{Binding EditedActionsEngineLabel}" IsVisible="{Binding IsEditingActionsProfile}"/>
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !IsEditingActionsProfile}">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding !IsEditingActionsProfile}">
                                                 <ComboBox ItemsSource="{Binding EngineChoices}" SelectedValueBinding="{Binding Id}"
                                                           SelectedValue="{Binding SelectedEngineChoice}" DisplayMemberBinding="{Binding Label}"
-                                                          PlaceholderText="Автоматически" HorizontalAlignment="Stretch"/>
-                                                <Button Grid.Column="1" Content="Авто" Command="{Binding ClearProfileBuildCommand}"/>
+                                                          PlaceholderText="Выберите сборку" HorizontalAlignment="Stretch"/>
+                                                <Button Grid.Column="1" Content="Авто" Command="{Binding ClearProfileBuildCommand}"
+                                                        IsVisible="{Binding !RequiresLocalProfileBuild}"/>
+                                                <Button Grid.Column="2" Content="Локальные сборки…" Command="{Binding OpenLocalBuildImportCommand}"
+                                                        IsEnabled="{Binding !IsLocalBuildImportOpen}"/>
                                             </Grid>
-                                            <TextBlock Text="{Binding EngineStatus}" TextWrapping="Wrap" Foreground="#8A8F93" FontSize="12"/>
+                                            <TextBlock Text="{Binding EngineStatus}" TextWrapping="Wrap" Foreground="#8A8F93" FontSize="12"
+                                                       IsVisible="{Binding !RequiresLocalProfileBuild}"/>
+                                            <Border IsVisible="{Binding IsLocalBuildImportOpen}" Background="#16181A"
+                                                    BorderBrush="#373B40" BorderThickness="1" Padding="12">
+                                                <StackPanel Spacing="9">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                        <TextBlock Text="Локальные сборки" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                        <Button Grid.Column="1" Content="Закрыть" Command="{Binding CloseLocalBuildImportCommand}"/>
+                                                    </Grid>
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                                                          IsVisible="{Binding HasAvailableLocalBuilds}" IsEnabled="{Binding !IsLocalBuildImportBusy}">
+                                                        <ComboBox ItemsSource="{Binding AvailableLocalBuilds}" SelectedItem="{Binding LocalBuildToUse}"
+                                                                  DisplayMemberBinding="{Binding DisplayName}" PlaceholderText="Выберите локальную сборку"
+                                                                  HorizontalAlignment="Stretch"/>
+                                                        <Button Grid.Column="1" Content="Использовать" Command="{Binding UseLocalBuildCommand}"/>
+                                                    </Grid>
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !IsLocalBuildImportBusy}">
+                                                        <Button Content="Добавить ZIP или 7z" Click="PickBuildFile" Tag="Archive"/>
+                                                        <Button Content="Добавить папку" Click="BrowseFolder" Tag="ImportBuildSource"/>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding LocalBuildImportMessage}" TextWrapping="Wrap" Foreground="#D9932F"
+                                                               IsVisible="{Binding LocalBuildImportMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsLocalBuildImportBusy}">
+                                                        <ProgressBar Value="{Binding LocalBuildImportPercent}" Foreground="#D9932F"
+                                                                     IsIndeterminate="{Binding IsLocalBuildImportIndeterminate}" VerticalAlignment="Center"/>
+                                                        <Button Grid.Column="1" Content="Отменить импорт" Command="{Binding ImportLocalBuildCancelCommand}"/>
+                                                    </Grid>
+                                                    <StackPanel Spacing="8" IsVisible="{Binding HasLocalBuildDraft}">
+                                                        <Grid ColumnDefinitions="*,165" ColumnSpacing="8">
+                                                            <StackPanel Spacing="6">
+                                                                <TextBlock Text="Название сборки"/>
+                                                                <TextBox Text="{Binding ImportBuildName}"/>
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Spacing="6">
+                                                                <TextBlock Text="Версия"/>
+                                                                <TextBox Text="{Binding ImportBuildVersion}" PlaceholderText="d1.4"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <TextBlock Text="Папка с бинарниками"/>
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <TextBox Text="{Binding ImportBuildBinariesPath}"/>
+                                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="ImportBuildBinariesPath"/>
+                                                        </Grid>
+                                                        <TextBlock Text="Геймдата сборки"/>
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <TextBox Text="{Binding ImportBuildGamedataPath}" PlaceholderText="Можно указать отдельно в профиле"/>
+                                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="ImportBuildGamedataPath"/>
+                                                        </Grid>
+                                                        <TextBlock Text="Файл LTX"/>
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <TextBox Text="{Binding ImportBuildFsConfigPath}" PlaceholderText="fsgame.ltx или fs.ltx"/>
+                                                            <Button Grid.Column="1" Content="Выбрать…" Click="PickBuildFile" Tag="ImportBuildFsConfigPath"/>
+                                                        </Grid>
+                                                        <Button Content="Добавить в каталог и выбрать" Classes="accent" Command="{Binding SaveImportedBuildCommand}"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
                                             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasEditingProfile}">
                                                 <Button Content="Папка профиля" Command="{Binding OpenEditedProfileFolderCommand}"/>
                                                 <Button Content="Логи игры" Command="{Binding OpenEditedProfileLogsCommand}"/>
@@ -377,7 +442,8 @@
                                             <TextBlock Text="{Binding ProfileEditorError}" Foreground="#EE9388" TextWrapping="Wrap"
                                                        IsVisible="{Binding ProfileEditorError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                                <Button Content="Сохранить" Classes="accent" Command="{Binding SaveProfileCommand}"/>
+                                                <Button Content="Сохранить" Classes="accent" Command="{Binding SaveProfileCommand}"
+                                                        IsEnabled="{Binding !IsLocalBuildImportOpen}"/>
                                                 <Button Content="Отмена" Command="{Binding CloseProfileEditorCommand}"/>
                                                 <Button Content="Удалить профиль" IsVisible="{Binding HasEditingProfile}"
                                                         Command="{Binding RequestDeleteProfileCommand}"/>

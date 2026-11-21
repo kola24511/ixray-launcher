@@ -10,10 +10,12 @@ namespace IXRay.Launcher.ViewModels;
 
 public partial class MainWindowViewModel
 {
-    [ObservableProperty] private bool isProfileEditorOpen;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RequiresLocalProfileBuild))]
+    private bool isProfileEditorOpen;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProfileEditorTitle), nameof(IsEditingActionsProfile),
-        nameof(EditedActionsEngineLabel), nameof(HasEditingProfile))]
+        nameof(EditedActionsEngineLabel), nameof(HasEditingProfile), nameof(RequiresLocalProfileBuild))]
     [NotifyCanExecuteChangedFor(nameof(RequestDeleteProfileCommand), nameof(DeleteProfileCommand))]
     private GameProfile? editingProfile;
     [ObservableProperty] private string profileName = "";
@@ -25,6 +27,7 @@ public partial class MainWindowViewModel
     private bool isDeletePending;
 
     public bool HasEditingProfile => EditingProfile is not null;
+    public bool RequiresLocalProfileBuild => IsProfileEditorOpen && EditingProfile is null;
     public string ProfileEditorTitle => HasEditingProfile ? "Настройки профиля" : "Новый профиль";
     public bool IsEditingActionsProfile => EditingProfile?.ActionsEngine is not null;
     public string EditedActionsEngineLabel => EditingProfile?.ActionsEngine?.DisplayName ?? "";
@@ -54,6 +57,8 @@ public partial class MainWindowViewModel
 
     private void OpenProfileEditor(GameProfile? profile)
     {
+        CloseLocalBuildImport();
+        IsProfileEditorOpen = false;
         SelectedSettingsSection = "Профили";
         EditingProfile = profile;
         ProfileName = profile?.Name ?? "";
@@ -62,7 +67,7 @@ public partial class MainWindowViewModel
         GamedataPath = profile?.GamedataPath ?? "";
         ProfileBuildId = profile?.BuildId ?? "";
         SelectedEngineChoice = string.IsNullOrEmpty(ProfileBuildId)
-            ? profile?.EngineVersionPreference ?? "auto" : "local:" + ProfileBuildId;
+            ? profile?.EngineVersionPreference ?? "" : "local:" + ProfileBuildId;
         IsDeletePending = false;
         ProfileEditorError = "";
         IsProfileEditorOpen = true;
@@ -73,11 +78,14 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void CloseProfileEditor()
     {
+        CloseLocalBuildImport();
+        var wasOpen = IsProfileEditorOpen;
         IsProfileEditorOpen = false;
         EditingProfile = null;
         IsDeletePending = false;
         ProfileEditorError = "";
         SelectedEngineChoice = "auto";
+        if (wasOpen) RebuildEngineChoices();
     }
 
     private bool CanRequestDeleteProfile()
@@ -114,7 +122,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void SaveProfile()
     {
-        if (!IsProfileEditorOpen) return;
+        if (!IsProfileEditorOpen || IsLocalBuildImportOpen) return;
         ProfileEditorError = "";
         var existing = EditingProfile;
         if (loadFailed) { ProfileEditorError = "Сначала устраните ошибку чтения профилей"; return; }
@@ -123,6 +131,11 @@ public partial class MainWindowViewModel
         if (existing?.ActionsEngine is not null && GameId != existing.GameId)
         {
             ProfileEditorError = "Игра закреплена за сохранённой сборкой";
+            return;
+        }
+        if (RequiresLocalProfileBuild && string.IsNullOrEmpty(ProfileBuildId))
+        {
+            ProfileEditorError = "Выберите или импортируйте локальную сборку";
             return;
         }
         if (!string.IsNullOrEmpty(ProfileBuildId) && !Builds.Any(build => build.Id == ProfileBuildId && build.GameId == GameId))
