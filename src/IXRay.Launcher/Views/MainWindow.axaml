@@ -439,9 +439,10 @@
                                                     </StackPanel>
                                                 </StackPanel>
                                             </Border>
-                                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasEditingProfile}">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasEditedProfileFolder}">
                                                 <Button Content="Папка профиля" Command="{Binding OpenEditedProfileFolderCommand}"/>
-                                                <Button Content="Логи игры" Command="{Binding OpenEditedProfileLogsCommand}"/>
+                                                <Button Content="Логи игры" Command="{Binding OpenEditedProfileLogsCommand}"
+                                                        IsVisible="{Binding HasEditedProfileLogsFolder}"/>
                                             </StackPanel>
                                             <TextBlock Text="{Binding ProfileEditorError}" Foreground="#EE9388" TextWrapping="Wrap"
                                                        IsVisible="{Binding ProfileEditorError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

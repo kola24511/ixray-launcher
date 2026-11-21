@@ -23,7 +23,11 @@ public partial class MainWindowViewModel
     [ObservableProperty] private double addonPercent;
     [ObservableProperty] private bool isAddonIndeterminate = true;
 
-    partial void OnIsAddonBusyChanged(bool value) => RebuildCatalog();
+    partial void OnIsAddonBusyChanged(bool value)
+    {
+        if (!value) NotifyProfileFolderAvailability();
+        RebuildCatalog();
+    }
 
     [RelayCommand(IncludeCancelCommand = true)]
     private Task ManageAddonAsync(CatalogEntryViewModel row, CancellationToken cancellationToken)

@@ -15,7 +15,8 @@ public partial class MainWindowViewModel
     private bool isProfileEditorOpen;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProfileEditorTitle), nameof(IsEditingActionsProfile),
-        nameof(EditedActionsEngineLabel), nameof(HasEditingProfile), nameof(RequiresLocalProfileBuild), nameof(IsProfileDeleteVisible))]
+        nameof(EditedActionsEngineLabel), nameof(HasEditingProfile), nameof(RequiresLocalProfileBuild), nameof(IsProfileDeleteVisible),
+        nameof(HasEditedProfileFolder), nameof(HasEditedProfileLogsFolder))]
     [NotifyCanExecuteChangedFor(nameof(RequestDeleteProfileCommand), nameof(DeleteProfileCommand))]
     private GameProfile? editingProfile;
     [ObservableProperty] private string profileName = "";
@@ -27,6 +28,8 @@ public partial class MainWindowViewModel
     private bool isDeletePending;
 
     public bool HasEditingProfile => EditingProfile is not null;
+    public bool HasEditedProfileFolder => GetEditedProfileFolder() is not null;
+    public bool HasEditedProfileLogsFolder => HasLogsFolder(EditingProfile);
     public bool IsProfileDeleteVisible => EditingProfile is { } profile && !ManifestProfiles.IsProvided(profile);
     public bool RequiresLocalProfileBuild => IsProfileEditorOpen && EditingProfile is null;
     public string ProfileEditorTitle => HasEditingProfile ? "Настройки профиля" : "Новый профиль";
@@ -177,11 +180,25 @@ public partial class MainWindowViewModel
         }
     }
 
+    private string? GetEditedProfileFolder()
+    {
+        if (EditingProfile is not { } profile) return null;
+        try
+        {
+            var folder = new ProfileEnvironmentService(store.DirectoryPath).GetProfileDirectory(profile);
+            return Directory.Exists(folder) ? folder : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     [RelayCommand]
     private void OpenEditedProfileFolder()
     {
-        if (EditingProfile is { } profile)
-            OpenDirectory(new ProfileEnvironmentService(store.DirectoryPath).GetProfileDirectory(profile));
+        if (GetEditedProfileFolder() is { } folder) OpenDirectory(folder);
+        NotifyProfileFolderAvailability();
     }
 
     [RelayCommand]
@@ -189,5 +206,6 @@ public partial class MainWindowViewModel
     {
         if (EditingProfile is { } profile)
             OpenLogsFolder(profile);
+        NotifyProfileFolderAvailability();
     }
 }

@@ -59,7 +59,11 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
         RebuildCatalog();
     }
-    partial void OnIsPreparingGameChanged(bool value) => RebuildCatalog();
+    partial void OnIsPreparingGameChanged(bool value)
+    {
+        if (!value) NotifyProfileFolderAvailability();
+        RebuildCatalog();
+    }
     partial void OnIsGameRunningChanged(bool value) => RebuildCatalog();
 
     [RelayCommand(CanExecute = nameof(CanLaunchProfile), IncludeCancelCommand = true)]
@@ -174,7 +178,7 @@ public partial class MainWindowViewModel
 
     private void OpenDirectory(string path)
     {
-        if (!Directory.Exists(path)) { Status = "Папка появится после первой подготовки игры"; return; }
+        if (!Directory.Exists(path)) { Status = "Папка не найдена"; return; }
         try { Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true }); }
         catch (Exception exception) { Status = "Не удалось открыть папку — " + exception.Message; }
     }

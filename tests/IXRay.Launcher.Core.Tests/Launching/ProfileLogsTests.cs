@@ -34,6 +34,18 @@ public sealed class ProfileLogsTests : IDisposable
     }
 
     [Fact]
+    public void UsesUserdataAsTheLogsFolderOnlyWhenItContainsLogsOrDumps()
+    {
+        var service = new ProfileLogs(Data);
+        var userdata = Path.Combine(new ProfileEnvironmentService(Data).GetProfileDirectory(Profile), "userdata");
+        Write(Path.Combine(userdata, "user.ltx"));
+        Assert.Null(service.GetLogsFolder(Profile));
+
+        Write(Path.Combine(userdata, "crash.dmp"));
+        Assert.Equal(userdata, service.GetLogsFolder(Profile));
+    }
+
+    [Fact]
     public void ReaderKeepsTailAndOriginalLineNumbersWhileFileIsOpenForWriting()
     {
         var log = Write(Path.Combine(root, "engine.log"), "older\n[13:45:00] # warning\n! fatal error\nforward pass\n");

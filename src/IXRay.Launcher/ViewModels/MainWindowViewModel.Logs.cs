@@ -25,6 +25,7 @@ public partial class MainWindowViewModel
     private LogViewerViewModel? logViewer;
 
     public bool HasOpenLog => LogViewer is not null;
+    public bool HasProfileLogsFolder => HasLogsFolder(SelectedProfile);
     public string LogsTabLabel => $"ЛОГИ {profileLogs.Count}";
     public IEnumerable<ProfileLogItem> VisibleLogs
         => profileLogs.Where(log => log.File.Name.Contains(LogSearch.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -99,6 +100,7 @@ public partial class MainWindowViewModel
             }
         }
 
+        NotifyProfileFolderAvailability();
         OnPropertyChanged(nameof(LogsTabLabel));
         OnPropertyChanged(nameof(VisibleLogs));
         OnPropertyChanged(nameof(HasVisibleLogs));
@@ -134,6 +136,24 @@ public partial class MainWindowViewModel
         }
 
         OpenLogsFolder(profile);
+        NotifyProfileFolderAvailability();
+    }
+
+    private bool HasLogsFolder(GameProfile? profile)
+    {
+        if (profile is null) return false;
+        try { return new ProfileLogs(store.DirectoryPath).GetLogsFolder(profile) is not null; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private void NotifyProfileFolderAvailability()
+    {
+        OnPropertyChanged(nameof(HasProfileLogsFolder));
+        OnPropertyChanged(nameof(HasEditedProfileFolder));
+        OnPropertyChanged(nameof(HasEditedProfileLogsFolder));
     }
 
     private void OpenLogsFolder(GameProfile profile)
@@ -141,7 +161,7 @@ public partial class MainWindowViewModel
         try
         {
             var folder = new ProfileLogs(store.DirectoryPath).GetLogsFolder(profile);
-            if (folder is null) Status = "Папка логов появится после запуска игры";
+            if (folder is null) Status = "Папка логов не найдена";
             else OpenDirectory(folder);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)

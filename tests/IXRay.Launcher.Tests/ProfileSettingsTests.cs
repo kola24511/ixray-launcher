@@ -126,6 +126,34 @@ public sealed class ProfileSettingsTests : IDisposable
     }
 
     [Fact]
+    public void FolderShortcutsFollowTheFoldersOfTheEditedProfile()
+    {
+        var (viewModel, _) = CreateProfiles();
+        var edited = viewModel.Profiles[1];
+        var profileFolder = Path.Combine(root, "profiles", edited.Id);
+        var logsFolder = Path.Combine(profileFolder, "userdata", "logs");
+
+        viewModel.EditProfileCommand.Execute(edited);
+        Assert.False(viewModel.HasEditedProfileFolder);
+        Assert.False(viewModel.HasEditedProfileLogsFolder);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(logsFolder)!);
+        viewModel.CloseProfileEditorCommand.Execute(null);
+        viewModel.EditProfileCommand.Execute(edited);
+        Assert.True(viewModel.HasEditedProfileFolder);
+        Assert.False(viewModel.HasEditedProfileLogsFolder);
+
+        Directory.CreateDirectory(logsFolder);
+        viewModel.RefreshLogsCommand.Execute(null);
+        Assert.True(viewModel.HasEditedProfileLogsFolder);
+        Assert.False(viewModel.HasProfileLogsFolder);
+
+        viewModel.CloseProfileEditorCommand.Execute(null);
+        Assert.False(viewModel.HasEditedProfileFolder);
+        Assert.False(viewModel.HasEditedProfileLogsFolder);
+    }
+
+    [Fact]
     public void ShortcutEditsTheActiveProfileAndSavingRefreshesIt()
     {
         var (viewModel, _) = CreateProfiles();

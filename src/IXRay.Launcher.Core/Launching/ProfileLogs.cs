@@ -26,7 +26,19 @@ public sealed partial class ProfileLogs(string dataDirectory)
         return [Path.Combine(userdata, "logs"), userdata];
     }
 
-    public string? GetLogsFolder(GameProfile profile) => GetLocations(profile).FirstOrDefault(Directory.Exists);
+    public string? GetLogsFolder(GameProfile profile)
+    {
+        var locations = GetLocations(profile);
+        if (Directory.Exists(locations[0])) return locations[0];
+        var userdata = locations[1];
+        try
+        {
+            return Directory.Exists(userdata) && Directory.EnumerateFiles(userdata).Any(IsLogFile) ? userdata : null;
+        }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    private static bool IsLogFile(string path) => Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<ProfileLogFile> List(GameProfile profile)
     {
@@ -38,7 +50,7 @@ public sealed partial class ProfileLogs(string dataDirectory)
             {
                 foreach (var file in new DirectoryInfo(directory).EnumerateFiles())
                 {
-                    if (!Extensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (!IsLogFile(file.Name)) continue;
                     try { result.Add(new(file.Name, file.FullName, file.Length, file.LastWriteTime)); }
                     catch (FileNotFoundException) { } // The engine can rotate a log during enumeration.
                 }
@@ -53,7 +65,7 @@ public sealed partial class ProfileLogs(string dataDirectory)
     public void Delete(GameProfile profile, ProfileLogFile log)
     {
         var target = new FileInfo(log.FullPath);
-        if (!Extensions.Contains(target.Extension, StringComparer.OrdinalIgnoreCase)
+        if (!IsLogFile(target.Name)
             || !GetLocations(profile).Any(location
                 => string.Equals(Path.GetFullPath(location), target.DirectoryName, StringComparison.OrdinalIgnoreCase)))
             throw new IOException("Файл находится вне папок логов активного профиля");
