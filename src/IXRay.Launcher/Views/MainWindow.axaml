@@ -214,7 +214,7 @@
             </Grid>
             <Border Grid.ColumnSpan="2" Background="#B0000000" IsVisible="{Binding IsSettingsOpen}" Padding="24">
                 <Border Background="#1A1C1F" BorderBrush="#34383C" BorderThickness="1"
-                        Width="860" MaxHeight="580" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        Width="860" MaxHeight="600" HorizontalAlignment="Center" VerticalAlignment="Stretch">
                     <Grid RowDefinitions="Auto,*">
                         <Grid ColumnDefinitions="*,Auto" Margin="24,18">
                             <TextBlock Text="Настройки" FontSize="24" VerticalAlignment="Center"/>
