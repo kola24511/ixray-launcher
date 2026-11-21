@@ -53,7 +53,7 @@ public partial class SavePreviewTip : UserControl
         HealthLabel.IsVisible = HealthValue.IsVisible = health.HasValue;
         HealthValue.Text = $"{health}%";
         GameplayFields.IsVisible = gameTime.HasValue || health.HasValue;
-        PreviewStatus.Text = "Сведения о сейве недоступны";
+        PreviewStatus.Text = UiLanguage.Current.Translate("Сведения о сейве недоступны");
         PreviewStatus.IsVisible = !ScreenshotFrame.IsVisible && !GameplayFields.IsVisible;
     }
 

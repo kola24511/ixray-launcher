@@ -43,6 +43,29 @@ public sealed class LanguageTests
         Assert.Equal("ЛОГИ 12", converter.Convert([false, "ЛОГИ 12"], typeof(string), null, CultureInfo.InvariantCulture));
     }
 
+    [Theory]
+    [InlineData("Не удалось запустить игру — В выбранной сборке отсутствует xrEngine.exe",
+        "Could not launch the game — xrEngine.exe is missing from the selected build")]
+    [InlineData(@"Не удалось распаковать архив 7z — Отказано в доступе к пути 'D:\Игры\Скачать.7z'.",
+        @"Could not extract the 7z archive — Access to the path 'D:\Игры\Скачать.7z' is denied.")]
+    [InlineData("Движок r1.3.6 готов к запуску", "Engine r1.3.6 is ready to launch")]
+    [InlineData("Файл «Скачать.log» скопирован · вставьте его через Ctrl+V",
+        "File «Скачать.log» copied · paste it with Ctrl+V")]
+    [InlineData(@"Геймдата не найдена: D:\Игры\Чистое Небо\gamedata",
+        @"Game data not found: D:\Игры\Чистое Небо\gamedata")]
+    [InlineData("Файл лога не найден · Скачать.log", "Log file not found · Скачать.log")]
+    [InlineData("Конфликт аддонов: weather-pack и other-weather", "Add-on conflict: weather-pack and other-weather")]
+    [InlineData("Удалено 1 из 2 · Не удалось удалить weather.log",
+        "Deleted 1 of 2 · Could not delete weather.log")]
+    [InlineData("Для «weather-pack» сначала установите и включите: base-addon",
+        "Install and enable the dependencies for «weather-pack» first: base-addon")]
+    public void StatusMessagesTranslateWithoutChangingDiagnosticValues(string russian, string english)
+    {
+        var converter = new LExtension { Path = "Status" };
+        Assert.Equal(english, converter.Convert([true, russian], typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.Equal(russian, converter.Convert([false, russian], typeof(string), null, CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public void UserProfileNamesArePreserved()
     {

@@ -22,19 +22,41 @@ public sealed partial class UiLanguage : ObservableObject
     private static class EnglishText
     {
         internal static readonly IReadOnlyDictionary<string, string> Words = Strings
+            .Select(entry => (entry.Russian, entry.English)).Concat(Messages)
             .ToDictionary(entry => entry.Russian, entry => entry.English, StringComparer.Ordinal);
+        private const string QuotedValue = """(?:«[^»\r\n]*»|'[^'\r\n]*'|"[^"\r\n]*")""";
         internal static readonly Regex Phrases = new(
-            @"(?<![\p{L}\p{N}])(?:" + string.Join("|", Words.Keys
+            $@"Отказано в доступе к пути (?<deniedPath>{QuotedValue})(?<punctuation>[.!]?)"
+            + @"|(?<completed>\d+) из (?<total>\d+)"
+            + @"|Для (?<requiringAddon>«[^»\r\n]+») сначала установите и включите:"
+            + @"|(?<conflictType>Пакеты используют одну папку аддона|Конфликт аддонов): (?<firstAddon>[\w.-]+) и (?<secondAddon>[\w.-]+)"
+            + "|" + QuotedValue
+            + @"|(?:(?:[A-Za-z]:\\|\\\\)[^\r\n·]+)"
+            + @"|(?<![\p{L}\p{N}_-])[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.(?i:log|dmp|txt|zip|7z|ltx|exe|dll|sav)(?![\p{L}\p{N}_-])"
+            + @"|(?<![\p{L}\p{N}])(?<phrase>" + string.Join("|", Words.Keys
                 .Where(key => key.Length > 1 && !key.Contains("{"))
                 .OrderByDescending(key => key.Length).Select(Regex.Escape)) + @")(?![\p{L}\p{N}])",
             RegexOptions.CultureInvariant);
+
+        internal static string TranslateMatch(Match match)
+        {
+            if (match.Groups["deniedPath"].Success)
+                return $"Access to the path {match.Groups["deniedPath"].Value} is denied{match.Groups["punctuation"].Value}";
+            if (match.Groups["total"].Success)
+                return $"{match.Groups["completed"].Value} of {match.Groups["total"].Value}";
+            if (match.Groups["requiringAddon"].Success)
+                return $"Install and enable the dependencies for {match.Groups["requiringAddon"].Value} first:";
+            if (match.Groups["conflictType"].Success)
+                return $"{Words[match.Groups["conflictType"].Value]}: {match.Groups["firstAddon"].Value} and {match.Groups["secondAddon"].Value}";
+            return match.Groups["phrase"].Success ? Words[match.Value] : match.Value;
+        }
     }
 
     public string Translate(string text) => Translate(text, IsEnglish);
 
     internal static string Translate(string text, bool english)
         => !english ? text : EnglishText.Words.TryGetValue(text, out var translation) ? translation
-            : EnglishText.Phrases.Replace(text, match => EnglishText.Words[match.Value]);
+            : EnglishText.Phrases.Replace(text, EnglishText.TranslateMatch);
 
     private static class Labels
     {
