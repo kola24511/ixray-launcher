@@ -172,13 +172,6 @@ public partial class MainWindowViewModel
         finally { IsClearingShaderCache = false; }
     }
 
-    [RelayCommand]
-    private void OpenProfileFolder()
-    {
-        if (SelectedProfile is null) { Status = "Выберите профиль"; return; }
-        OpenDirectory(new ProfileEnvironmentService(store.DirectoryPath).GetProfileDirectory(SelectedProfile));
-    }
-
     private void OpenDirectory(string path)
     {
         if (!Directory.Exists(path)) { Status = "Папка появится после первой подготовки игры"; return; }

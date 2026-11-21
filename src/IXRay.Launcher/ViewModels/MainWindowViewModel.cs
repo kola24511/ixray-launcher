@@ -14,40 +14,6 @@ public partial class MainWindowViewModel : ViewModelBase
 {
     private readonly ProfileStore store;
     private bool loadFailed;
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(DeleteProfileCommand))]
-    private bool isDeletePending;
-
-    private bool CanRequestDeleteProfile()
-        => !loadFailed && SelectedProfile is { } profile && !ManifestProfiles.IsProvided(profile);
-
-    private bool CanDeleteProfile() => IsDeletePending && CanRequestDeleteProfile();
-
-    [RelayCommand(CanExecute = nameof(CanRequestDeleteProfile))]
-    private void RequestDeleteProfile() => IsDeletePending = CanRequestDeleteProfile();
-
-    [RelayCommand]
-    private void CancelDeleteProfile() => IsDeletePending = false;
-
-    [RelayCommand(CanExecute = nameof(CanDeleteProfile))]
-    private void DeleteProfile()
-    {
-        if (!CanDeleteProfile() || SelectedProfile is not { } target) return;
-        var remaining = Profiles.Where(profile => profile.Id != target.Id).ToList();
-        try
-        {
-            store.Save(remaining);
-            Profiles.Remove(target);
-            OnPropertyChanged(nameof(HasNoProfiles));
-            SelectedProfile = Profiles.FirstOrDefault();
-            IsDeletePending = false;
-            Status = $"Профиль «{target.Name}» удалён";
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Status = $"Не удалось удалить профиль — {exception.Message}";
-        }
-    }
     [ObservableProperty] private bool isSettingsOpen;
     [ObservableProperty] private string selectedTab = "Аддоны";
     public string ActiveProfileName => SelectedProfile?.Name ?? "Профиль не выбран";
@@ -73,7 +39,7 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsProfileSettings));
         OnPropertyChanged(nameof(IsBuildSettings));
         IsBuildDeletePending = false;
-        IsDeletePending = false;
+        CloseProfileEditor();
     }
 
     partial void OnSelectedTabChanged(string value)
@@ -97,14 +63,10 @@ public partial class MainWindowViewModel : ViewModelBase
     private void SelectSettingsSection(string section)
     {
         if (section is "Главная" or "Профили" || (section == "Движки" && DeveloperMode))
+        {
+            CloseProfileEditor();
             SelectedSettingsSection = section;
-    }
-
-    [RelayCommand]
-    private void OpenProfileSettings()
-    {
-        SelectedSettingsSection = "Профили";
-        IsSettingsOpen = true;
+        }
     }
 
     [RelayCommand]
@@ -118,15 +80,17 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void CloseSettings() => IsSettingsOpen = false;
+    private void CloseSettings()
+    {
+        CloseProfileEditor();
+        IsSettingsOpen = false;
+    }
+
     public ObservableCollection<GameProfile> Profiles { get; } = [];
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
-    [NotifyCanExecuteChangedFor(nameof(RequestDeleteProfileCommand), nameof(DeleteProfileCommand), nameof(ClearShaderCacheCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearShaderCacheCommand))]
     private GameProfile? selectedProfile;
-    [ObservableProperty] private string profileName = "";
-    [ObservableProperty] private string gameId = "cop";
-    [ObservableProperty] private string gamePath = "";
     [ObservableProperty] private string status = "Загрузка профилей из каталога…";
 
     public MainWindowViewModel() : this(new ProfileStore())
@@ -163,88 +127,12 @@ public partial class MainWindowViewModel : ViewModelBase
         CloseLogViewer();
         RefreshLogs();
         RefreshSaves();
-        IsDeletePending = false;
         OnPropertyChanged(nameof(IsActionsProfile));
         OnPropertyChanged(nameof(ActiveProfileName));
         OnPropertyChanged(nameof(ActiveProfileDescription));
-        ProfileName = value?.Name ?? "";
-        GameId = value?.GameId ?? "cop";
-        GamePath = value?.GamePath ?? "";
-        GamedataPath = value?.GamedataPath ?? "";
-        ProfileBuildId = value?.BuildId ?? "";
-        SelectedEngineChoice = !string.IsNullOrEmpty(value?.BuildId)
-            ? "local:" + value.BuildId : value?.EngineVersionPreference ?? "auto";
         RebuildEngineChoices();
         OnPropertyChanged(nameof(ActiveEngineLabel));
         RebuildCatalog();
     }
 
-    [RelayCommand]
-    private void NewProfile()
-    {
-        IsDeletePending = false;
-        IsSettingsOpen = true;
-        SelectedSettingsSection = "Профили";
-        SelectedProfile = null;
-        ProfileName = "";
-        GameId = Games.FirstOrDefault()?.Id ?? "";
-        GamePath = "";
-        GamedataPath = "";
-        ProfileBuildId = "";
-        SelectedEngineChoice = "auto";
-        Status = "Новый профиль";
-    }
-
-    [RelayCommand]
-    private void SaveProfile()
-    {
-        if (loadFailed) { Status = "Сначала устраните ошибку чтения профилей"; return; }
-        if (string.IsNullOrWhiteSpace(ProfileName)) { Status = "Укажите имя профиля"; return; }
-        if (!Games.Any(game => game.Id == GameId))
-        {
-            Status = "Выберите игру";
-            return;
-        }
-        if (SelectedProfile?.ActionsEngine is not null && GameId != SelectedProfile.GameId)
-        {
-            Status = "Игра закреплена за сохранённой сборкой";
-            return;
-        }
-        if (!string.IsNullOrEmpty(ProfileBuildId))
-        {
-            var selectedBuild = Builds.FirstOrDefault(build => build.Id == ProfileBuildId);
-            if (selectedBuild is null || selectedBuild.GameId != GameId)
-            {
-                Status = "Выберите сборку для этой игры или сбросьте выбор сборки";
-                return;
-            }
-        }
-        var enginePreference = string.IsNullOrWhiteSpace(SelectedEngineChoice) || SelectedEngineChoice.StartsWith("local:", StringComparison.Ordinal)
-            ? "auto" : SelectedEngineChoice;
-        var profile = new GameProfile
-        {
-            Id = SelectedProfile?.Id ?? Guid.NewGuid().ToString("N"),
-            CreatedFromManifest = SelectedProfile is { } existing && ManifestProfiles.IsProvided(existing),
-            Name = ProfileName.Trim(), GameId = GameId,
-            GamePath = GamePath.Trim(), WorkflowRunUrl = SelectedProfile?.WorkflowRunUrl ?? "",
-            GamedataPath = GamedataPath.Trim(), BuildId = ProfileBuildId ?? "",
-            EngineVersionPreference = enginePreference,
-            ActionsEngine = SelectedProfile?.ActionsEngine
-        };
-        var updated = Profiles.Select(item => item.Id == profile.Id ? profile : item).ToList();
-        if (!updated.Any(item => item.Id == profile.Id)) updated.Add(profile);
-        try
-        {
-            store.Save(updated);
-            Profiles.Clear();
-            foreach (var item in updated) Profiles.Add(item);
-            SelectedProfile = profile;
-            OnPropertyChanged(nameof(HasNoProfiles));
-            Status = "Профиль сохранён";
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Status = $"Не удалось сохранить профиль — {exception.Message}";
-        }
-    }
 }

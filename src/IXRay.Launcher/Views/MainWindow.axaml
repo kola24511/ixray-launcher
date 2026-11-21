@@ -231,7 +231,7 @@
                                             Command="{Binding SelectSettingsSectionCommand}" CommandParameter="Профили"/>
                                 </StackPanel>
                             </Border>
-                            <ScrollViewer Grid.Column="1" MaxHeight="420" HorizontalScrollBarVisibility="Disabled">
+                            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
                                 <Grid Margin="24">
                                     <StackPanel Spacing="14" IsVisible="{Binding IsGeneralSettings}">
                                         <TextBlock Text="Главная" FontSize="20" FontWeight="SemiBold"/>
@@ -294,54 +294,92 @@
                                             </StackPanel>
                                         </StackPanel>
                                     </StackPanel>
-                                    <StackPanel Spacing="12" IsVisible="{Binding IsProfileSettings}">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                            <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
-                                                      DisplayMemberBinding="{Binding DisplayName}" HorizontalAlignment="Stretch"
-                                                      PlaceholderText="Выберите профиль"/>
-                                            <Button Grid.Column="1" Content="Создать" Command="{Binding NewProfileCommand}"/>
-                                        </Grid>
-                                        <TextBlock Text="Имя профиля"/>
-                                        <TextBox Text="{Binding ProfileName}"/>
-                                        <TextBlock Text="Игра"/>
-                                        <ComboBox ItemsSource="{Binding Games}" SelectedValueBinding="{Binding Id}"
-                                                  SelectedValue="{Binding GameId}" DisplayMemberBinding="{Binding Name}" IsEnabled="{Binding !IsActionsProfile}"
-                                                  HorizontalAlignment="Stretch"/>
-                                        <TextBlock Text="Папка установленной игры"/>
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBox Text="{Binding GamePath}"/>
-                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="GamePath"/>
-                                        </Grid>
+                                    <Grid IsVisible="{Binding IsProfileSettings}">
+                                        <StackPanel Spacing="12" IsVisible="{Binding !IsProfileEditorOpen}">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBlock Text="Профили" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <Button Grid.Column="1" Content="Создать свой профиль" Classes="accent" Command="{Binding NewProfileCommand}"/>
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{Binding Profiles}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Spacing="6"/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="core:GameProfile">
+                                                        <Border Background="#16181A" BorderBrush="#2C2F33" BorderThickness="1" Padding="12,9">
+                                                            <Grid ColumnDefinitions="36,*,Auto" ColumnSpacing="12">
+                                                                <Image Width="30" Height="30" Stretch="Uniform"
+                                                                       Source="{Binding GameId, Converter={x:Static controls:ProfileSidebar.GameIcon}}"/>
+                                                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                                    <TextBlock Text="{Binding GamePath}" FontSize="11" Foreground="#939BA3"
+                                                                               IsVisible="{Binding GamePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding GamePath}"/>
+                                                                </StackPanel>
+                                                                <Button Grid.Column="2" Content="Настроить" VerticalAlignment="Center"
+                                                                        AutomationProperties.Name="{Binding Name, StringFormat='Настроить профиль — {0}'}"
+                                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EditProfileCommand}"
+                                                                        CommandParameter="{Binding}"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                        <StackPanel Spacing="12" IsVisible="{Binding IsProfileEditorOpen}">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                                <Button Content="← К списку" Command="{Binding CloseProfileEditorCommand}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding ProfileEditorTitle}" FontSize="20"
+                                                           FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </Grid>
+                                            <TextBlock Text="Имя профиля"/>
+                                            <TextBox Text="{Binding ProfileName}"/>
+                                            <TextBlock Text="Игра"/>
+                                            <ComboBox ItemsSource="{Binding Games}" SelectedValueBinding="{Binding Id}"
+                                                      SelectedValue="{Binding GameId}" DisplayMemberBinding="{Binding Name}"
+                                                      IsEnabled="{Binding !IsEditingActionsProfile}" HorizontalAlignment="Stretch"/>
+                                            <TextBlock Text="Папка установленной игры"/>
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBox Text="{Binding GamePath}"/>
+                                                <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="GamePath"/>
+                                            </Grid>
                                             <TextBlock Text="Геймдата"/>
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBox Text="{Binding GamedataPath}"/>
-                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="GamedataPath"/>
-                                        </Grid>
-                                        <TextBlock Text="Версия движка"/>
-                                        <TextBlock Text="{Binding ActiveEngineLabel}" IsVisible="{Binding IsActionsProfile}"/>
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !IsActionsProfile}">
-                                            <ComboBox ItemsSource="{Binding EngineChoices}" SelectedValueBinding="{Binding Id}"
-                                                      SelectedValue="{Binding SelectedEngineChoice}" DisplayMemberBinding="{Binding Label}"
-                                                      PlaceholderText="Автоматически" HorizontalAlignment="Stretch"/>
-                                            <Button Grid.Column="1" Content="Авто" Command="{Binding ClearProfileBuildCommand}"/>
-                                        </Grid>
-                                        <TextBlock Text="{Binding EngineStatus}" TextWrapping="Wrap" Foreground="#8A8F93" FontSize="12"/>
-                                                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button Content="Папка профиля" Command="{Binding OpenProfileFolderCommand}"/>
-                                            <Button Content="Логи игры" Command="{Binding OpenProfileLogsCommand}"/>
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button Content="Сохранить" Classes="accent" Command="{Binding SaveProfileCommand}"/>
-                                            <Button Content="Удалить профиль" Command="{Binding RequestDeleteProfileCommand}"/>
-                                        </StackPanel>
-                                        <StackPanel IsVisible="{Binding IsDeletePending}" Spacing="8">
-                                            <TextBlock Text="Удалить выбранный профиль? Файлы игры сохранятся." TextWrapping="Wrap"/>
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <Button Content="Удалить" Command="{Binding DeleteProfileCommand}"/>
-                                                <Button Content="Отмена" Command="{Binding CancelDeleteProfileCommand}"/>
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBox Text="{Binding GamedataPath}"/>
+                                                <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="GamedataPath"/>
+                                            </Grid>
+                                            <TextBlock Text="Версия движка"/>
+                                            <TextBlock Text="{Binding EditedActionsEngineLabel}" IsVisible="{Binding IsEditingActionsProfile}"/>
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !IsEditingActionsProfile}">
+                                                <ComboBox ItemsSource="{Binding EngineChoices}" SelectedValueBinding="{Binding Id}"
+                                                          SelectedValue="{Binding SelectedEngineChoice}" DisplayMemberBinding="{Binding Label}"
+                                                          PlaceholderText="Автоматически" HorizontalAlignment="Stretch"/>
+                                                <Button Grid.Column="1" Content="Авто" Command="{Binding ClearProfileBuildCommand}"/>
+                                            </Grid>
+                                            <TextBlock Text="{Binding EngineStatus}" TextWrapping="Wrap" Foreground="#8A8F93" FontSize="12"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasEditingProfile}">
+                                                <Button Content="Папка профиля" Command="{Binding OpenEditedProfileFolderCommand}"/>
+                                                <Button Content="Логи игры" Command="{Binding OpenEditedProfileLogsCommand}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ProfileEditorError}" Foreground="#EE9388" TextWrapping="Wrap"
+                                                       IsVisible="{Binding ProfileEditorError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <Button Content="Сохранить" Classes="accent" Command="{Binding SaveProfileCommand}"/>
+                                                <Button Content="Отмена" Command="{Binding CloseProfileEditorCommand}"/>
+                                                <Button Content="Удалить профиль" IsVisible="{Binding HasEditingProfile}"
+                                                        Command="{Binding RequestDeleteProfileCommand}"/>
+                                            </StackPanel>
+                                            <StackPanel IsVisible="{Binding IsDeletePending}" Spacing="8">
+                                                <TextBlock Text="Удалить выбранный профиль? Файлы игры сохранятся." TextWrapping="Wrap"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Button Content="Удалить" Command="{Binding DeleteProfileCommand}"/>
+                                                    <Button Content="Отмена" Command="{Binding CancelDeleteProfileCommand}"/>
+                                                </StackPanel>
                                             </StackPanel>
                                         </StackPanel>
-                                    </StackPanel>
+                                    </Grid>
                                 </Grid>
                             </ScrollViewer>
                         </Grid>

@@ -110,7 +110,7 @@ public partial class MainWindowViewModel
             EngineChoices.Clear();
             foreach (var release in GetOfficialEngineChoices(GameId)) EngineChoices.Add(release);
             foreach (var build in Builds.Where(build => build.GameId == GameId
-                         && (DeveloperMode || build.Id == ProfileBuildId || build.Id == SelectedProfile?.BuildId)))
+                         && (DeveloperMode || build.Id == ProfileBuildId)))
                 EngineChoices.Add(new("local:" + build.Id, $"Локальная · {build.Name} · {build.Version}"));
             if (!EngineChoices.Any(choice => choice.Id == selection))
                 EngineChoices.Add(new(selection, $"{selection} — недоступна для выбранной игры"));

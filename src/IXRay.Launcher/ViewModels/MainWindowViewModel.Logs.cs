@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
 
 namespace IXRay.Launcher.ViewModels;
@@ -132,6 +133,11 @@ public partial class MainWindowViewModel
             return;
         }
 
+        OpenLogsFolder(profile);
+    }
+
+    private void OpenLogsFolder(GameProfile profile)
+    {
         try
         {
             var folder = new ProfileLogs(store.DirectoryPath).GetLogsFolder(profile);
