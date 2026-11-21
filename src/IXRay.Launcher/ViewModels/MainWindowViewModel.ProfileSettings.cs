@@ -15,7 +15,7 @@ public partial class MainWindowViewModel
     private bool isProfileEditorOpen;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProfileEditorTitle), nameof(IsEditingActionsProfile),
-        nameof(EditedActionsEngineLabel), nameof(HasEditingProfile), nameof(RequiresLocalProfileBuild))]
+        nameof(EditedActionsEngineLabel), nameof(HasEditingProfile), nameof(RequiresLocalProfileBuild), nameof(IsProfileDeleteVisible))]
     [NotifyCanExecuteChangedFor(nameof(RequestDeleteProfileCommand), nameof(DeleteProfileCommand))]
     private GameProfile? editingProfile;
     [ObservableProperty] private string profileName = "";
@@ -27,6 +27,7 @@ public partial class MainWindowViewModel
     private bool isDeletePending;
 
     public bool HasEditingProfile => EditingProfile is not null;
+    public bool IsProfileDeleteVisible => EditingProfile is { } profile && !ManifestProfiles.IsProvided(profile);
     public bool RequiresLocalProfileBuild => IsProfileEditorOpen && EditingProfile is null;
     public string ProfileEditorTitle => HasEditingProfile ? "Настройки профиля" : "Новый профиль";
     public bool IsEditingActionsProfile => EditingProfile?.ActionsEngine is not null;
@@ -89,7 +90,7 @@ public partial class MainWindowViewModel
     }
 
     private bool CanRequestDeleteProfile()
-        => !loadFailed && EditingProfile is { } profile && !ManifestProfiles.IsProvided(profile);
+        => !loadFailed && IsProfileDeleteVisible;
 
     private bool CanDeleteProfile() => IsDeletePending && CanRequestDeleteProfile();
 

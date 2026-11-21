@@ -19,6 +19,7 @@ public sealed class ProfileDeletionTests : IDisposable
         var vm = new MainWindowViewModel(store);
         vm.OpenProfileSettingsCommand.Execute(null);
 
+        Assert.False(vm.IsProfileDeleteVisible);
         Assert.False(vm.RequestDeleteProfileCommand.CanExecute(null));
         vm.RequestDeleteProfileCommand.Execute(null);
         Assert.False(vm.IsDeletePending);
@@ -28,6 +29,7 @@ public sealed class ProfileDeletionTests : IDisposable
         Assert.Equal(2, store.Load().Count);
 
         vm.EditProfileCommand.Execute(vm.Profiles.Single(item => item.Id == custom.Id));
+        Assert.True(vm.IsProfileDeleteVisible);
         Assert.True(vm.RequestDeleteProfileCommand.CanExecute(null));
         vm.RequestDeleteProfileCommand.Execute(null);
         Assert.True(vm.DeleteProfileCommand.CanExecute(null));
@@ -51,6 +53,7 @@ public sealed class ProfileDeletionTests : IDisposable
         var restarted = new MainWindowViewModel(store);
         Assert.Equal("Renamed", restarted.SelectedProfile?.Name);
         restarted.OpenProfileSettingsCommand.Execute(null);
+        Assert.False(restarted.IsProfileDeleteVisible);
         Assert.False(restarted.RequestDeleteProfileCommand.CanExecute(null));
     }
 

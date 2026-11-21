@@ -449,7 +449,7 @@
                                                 <Button Content="Сохранить" Classes="accent" Command="{Binding SaveProfileCommand}"
                                                         IsEnabled="{Binding !IsLocalBuildImportOpen}"/>
                                                 <Button Content="Отмена" Command="{Binding CloseProfileEditorCommand}"/>
-                                                <Button Content="Удалить профиль" IsVisible="{Binding HasEditingProfile}"
+                                                <Button Content="Удалить профиль" IsVisible="{Binding IsProfileDeleteVisible}"
                                                         Command="{Binding RequestDeleteProfileCommand}"/>
                                             </StackPanel>
                                             <StackPanel IsVisible="{Binding IsDeletePending}" Spacing="8">
