@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:IXRay.Launcher.Localization"
              xmlns:controls="using:IXRay.Launcher.Controls"
              xmlns:launching="using:IXRay.Launcher.Core.Launching"
              xmlns:vm="using:IXRay.Launcher.ViewModels"
@@ -155,38 +156,38 @@
             <Grid ColumnDefinitions="Auto,*">
                 <StackPanel Orientation="Horizontal">
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsPackagesTab}"
-                            Content="{Binding PackagesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Аддоны"/>
+                            Content="{loc:L Path=PackagesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Аддоны"/>
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsSavesTab}"
-                            Content="{Binding SavesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Сохранения"/>
+                            Content="{loc:L Path=SavesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Сохранения"/>
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsLogsTab}"
-                            Content="{Binding LogsTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Логи"/>
+                            Content="{loc:L Path=LogsTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Логи"/>
                 </StackPanel>
                 <Grid Grid.Column="1" ColumnDefinitions="*,Auto,34" ColumnSpacing="8" Margin="12,0,0,0"
                       IsVisible="{Binding IsCatalogTab}">
-                    <TextBox Text="{Binding CatalogSearch}" PlaceholderText="Поиск в каталоге…" Height="34" MinWidth="0"
+                    <TextBox Text="{Binding CatalogSearch}" PlaceholderText="{loc:L Key=SearchCatalog}" Height="34" MinWidth="0"
                              CornerRadius="0" FontSize="12" VerticalContentAlignment="Center" Padding="10,0"
                              Background="#191B1D" BorderBrush="#2C2F33"/>
-                    <ComboBox Grid.Column="1" ItemsSource="{Binding PackageFilters}" DisplayMemberBinding="{Binding Label}"
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding PackageFilters}" DisplayMemberBinding="{loc:L Path=Label}"
                               SelectedValueBinding="{Binding Value}" SelectedValue="{Binding SelectedPackageFilter}"
                               IsVisible="{Binding IsPackagesTab}" Width="170" Height="34"
                               VerticalContentAlignment="Center" FontSize="12" Padding="8,0" CornerRadius="0"
-                              AutomationProperties.Name="Состояние аддонов"
+                              AutomationProperties.Name="{loc:L Key=AddOnStatus}"
                               Background="#191B1D" BorderBrush="#2C2F33"/>
                     <Button Grid.Column="2" Classes="catalogButton" Content="↻" Padding="0" HorizontalAlignment="Stretch"
-                            AutomationProperties.Name="Обновить каталог" ToolTip.Tip="Обновить каталог"
+                            AutomationProperties.Name="{loc:L Key=RefreshCatalog}" ToolTip.Tip="{loc:L Key=RefreshCatalog}"
                             Command="{Binding RefreshCatalogCommand}"/>
                 </Grid>
-                <Button Grid.Column="1" Classes="catalogButton importButton" Content="ОБНОВИТЬ"
+                <Button Grid.Column="1" Classes="catalogButton importButton" Content="{loc:L Key=RefreshUppercase}"
                         HorizontalAlignment="Right" IsVisible="{Binding IsSavesTab}"
                         Command="{Binding RefreshSavesCommand}"/>
                 <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,0,0,0"
                       IsVisible="{Binding IsLogsTab}">
-                    <TextBox Text="{Binding LogSearch}" PlaceholderText="Поиск по имени лога…" Height="34" MinWidth="0"
+                    <TextBox Text="{Binding LogSearch}" PlaceholderText="{loc:L Key=SearchByLogName}" Height="34" MinWidth="0"
                              CornerRadius="0" FontSize="12" VerticalContentAlignment="Center" Padding="10,0"
                              Background="#191B1D" BorderBrush="#2C2F33"/>
-                    <Button Grid.Column="1" Classes="catalogButton importButton" Content="ОБНОВИТЬ"
+                    <Button Grid.Column="1" Classes="catalogButton importButton" Content="{loc:L Key=RefreshUppercase}"
                             Command="{Binding RefreshLogsCommand}"/>
-                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="ПАПКА ЛОГОВ"
+                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="{loc:L Key=LogsFolderUppercase}"
                             Command="{Binding OpenProfileLogsCommand}" IsVisible="{Binding HasProfileLogsFolder}"/>
                 </Grid>
             </Grid>
@@ -195,11 +196,11 @@
         <Border Grid.Row="1" Classes="catalogHeader" IsVisible="{Binding HasVisibleCatalog}" Background="#17191B"
                 Padding="20,0" BorderBrush="#232527" BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="*,88,Auto,106" ColumnSpacing="10">
-                <TextBlock Text="АДДОН" Classes="columnLabel" IsVisible="{Binding IsPackagesTab}"/>
-                <TextBlock Text="СБОРКА" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
-                <TextBlock Grid.Column="1" Text="КАТЕГОРИЯ" Classes="columnLabel"/>
-                <TextBlock Grid.Column="2" Text="СОСТОЯНИЕ" Classes="columnLabel" Width="112" IsVisible="{Binding !HasCatalogDetails}"/>
-                <TextBlock Grid.Column="3" Text="УСТАНОВКА" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
+                <TextBlock Text="{loc:L Key=AddOnUppercase}" Classes="columnLabel" IsVisible="{Binding IsPackagesTab}"/>
+                <TextBlock Text="{loc:L Key=BuildUppercase}" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
+                <TextBlock Grid.Column="1" Text="{loc:L Key=CategoryUppercase}" Classes="columnLabel"/>
+                <TextBlock Grid.Column="2" Text="{loc:L Key=StatusUppercase}" Classes="columnLabel" Width="112" IsVisible="{Binding !HasCatalogDetails}"/>
+                <TextBlock Grid.Column="3" Text="{loc:L Key=InstallUppercase}" Classes="columnLabel" IsVisible="{Binding IsBuildsTab}"/>
             </Grid>
         </Border>
 
@@ -207,11 +208,11 @@
             <Border Classes="catalogHeader" IsVisible="{Binding HasProfileSaves}" Padding="20,0" Background="#17191B"
                     BorderBrush="#232527" BorderThickness="0,0,0,1">
                 <Grid ColumnDefinitions="*,144,104" ColumnSpacing="12">
-                    <TextBlock Text="СОХРАНЕНИЕ" Classes="columnLabel"/>
-                    <TextBlock Grid.Column="1" Text="ИЗМЕНЕНО" Classes="columnLabel"/>
+                    <TextBlock Text="{loc:L Key=SaveUppercase}" Classes="columnLabel"/>
+                    <TextBlock Grid.Column="1" Text="{loc:L Key=ModifiedUppercase}" Classes="columnLabel"/>
                 </Grid>
             </Border>
-            <TextBlock Grid.Row="1" IsVisible="{Binding !HasProfileSaves}" Text="{Binding SavesEmptyText}"
+            <TextBlock Grid.Row="1" IsVisible="{Binding !HasProfileSaves}" Text="{loc:L Path=SavesEmptyText}"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"
                        FontSize="18" TextWrapping="Wrap" TextAlignment="Center"/>
             <ScrollViewer Grid.Row="1" IsVisible="{Binding HasProfileSaves}" HorizontalScrollBarVisibility="Disabled">
@@ -231,9 +232,9 @@
                                                TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Grid.Column="1" Text="{Binding ModifiedLocal, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"
                                                FontFamily="Consolas" FontSize="11" Foreground="#939BA3" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="ЗАГРУЗИТЬ"
+                                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="{loc:L Key=LoadUppercase}"
                                             HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Загрузить сохранение — {0}'}"
+                                            AutomationProperties.Name="{loc:L Path=Name, Key=LoadSaveOunt}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).LaunchProfileCommand}"
                                             CommandParameter="{Binding}"/>
                                 </Grid>
@@ -250,17 +251,17 @@
                 <Grid ColumnDefinitions="24,*,84,88,30" ColumnSpacing="8">
                     <CheckBox Classes="logSelect" Margin="0,0,0,4" IsThreeState="True"
                               IsChecked="{Binding AllVisibleLogsSelected, Mode=OneWay}"
-                              Command="{Binding ToggleAllVisibleLogsCommand}" AutomationProperties.Name="Выбрать все видимые логи"
-                              ToolTip.Tip="Выбрать все видимые логи"/>
-                    <TextBlock Grid.Column="1" Text="ФАЙЛ ЛОГА" Classes="columnLabel"/>
-                    <TextBlock Grid.Column="2" Text="РАЗМЕР" Classes="columnLabel" HorizontalAlignment="Right"/>
+                              Command="{Binding ToggleAllVisibleLogsCommand}" AutomationProperties.Name="{loc:L Key=SelectAllVisibleLogs}"
+                              ToolTip.Tip="{loc:L Key=SelectAllVisibleLogs}"/>
+                    <TextBlock Grid.Column="1" Text="{loc:L Key=LogFileUppercase}" Classes="columnLabel"/>
+                    <TextBlock Grid.Column="2" Text="{loc:L Key=SizeUppercase}" Classes="columnLabel" HorizontalAlignment="Right"/>
                     <Button Grid.Column="3" Grid.ColumnSpan="2" Classes="catalogButton" Height="24" FontSize="11" Padding="4,0"
-                            Content="{Binding DeleteSelectedLogsLabel}" Foreground="#EE9388" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                            Content="{loc:L Path=DeleteSelectedLogsLabel}" Foreground="#EE9388" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                             IsVisible="{Binding HasSelectedLogs}" IsEnabled="{Binding !DeleteLogFilesCommand.IsRunning}"
-                            AutomationProperties.Name="Удалить выбранные логи" Click="OnDeleteSelectedLogsClick"/>
+                            AutomationProperties.Name="{loc:L Key=DeleteSelectedLogs}" Click="OnDeleteSelectedLogsClick"/>
                 </Grid>
             </Border>
-            <TextBlock Grid.Row="1" IsVisible="{Binding !HasVisibleLogs}" Text="{Binding LogsEmptyText}"
+            <TextBlock Grid.Row="1" IsVisible="{Binding !HasVisibleLogs}" Text="{loc:L Path=LogsEmptyText}"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"
                        FontSize="18" TextWrapping="Wrap" TextAlignment="Center"/>
             <ScrollViewer Grid.Row="1" IsVisible="{Binding HasVisibleLogs}" HorizontalScrollBarVisibility="Disabled">
@@ -272,33 +273,33 @@
                                     <CheckBox Classes="logSelect" IsChecked="{Binding IsSelected, Mode=OneWay}"
                                               Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).ToggleLogSelectionCommand}"
                                               CommandParameter="{Binding}"
-                                              AutomationProperties.Name="{Binding Name, StringFormat='Выбрать лог — {0}'}"/>
+                                              AutomationProperties.Name="{loc:L Path=Name, Key=SelectLogOunt}"/>
                                     <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"
                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.FullPath}"/>
-                                        <TextBlock Text="{Binding Description}" FontFamily="Consolas" FontSize="11" Foreground="#939BA3"
+                                        <TextBlock Text="{loc:L Path=Description}" FontFamily="Consolas" FontSize="11" Foreground="#939BA3"
                                                    TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="{Binding Size}" FontFamily="Consolas" FontSize="11"
+                                    <TextBlock Grid.Column="2" Text="{loc:L Path=Size}" FontFamily="Consolas" FontSize="11"
                                                Foreground="#A6ADB4" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="ОТКРЫТЬ" Padding="6,0" IsVisible="{Binding File.IsText}"
+                                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="{loc:L Key=OpenUppercase}" Padding="6,0" IsVisible="{Binding File.IsText}"
                                             HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenLogFileCommand}"
                                             CommandParameter="{Binding}"/>
-                                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="КОПИРОВАТЬ" Padding="6,0"
+                                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="{loc:L Key=CopyUppercase}" Padding="6,0"
                                             HorizontalAlignment="Stretch" VerticalAlignment="Center" IsVisible="{Binding !File.IsText}"
-                                            ToolTip.Tip="Копировать файл" Click="OnCopyLogFileClick"/>
+                                            ToolTip.Tip="{loc:L Key=CopyFile}" Click="OnCopyLogFileClick"/>
                                     <Button Grid.Column="4" Classes="catalogButton rowIcon" Content="⋯" VerticalAlignment="Center"
-                                            AutomationProperties.Name="Действия с файлом лога">
+                                            AutomationProperties.Name="{loc:L Key=LogFileActions}">
                                         <Button.Flyout>
                                             <MenuFlyout Placement="BottomEdgeAlignedRight" FlyoutPresenterTheme="{StaticResource LauncherMenuTheme}">
-                                                <MenuItem Classes="launcherMenuItem" Header="Копировать файл" Click="OnCopyLogFileClick">
+                                                <MenuItem Classes="launcherMenuItem" Header="{loc:L Key=CopyFile}" Click="OnCopyLogFileClick">
                                                     <MenuItem.Icon>
                                                         <PathIcon Width="14" Height="14" Foreground="#A6ADB4"
                                                                   Data="F0 M2,1 H11 V3 H10 V2 H3 V10 H4 V11 H2 Z M5,4 H14 V15 H5 Z M6,5 V14 H13 V5 Z"/>
                                                     </MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Classes="launcherMenuItem" Header="Открыть в лаунчере" IsVisible="{Binding File.IsText}"
+                                                <MenuItem Classes="launcherMenuItem" Header="{loc:L Key=OpenInLauncher}" IsVisible="{Binding File.IsText}"
                                                           Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLogFileCommand}"
                                                           CommandParameter="{Binding}">
                                                     <MenuItem.Icon>
@@ -306,7 +307,7 @@
                                                                   Data="F0 M3,1 H10 L13,4 V15 H3 Z M4,2 V14 H12 V5 H9 V2 Z M6,7 H10 V8 H6 Z M6,10 H10 V11 H6 Z"/>
                                                     </MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Classes="launcherMenuItem" Header="Открыть папку файла"
+                                                <MenuItem Classes="launcherMenuItem" Header="{loc:L Key=OpenFileLocation}"
                                                           Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLogFileFolderCommand}"
                                                           CommandParameter="{Binding}">
                                                     <MenuItem.Icon>
@@ -315,7 +316,7 @@
                                                     </MenuItem.Icon>
                                                 </MenuItem>
                                                 <Separator/>
-                                                <MenuItem Classes="launcherMenuItem destructive" Header="Удалить" Click="OnDeleteLogFileClick">
+                                                <MenuItem Classes="launcherMenuItem destructive" Header="{loc:L Key=Delete}" Click="OnDeleteLogFileClick">
                                                     <MenuItem.Icon>
                                                         <PathIcon Width="14" Height="14" Foreground="{StaticResource LauncherMenuDestructiveBrush}"
                                                                   Data="F0 M5,1 H11 V3 H15 V4 H1 V3 H5 Z M6,2 V3 H10 V2 Z M3,5 H13 L12,15 H4 Z M4.1,6 L4.9,14 H11.1 L11.9,6 Z M7.5,7 H8.5 V13 H7.5 Z"/>
@@ -333,8 +334,8 @@
         </Grid>
 
         <StackPanel Grid.Row="2" IsVisible="{Binding ShowEmptyContent}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-            <TextBlock Text="{Binding EmptyTitle}" FontSize="18" TextAlignment="Center" TextWrapping="Wrap"/>
-            <Button Content="Создать профиль" IsVisible="{Binding HasNoProfiles}" Command="{Binding NewProfileCommand}" HorizontalAlignment="Center"/>
+            <TextBlock Text="{loc:L Path=EmptyTitle}" FontSize="18" TextAlignment="Center" TextWrapping="Wrap"/>
+            <Button Content="{loc:L Key=CreateProfile}" IsVisible="{Binding HasNoProfiles}" Command="{Binding NewProfileCommand}" HorizontalAlignment="Center"/>
         </StackPanel>
         <ScrollViewer Grid.Row="2" IsVisible="{Binding HasVisibleCatalog}" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding VisibleCatalog}">
@@ -344,37 +345,37 @@
                                 BorderBrush="#232527" BorderThickness="0,0,0,1" MinHeight="60">
                             <Panel>
                                 <Grid Margin="20,0" ColumnDefinitions="*,88,Auto,106" ColumnSpacing="10" IsEnabled="{Binding !HasActiveConflict}">
-                                    <Button Classes="entryDetails" ToolTip.Tip="Подробнее"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Подробнее — {0}'}"
+                                    <Button Classes="entryDetails" ToolTip.Tip="{loc:L Key=Details}"
+                                            AutomationProperties.Name="{loc:L Path=Name, Key=DetailsOunt}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenCatalogDetailsCommand}"
                                             CommandParameter="{Binding}">
                                         <StackPanel Spacing="4" VerticalAlignment="Center">
                                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" HorizontalAlignment="Left">
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"
                                                            VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Version}" Foreground="#A6ADB4" FontFamily="Consolas"
+                                                <TextBlock Grid.Column="1" Text="{loc:L Path=Version}" Foreground="#A6ADB4" FontFamily="Consolas"
                                                            FontSize="11" VerticalAlignment="Center"/>
                                                 <Border Grid.Column="2" IsVisible="{Binding IsVerified}" BorderBrush="#835B25" BorderThickness="1"
                                                         Padding="4,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="ПРОВЕРЕН" Foreground="#E4A247" FontFamily="Consolas" FontSize="10"/>
+                                                    <TextBlock Text="{loc:L Key=VerifiedUppercase}" Foreground="#E4A247" FontFamily="Consolas" FontSize="10"/>
                                                 </Border>
                                             </Grid>
-                                            <TextBlock Text="{Binding Subtitle}" Foreground="#939BA3" FontFamily="Consolas" FontSize="11"
+                                            <TextBlock Text="{loc:L Path=Subtitle}" Foreground="#939BA3" FontFamily="Consolas" FontSize="11"
                                                        TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                     </Button>
-                                    <TextBlock Grid.Column="1" Text="{Binding Category}" Foreground="#A6ADB4" FontFamily="Consolas"
-                                               FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Category}"/>
-                                    <TextBlock Grid.Column="2" Text="{Binding InstalledState}" Foreground="#A6ADB4" FontSize="11" Width="112"
+                                    <TextBlock Grid.Column="1" Text="{loc:L Path=Category}" Foreground="#A6ADB4" FontFamily="Consolas"
+                                               FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{loc:L Path=Category}"/>
+                                    <TextBlock Grid.Column="2" Text="{loc:L Path=InstalledState}" Foreground="#A6ADB4" FontSize="11" Width="112"
                                                IsVisible="{Binding !$parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).HasCatalogDetails}"
-                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding InstalledState}"/>
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{loc:L Path=InstalledState}"/>
                                     <ToggleButton Grid.Column="3" Classes="addonToggle" IsVisible="{Binding IsAddonInstalled}"
                                                   IsChecked="{Binding IsAddonEnabled, Mode=OneWay}" IsEnabled="{Binding CanManage}"
                                                   Command="{Binding ActionCommand}" CommandParameter="{Binding}"
-                                                  AutomationProperties.Name="{Binding ActionText}" ToolTip.Tip="{Binding ActionText}"
+                                                  AutomationProperties.Name="{loc:L Path=ActionText}" ToolTip.Tip="{loc:L Path=ActionText}"
                                                   VerticalAlignment="Center"/>
                                     <Button Grid.Column="3" Classes="catalogButton" IsVisible="{Binding ShowPrimaryAction}"
-                                            Content="{Binding ActionText}" IsEnabled="{Binding CanManage}" Command="{Binding ActionCommand}"
+                                            Content="{loc:L Path=ActionText}" IsEnabled="{Binding CanManage}" Command="{Binding ActionCommand}"
                                             CommandParameter="{Binding}" VerticalAlignment="Center" Padding="8,0"/>
                                     <Border Width="3" Margin="-20,0,0,0" Background="#D9932F"
                                             HorizontalAlignment="Left" IsHitTestVisible="False">
@@ -388,17 +389,17 @@
                                 </Grid>
                                 <Panel IsVisible="{Binding HasActiveConflict}">
                                     <Button Classes="conflictOverlay"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Подробнее — {0}'}"
+                                            AutomationProperties.Name="{loc:L Path=Name, Key=DetailsOunt}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenCatalogDetailsCommand}"
                                             CommandParameter="{Binding}"/>
                                     <WrapPanel Margin="20,8" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
-                                        <TextBlock Text="Несовместим с" Foreground="#EAB8AA" FontSize="13"
+                                        <TextBlock Text="{loc:L Key=IncompatibleWith}" Foreground="#EAB8AA" FontSize="13"
                                                    Margin="0,2,8,0" IsHitTestVisible="False"/>
                                         <ItemsControl ItemsSource="{Binding ActiveConflicts}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:CatalogConflictLink">
                                                     <Button Classes="conflictLink" ToolTip.Tip="{Binding Name}"
-                                                            AutomationProperties.Name="{Binding Name, StringFormat='Открыть карточку — {0}'}"
+                                                            AutomationProperties.Name="{loc:L Path=Name, Key=OpenDetailsOunt}"
                                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenConflictingAddonCommand}"
                                                             CommandParameter="{Binding PackageId}">
                                                         <TextBlock Text="{Binding Name}" TextDecorations="Underline" FontSize="13"
@@ -425,15 +426,15 @@
                         <TextBlock Text="+" Foreground="#A6ADB4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                        <TextBlock Text="Свой аддон" FontSize="13" FontWeight="SemiBold"/>
-                        <TextBlock Text="Перетащите архив ZIP, 7z или папку аддона" Foreground="#939BA3" FontSize="11"
+                        <TextBlock Text="{loc:L Key=CustomAddOn}" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock Text="{loc:L Key=DropAZip7zArchiveOrAddOnFolder}" Foreground="#939BA3" FontSize="11"
                                    IsVisible="{Binding CanImportAddon}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="Импорт доступен после выбора профиля и завершения текущей операции" Foreground="#939BA3" FontSize="11"
+                        <TextBlock Text="{loc:L Key=SelectAProfileAndWaitForTheCurrentOperation}" Foreground="#939BA3" FontSize="11"
                                    IsVisible="{Binding !CanImportAddon}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="ВЫБРАТЬ ФАЙЛ"
+                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="{loc:L Key=ChooseFileUppercase}"
                             IsEnabled="{Binding CanImportAddon}" Click="OnChooseArchive"/>
-                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="ВЫБРАТЬ ПАПКУ"
+                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="{loc:L Key=ChooseFolderUppercase}"
                             IsEnabled="{Binding CanImportAddon}" Click="OnChooseFolder"/>
                 </Grid>
             </Panel>
@@ -445,9 +446,9 @@
                     <DataTemplate x:DataType="vm:CatalogEntryViewModel">
                         <Grid RowDefinitions="Auto,*,Auto">
                             <Grid ColumnDefinitions="*,Auto" Margin="14,8" ColumnSpacing="8">
-                                <TextBlock Text="{Binding DetailsTitle}" Classes="columnLabel"/>
+                                <TextBlock Text="{loc:L Path=DetailsTitle}" Classes="columnLabel"/>
                                 <Button Grid.Column="1" Classes="catalogButton rowIcon" Content="×"
-                                        ToolTip.Tip="Закрыть подробности (Esc)" AutomationProperties.Name="Закрыть подробности"
+                                        ToolTip.Tip="{loc:L Key=CloseDetailsEsc}" AutomationProperties.Name="{loc:L Key=CloseDetails}"
                                         Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).CloseCatalogDetailsCommand}"/>
                             </Grid>
 
@@ -455,32 +456,32 @@
                                 <StackPanel Margin="14,6,14,14" Spacing="14">
                                     <StackPanel Spacing="3">
                                         <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding Version}" Classes="detailsLabel"/>
+                                        <TextBlock Text="{loc:L Path=Version}" Classes="detailsLabel"/>
                                     </StackPanel>
                                     <StackPanel Spacing="4">
-                                        <TextBlock Text="{Binding InstalledState}" FontSize="12" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding Compatibility}" Classes="detailsLabel" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{loc:L Path=InstalledState}" FontSize="12" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{loc:L Path=Compatibility}" Classes="detailsLabel" TextWrapping="Wrap"/>
                                     </StackPanel>
 
                                     <Border IsVisible="{Binding HasActiveConflict}" Background="#261B1A"
                                             BorderBrush="#8E5348" BorderThickness="1" Padding="8,6">
-                                        <TextBlock Text="{Binding ActiveConflictMessage}" Foreground="#E59A89" FontSize="12" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{loc:L Path=ActiveConflictMessage}" Foreground="#E59A89" FontSize="12" TextWrapping="Wrap"/>
                                     </Border>
 
                                     <Grid IsVisible="{Binding IsPackage}" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto"
                                           ColumnSpacing="12" RowSpacing="8">
-                                        <TextBlock Text="Автор" Classes="detailsLabel"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding Subtitle}" FontSize="12" TextWrapping="Wrap"/>
-                                        <TextBlock Grid.Row="1" Text="Категория" Classes="detailsLabel"/>
+                                        <TextBlock Text="{loc:L Key=Author}" Classes="detailsLabel"/>
+                                        <TextBlock Grid.Column="1" Text="{loc:L Path=Subtitle}" FontSize="12" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Row="1" Text="{loc:L Key=Category}" Classes="detailsLabel"/>
                                         <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Category, TargetNullValue=—}" FontSize="12" TextWrapping="Wrap"/>
-                                        <TextBlock Grid.Row="2" Text="Зависимости" Classes="detailsLabel"/>
-                                        <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Dependencies}" FontSize="12" TextWrapping="Wrap"/>
-                                        <TextBlock Grid.Row="3" Text="Конфликты" Classes="detailsLabel"/>
-                                        <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Conflicts}" FontSize="12" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Row="2" Text="{loc:L Key=Dependencies}" Classes="detailsLabel"/>
+                                        <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{loc:L Path=Dependencies}" FontSize="12" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Row="3" Text="{loc:L Key=Conflicts}" Classes="detailsLabel"/>
+                                        <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{loc:L Path=Conflicts}" FontSize="12" TextWrapping="Wrap"/>
                                     </Grid>
 
                                     <StackPanel Spacing="6" IsVisible="{Binding HasDetailsText}">
-                                        <TextBlock Text="{Binding DetailsTextLabel}" Classes="columnLabel"/>
+                                        <TextBlock Text="{loc:L Path=DetailsTextLabel}" Classes="columnLabel"/>
                                         <SelectableTextBlock Text="{Binding Details}" FontSize="12" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </StackPanel>
@@ -488,13 +489,13 @@
 
                             <Border Grid.Row="2" BorderBrush="#232527" BorderThickness="0,1,0,0" Padding="14,10">
                                 <StackPanel Spacing="8">
-                                    <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="Открыть папку"
+                                    <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Key=OpenFolder}"
                                             IsVisible="{Binding IsAddonInstalled}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenAddonFolderCommand}"/>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{Binding ActionText}"
+                                        <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Path=ActionText}"
                                                 Command="{Binding ActionCommand}" CommandParameter="{Binding}" IsEnabled="{Binding CanManage}"/>
-                                        <Button Grid.Column="1" Classes="catalogButton" Content="Удалить" Foreground="#E59A89"
+                                        <Button Grid.Column="1" Classes="catalogButton" Content="{loc:L Key=Delete}" Foreground="#E59A89"
                                                 Command="{Binding RemoveCommand}" CommandParameter="{Binding}"
                                                 IsVisible="{Binding ShowRemove}" IsEnabled="{Binding CanRemove}"/>
                                     </Grid>
@@ -514,9 +515,9 @@
                     <PathIcon Width="26" Height="26" Foreground="#E4A247"
                               Data="M11 3H13V13L17 9L18.5 10.5L12 17L5.5 10.5L7 9L11 13Z M4 17H6V20H18V17H20V22H4Z"/>
                 </Border>
-                <TextBlock Text="Отпустите, чтобы добавить аддон" FontSize="19" FontWeight="SemiBold"
+                <TextBlock Text="{loc:L Key=DropToAddTheAddOn}" FontSize="19" FontWeight="SemiBold"
                            Foreground="#E7E8EA" TextWrapping="Wrap" TextAlignment="Center"/>
-                <TextBlock Text="Архив ZIP, 7z или папка аддона" FontSize="13" Foreground="#A6ADB4" TextAlignment="Center"/>
+                <TextBlock Text="{loc:L Key=Zip7zArchiveOrAddOnFolder}" FontSize="13" Foreground="#A6ADB4" TextAlignment="Center"/>
             </StackPanel>
         </Panel>
     </Grid>

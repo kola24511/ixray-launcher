@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:IXRay.Launcher.Localization"
         xmlns:controls="using:IXRay.Launcher.Controls"
         xmlns:vm="using:IXRay.Launcher.ViewModels"
         xmlns:core="using:IXRay.Launcher.Core"
@@ -94,6 +95,12 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Stretch"/>
         </Style>
+        <Style Selector="Button.caption.language">
+            <Setter Property="Width" Value="34"/>
+        </Style>
+        <Style Selector="Button.caption.language.selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#42321D"/>
+        </Style>
         <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#2A2D31"/>
             <Setter Property="TextElement.Foreground" Value="#F2F3F4"/>
@@ -110,7 +117,7 @@
     </Window.Styles>
     <Grid RowDefinitions="38,*,Auto">
         <Border Background="#0E0F10" BorderBrush="#232527" BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="*,44,44,44">
+            <Grid ColumnDefinitions="*,34,34,44,44,44">
                 <Border Background="Transparent" PointerPressed="OnTitlebarPointerPressed">
                     <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,0,0" VerticalAlignment="Center">
                         <Image Source="/Assets/logo-top.png" Width="16" Height="16" VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality"/>
@@ -121,12 +128,33 @@
                                    Foreground="#D9932F" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
-                <Button Grid.Column="1" Classes="caption" Content="—" AutomationProperties.Name="Свернуть"
-                        ToolTip.Tip="Свернуть" Click="OnMinimizeClick"/>
-                <Button Grid.Column="2" Classes="caption" Content="▢" AutomationProperties.Name="Развернуть или восстановить"
-                        ToolTip.Tip="Развернуть или восстановить" Click="OnMaximizeClick"/>
-                <Button Grid.Column="3" Classes="caption close" Content="✕" AutomationProperties.Name="Закрыть"
-                        ToolTip.Tip="Закрыть" Click="OnCloseClick"/>
+                <Button Grid.Column="1" Classes="caption language" Classes.selected="{Binding IsRussian}" AutomationProperties.Name="Русский"
+                        ToolTip.Tip="Русский" Command="{Binding ChangeLanguageCommand}" CommandParameter="ru">
+                    <Border BorderBrush="#74777B" BorderThickness="1">
+                        <StackPanel Width="21">
+                            <Border Height="5" Background="White"/>
+                            <Border Height="5" Background="#1749AF"/>
+                            <Border Height="5" Background="#D52B1E"/>
+                        </StackPanel>
+                    </Border>
+                </Button>
+                <Button Grid.Column="2" Classes="caption language" Classes.selected="{Binding IsEnglish}" AutomationProperties.Name="English"
+                        ToolTip.Tip="English" Command="{Binding ChangeLanguageCommand}" CommandParameter="en">
+                    <Border BorderBrush="#74777B" BorderThickness="1">
+                        <Canvas Width="21" Height="15" Background="#163A73" ClipToBounds="True">
+                            <Path Data="M0,0 L21,15 M21,0 L0,15" Stroke="White" StrokeThickness="4"/>
+                            <Path Data="M0,0 L21,15 M21,0 L0,15" Stroke="#C8102E" StrokeThickness="1.5"/>
+                            <Path Data="M0,7.5 L21,7.5 M10.5,0 L10.5,15" Stroke="White" StrokeThickness="5"/>
+                            <Path Data="M0,7.5 L21,7.5 M10.5,0 L10.5,15" Stroke="#C8102E" StrokeThickness="3"/>
+                        </Canvas>
+                    </Border>
+                </Button>
+                <Button Grid.Column="3" Classes="caption" Content="—" AutomationProperties.Name="{loc:L Key=Minimize}"
+                        ToolTip.Tip="{loc:L Key=Minimize}" Click="OnMinimizeClick"/>
+                <Button Grid.Column="4" Classes="caption" Content="▢" AutomationProperties.Name="{loc:L Key=MaximizeOrRestore}"
+                        ToolTip.Tip="{loc:L Key=MaximizeOrRestore}" Click="OnMaximizeClick"/>
+                <Button Grid.Column="5" Classes="caption close" Content="✕" AutomationProperties.Name="{loc:L Key=Close}"
+                        ToolTip.Tip="{loc:L Key=Close}" Click="OnCloseClick"/>
             </Grid>
         </Border>
         <Grid Grid.Row="1" ColumnDefinitions="276,*">
@@ -135,22 +163,22 @@
                 <Border Padding="24" IsVisible="{Binding !HasOpenLog}" BorderBrush="#232527" BorderThickness="0,0,0,1" Background="#17191B">
                     <Grid ColumnDefinitions="*,236" ColumnSpacing="20">
                         <StackPanel Spacing="8">
-                            <TextBlock Text="АКТИВНЫЙ ПРОФИЛЬ" Classes="label"/>
-                            <TextBlock Text="{Binding ActiveProfileName}" FontSize="28" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding ActiveEngineLabel}" Foreground="#8A8F93"/>
-                            <TextBlock Text="{Binding ActiveProfileDescription}" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{loc:L Key=ActiveProfileUppercase}" Classes="label"/>
+                            <TextBlock Text="{loc:L Path=SelectedProfile, IsProfileName=True}" FontSize="28" FontWeight="SemiBold"/>
+                            <TextBlock Text="{loc:L Path=ActiveEngineLabel}" Foreground="#8A8F93"/>
+                            <TextBlock Text="{loc:L Path=ActiveProfileDescription, TranslateHeadingOnly=True}" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="8">
-                            <Button Classes="launch" Content="{Binding LaunchButtonText}" Command="{Binding LaunchProfileCommand}"
+                            <Button Classes="launch" Content="{loc:L Path=LaunchButtonText}" Command="{Binding LaunchProfileCommand}"
                                     HorizontalAlignment="Stretch"/>
                             <Grid ColumnDefinitions="*,38" ColumnSpacing="8">
                                 <Button x:Name="EngineVersionsButton" Classes="profileToolbar" HorizontalAlignment="Stretch"
-                                        AutomationProperties.Name="Версии движка">
+                                        AutomationProperties.Name="{loc:L Key=EngineVersions}">
                                     <Button.Flyout>
                                         <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="profileVersionsFlyout">
                                             <StackPanel Width="282" Spacing="8" x:DataType="vm:MainWindowViewModel">
-                                                <TextBlock Text="Версии движка" FontSize="15" FontWeight="SemiBold"/>
-                                                <TextBlock Text="{Binding ActiveProfileName}" Foreground="#A6ADB4" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{loc:L Key=EngineVersions}" FontSize="15" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{loc:L Path=SelectedProfile, IsProfileName=True}" Foreground="#A6ADB4" TextTrimming="CharacterEllipsis"/>
                                                 <ScrollViewer MaxHeight="252" IsVisible="{Binding HasQuickEngineVersions}"
                                                               HorizontalScrollBarVisibility="Disabled"
                                                               VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
@@ -160,7 +188,7 @@
                                                                 <Button Classes="engineVersion" Classes.selected="{Binding IsCurrent}" Margin="0,0,0,4"
                                                                         HorizontalAlignment="Stretch" Click="OnSelectProfileRelease">
                                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                                                                        <TextBlock Text="{loc:L Path=Label}" VerticalAlignment="Center"/>
                                                                         <TextBlock Grid.Column="1" Text="✓" Foreground="#D9932F"
                                                                                    IsVisible="{Binding IsCurrent}" VerticalAlignment="Center"/>
                                                                     </Grid>
@@ -169,26 +197,26 @@
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
                                                 </ScrollViewer>
-                                                <TextBlock Text="{Binding QuickEngineVersionsEmptyText}" IsVisible="{Binding !HasQuickEngineVersions}"
+                                                <TextBlock Text="{loc:L Path=QuickEngineVersionsEmptyText}" IsVisible="{Binding !HasQuickEngineVersions}"
                                                            Foreground="#A6ADB4" TextWrapping="Wrap"/>
                                             </StackPanel>
                                         </Flyout>
                                     </Button.Flyout>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="ВЕРСИИ" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{loc:L Key=VersionsUppercase}" VerticalAlignment="Center"/>
                                         <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontSize="10" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="ProfileActionsButton" Grid.Column="1" Classes="profileToolbar" HorizontalAlignment="Stretch"
-                                        AutomationProperties.Name="Действия с профилем" ToolTip.Tip="Действия с профилем">
+                                        AutomationProperties.Name="{loc:L Key=ProfileActions}" ToolTip.Tip="{loc:L Key=ProfileActions}">
                                     <Button.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedRight" FlyoutPresenterTheme="{StaticResource LauncherMenuTheme}">
-                                            <MenuItem Classes="launcherMenuItem" Header="Настройки профиля" Command="{Binding OpenProfileSettingsCommand}">
+                                            <MenuItem Classes="launcherMenuItem" Header="{loc:L Key=ProfileSettings}" Command="{Binding OpenProfileSettingsCommand}">
                                                 <MenuItem.Icon>
                                                     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE713;" Foreground="#A6ADB4"/>
                                                 </MenuItem.Icon>
                                             </MenuItem>
-                                            <MenuItem Classes="launcherMenuItem destructive" Header="Очистить кэш шейдеров" Command="{Binding ClearShaderCacheCommand}">
+                                            <MenuItem Classes="launcherMenuItem destructive" Header="{loc:L Key=ClearShaderCache}" Command="{Binding ClearShaderCacheCommand}">
                                                 <MenuItem.Icon>
                                                     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE75C;"
                                                                Foreground="{StaticResource LauncherMenuDestructiveBrush}"/>
@@ -217,96 +245,96 @@
                         Width="860" MaxHeight="600" HorizontalAlignment="Center" VerticalAlignment="Stretch">
                     <Grid RowDefinitions="Auto,*">
                         <Grid ColumnDefinitions="*,Auto" Margin="24,18">
-                            <TextBlock Text="Настройки" FontSize="24" VerticalAlignment="Center"/>
+                            <TextBlock Text="{loc:L Key=Settings}" FontSize="24" VerticalAlignment="Center"/>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                <Button Content="← К списку" Command="{Binding CloseProfileEditorCommand}"
+                                <Button Content="{loc:L Key=BackToList}" Command="{Binding CloseProfileEditorCommand}"
                                         IsVisible="{Binding IsProfileEditorOpen}"/>
-                                <Button Content="Закрыть" Command="{Binding CloseSettingsCommand}"/>
+                                <Button Content="{loc:L Key=Close}" Command="{Binding CloseSettingsCommand}"/>
                             </StackPanel>
                         </Grid>
                         <Grid Grid.Row="1" ColumnDefinitions="180,*">
                             <Border Background="#101113" BorderBrush="#232527" BorderThickness="0,1,1,0" Padding="12">
                                 <StackPanel Spacing="6">
-                                    <Button Content="Главная" Classes="navigation" Classes.selected="{Binding IsGeneralSettings}"
+                                    <Button Content="{loc:L Key=General}" Classes="navigation" Classes.selected="{Binding IsGeneralSettings}"
                                             Command="{Binding SelectSettingsSectionCommand}" CommandParameter="Главная"/>
-                                    <Button Content="Движки" Classes="navigation" Classes.selected="{Binding IsBuildSettings}" IsVisible="{Binding DeveloperMode}"
+                                    <Button Content="{loc:L Key=Engines}" Classes="navigation" Classes.selected="{Binding IsBuildSettings}" IsVisible="{Binding DeveloperMode}"
                                             Command="{Binding SelectSettingsSectionCommand}" CommandParameter="Движки"/>
-                                    <Button Content="Профили" Classes="navigation" Classes.selected="{Binding IsProfileSettings}"
+                                    <Button Content="{loc:L Key=Profiles}" Classes="navigation" Classes.selected="{Binding IsProfileSettings}"
                                             Command="{Binding SelectSettingsSectionCommand}" CommandParameter="Профили"/>
                                 </StackPanel>
                             </Border>
                             <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
                                 <Grid Margin="24">
                                     <StackPanel Spacing="14" IsVisible="{Binding IsGeneralSettings}">
-                                        <TextBlock Text="Главная" FontSize="20" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{loc:L Key=General}" FontSize="20" FontWeight="SemiBold"/>
                                         <TextBlock Text="IX-Ray Launcher"/>
                                         <Border Padding="12" Background="#16181A" BorderBrush="#2C2F33" BorderThickness="1">
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                                 <StackPanel Spacing="4" VerticalAlignment="Center">
-                                                    <TextBlock Text="Режим разработчика" FontWeight="SemiBold"/>
-                                                    <TextBlock Text="Настройка локальных сборок движка"
+                                                    <TextBlock Text="{loc:L Key=DeveloperMode}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{loc:L Key=ManageLocalEngineBuilds}"
                                                                Foreground="#A6ADB4" FontSize="12" TextWrapping="Wrap"/>
                                                 </StackPanel>
                                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding DeveloperMode, Mode=TwoWay}"
                                                               OnContent="" OffContent="" VerticalAlignment="Center"
-                                                              AutomationProperties.Name="Режим разработчика"/>
+                                                              AutomationProperties.Name="{loc:L Key=DeveloperMode}"/>
                                             </Grid>
                                         </Border>
-                                        <TextBlock Text="Каталог аддонов" Classes="label"/>
+                                        <TextBlock Text="{loc:L Key=AddOnCatalog}" Classes="label"/>
                                         <SelectableTextBlock Text="github.com/kola24511/launcher-manifest" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding CatalogStatus}" TextWrapping="Wrap"/>
-                                        <Button Content="Обновить каталог" Command="{Binding RefreshCatalogCommand}" HorizontalAlignment="Left"/>
-                                        <TextBlock Text="{Binding EngineStatus}" TextWrapping="Wrap"/>
-                                        <TextBlock Text="Каталог данных" Classes="label"/>
+                                        <TextBlock Text="{loc:L Path=CatalogStatus}" TextWrapping="Wrap"/>
+                                        <Button Content="{loc:L Key=RefreshCatalog}" Command="{Binding RefreshCatalogCommand}" HorizontalAlignment="Left"/>
+                                        <TextBlock Text="{loc:L Path=EngineStatus}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{loc:L Key=DataDirectory}" Classes="label"/>
                                         <SelectableTextBlock Text="{Binding DataDirectory}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <StackPanel Spacing="12" IsVisible="{Binding IsBuildSettings}">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                             <ComboBox ItemsSource="{Binding Builds}" SelectedItem="{Binding SelectedEngineBuild}"
                                                       DisplayMemberBinding="{Binding DisplayName}" HorizontalAlignment="Stretch"
-                                                      PlaceholderText="Выберите сборку"/>
-                                            <Button Grid.Column="1" Content="Создать" Command="{Binding NewBuildCommand}"/>
+                                                      PlaceholderText="{loc:L Key=ChooseABuild}"/>
+                                            <Button Grid.Column="1" Content="{loc:L Key=Create}" Command="{Binding NewBuildCommand}"/>
                                         </Grid>
-                                        <TextBlock Text="Локальный движок" FontSize="20" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Название сборки"/>
-                                        <TextBox Text="{Binding BuildName}" PlaceholderText="Например, IX-Ray — тест погоды"/>
-                                        <TextBlock Text="Версия"/>
+                                        <TextBlock Text="{loc:L Key=LocalEngine}" FontSize="20" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{loc:L Key=BuildName}"/>
+                                        <TextBox Text="{Binding BuildName}" PlaceholderText="{loc:L Key=ForExampleIxRayWeatherTest}"/>
+                                        <TextBlock Text="{loc:L Key=Version}"/>
                                         <TextBox Text="{Binding BuildVersion}" PlaceholderText="d1.4"/>
-                                        <TextBlock Text="Игра"/>
+                                        <TextBlock Text="{loc:L Key=Game}"/>
                                         <ComboBox ItemsSource="{Binding Games}" SelectedValueBinding="{Binding Id}"
-                                                  SelectedValue="{Binding BuildGameId}" DisplayMemberBinding="{Binding Name}"
+                                                  SelectedValue="{Binding BuildGameId}" DisplayMemberBinding="{loc:L Path=Name}"
                                                   HorizontalAlignment="Stretch"/>
-                                        <TextBlock Text="Папка бинарников"/>
+                                        <TextBlock Text="{loc:L Key=BinariesFolder}"/>
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBox Text="{Binding BinariesPath}" PlaceholderText="Папка с exe и dll или с bin/"/>
-                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="BinariesPath"/>
+                                            <TextBox Text="{Binding BinariesPath}" PlaceholderText="{loc:L Key=FolderWithExeAndDllFilesOrBin}"/>
+                                            <Button Grid.Column="1" Content="{loc:L Key=Browse}" Click="BrowseFolder" Tag="BinariesPath"/>
                                         </Grid>
-                                        <TextBlock Text="Геймдата сборки"/>
+                                        <TextBlock Text="{loc:L Key=BuildGameData}"/>
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                             <TextBox Text="{Binding BuildGamedataPath}"/>
-                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="BuildGamedataPath"/>
+                                            <Button Grid.Column="1" Content="{loc:L Key=Browse}" Click="BrowseFolder" Tag="BuildGamedataPath"/>
                                         </Grid>
-                                        <TextBlock Text="Файл или папка LTX"/>
+                                        <TextBlock Text="{loc:L Key=LtxFileOrFolder}"/>
                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                            <TextBox Text="{Binding FsConfigPath}" PlaceholderText="Необязательно, если LTX входят в сборку"/>
-                                            <Button Grid.Column="1" Content="Файл…" Click="PickBuildFile" Tag="FsConfigPath"/>
-                                            <Button Grid.Column="2" Content="Папка…" Click="BrowseFolder" Tag="FsConfigPath"/>
+                                            <TextBox Text="{Binding FsConfigPath}" PlaceholderText="{loc:L Key=OptionalIfTheBuildIncludesLtxFiles}"/>
+                                            <Button Grid.Column="1" Content="{loc:L Key=File}" Click="PickBuildFile" Tag="FsConfigPath"/>
+                                            <Button Grid.Column="2" Content="{loc:L Key=Folder}" Click="BrowseFolder" Tag="FsConfigPath"/>
                                         </Grid>
                                         <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <Button Content="Сохранить" Classes="accent" Command="{Binding SaveBuildCommand}"/>
-                                            <Button Content="Удалить сборку" IsEnabled="{Binding CanDeleteBuild}" Command="{Binding RequestDeleteBuildCommand}"/>
+                                            <Button Content="{loc:L Key=Save}" Classes="accent" Command="{Binding SaveBuildCommand}"/>
+                                            <Button Content="{loc:L Key=DeleteBuild}" IsEnabled="{Binding CanDeleteBuild}" Command="{Binding RequestDeleteBuildCommand}"/>
                                         </StackPanel>
                                         <StackPanel IsVisible="{Binding IsBuildDeletePending}" Spacing="8">
-                                            <TextBlock Text="Удалить запись сборки? Исходные файлы сохранятся." TextWrapping="Wrap"/>
+                                            <TextBlock Text="{loc:L Key=RemoveThisBuildEntrySourceFilesWillBeKept}" TextWrapping="Wrap"/>
                                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <Button Content="Удалить" Command="{Binding DeleteBuildCommand}"/>
-                                                <Button Content="Отмена" Command="{Binding CancelDeleteBuildCommand}"/>
+                                                <Button Content="{loc:L Key=Delete}" Command="{Binding DeleteBuildCommand}"/>
+                                                <Button Content="{loc:L Key=Cancel}" Command="{Binding CancelDeleteBuildCommand}"/>
                                             </StackPanel>
                                         </StackPanel>
                                     </StackPanel>
                                     <Grid IsVisible="{Binding IsProfileSettings}">
                                         <StackPanel Spacing="12" IsVisible="{Binding !IsProfileEditorOpen}">
-                                            <TextBlock Text="Профили" FontSize="20" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{loc:L Key=Profiles}" FontSize="20" FontWeight="SemiBold"/>
                                             <StackPanel Spacing="6">
                                                 <ItemsControl ItemsSource="{Binding Profiles}">
                                                     <ItemsControl.ItemsPanel>
@@ -321,13 +349,13 @@
                                                                     <Image Width="30" Height="30" Stretch="Uniform"
                                                                            Source="{Binding GameId, Converter={x:Static controls:ProfileSidebar.GameIcon}}"/>
                                                                     <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                                        <TextBlock Text="{loc:L Path=., IsProfileName=True}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                                                         <TextBlock Text="{Binding GamePath}" FontSize="11" Foreground="#939BA3"
                                                                                    IsVisible="{Binding GamePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding GamePath}"/>
                                                                     </StackPanel>
-                                                                    <Button Grid.Column="2" Content="Настроить" VerticalAlignment="Center"
-                                                                            AutomationProperties.Name="{Binding Name, StringFormat='Настроить профиль — {0}'}"
+                                                                    <Button Grid.Column="2" Content="{loc:L Key=Configure}" VerticalAlignment="Center"
+                                                                            AutomationProperties.Name="{loc:L Path=Name, Key=ConfigureProfileOunt}"
                                                                             Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EditProfileCommand}"
                                                                             CommandParameter="{Binding}"/>
                                                                 </Grid>
@@ -337,122 +365,122 @@
                                                 </ItemsControl>
                                                 <Button Background="#16181A" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                         VerticalContentAlignment="Center" MinHeight="59" Padding="12,9"
-                                                        AutomationProperties.Name="Создать свой профиль" Command="{Binding NewProfileCommand}">
+                                                        AutomationProperties.Name="{loc:L Key=CreateACustomProfile}" Command="{Binding NewProfileCommand}">
                                                     <Grid ColumnDefinitions="36,*" ColumnSpacing="12">
                                                         <Border Width="30" Height="30" Background="#212428" BorderBrush="#373B40" BorderThickness="1">
                                                             <TextBlock Text="+" FontSize="20" Foreground="#D9932F"
                                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                         </Border>
-                                                        <TextBlock Grid.Column="1" Text="Создать свой профиль" FontWeight="SemiBold"
+                                                        <TextBlock Grid.Column="1" Text="{loc:L Key=CreateACustomProfile}" FontWeight="SemiBold"
                                                                    VerticalAlignment="Center"/>
                                                     </Grid>
                                                 </Button>
                                             </StackPanel>
                                         </StackPanel>
                                         <StackPanel Spacing="12" IsVisible="{Binding IsProfileEditorOpen}">
-                                            <TextBlock Text="{Binding ProfileEditorTitle}" FontSize="20" FontWeight="SemiBold"/>
-                                            <TextBlock Text="Имя профиля"/>
+                                            <TextBlock Text="{loc:L Path=ProfileEditorTitle}" FontSize="20" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{loc:L Key=ProfileName}"/>
                                             <TextBox Text="{Binding ProfileName}"/>
-                                            <TextBlock Text="Игра"/>
+                                            <TextBlock Text="{loc:L Key=Game}"/>
                                             <ComboBox ItemsSource="{Binding Games}" SelectedValueBinding="{Binding Id}"
-                                                      SelectedValue="{Binding GameId}" DisplayMemberBinding="{Binding Name}"
+                                                      SelectedValue="{Binding GameId}" DisplayMemberBinding="{loc:L Path=Name}"
                                                       IsEnabled="{Binding !IsEditingActionsProfile}" HorizontalAlignment="Stretch"/>
-                                            <TextBlock Text="Папка установленной игры"/>
+                                            <TextBlock Text="{loc:L Key=GameInstallationFolder}"/>
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                                 <TextBox Text="{Binding GamePath}"/>
-                                                <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="GamePath"/>
+                                                <Button Grid.Column="1" Content="{loc:L Key=Browse}" Click="BrowseFolder" Tag="GamePath"/>
                                             </Grid>
-                                            <TextBlock Text="Версия движка"/>
+                                            <TextBlock Text="{loc:L Key=EngineVersion}"/>
                                             <TextBlock Text="{Binding EditedActionsEngineLabel}" IsVisible="{Binding IsEditingActionsProfile}"/>
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !IsEditingActionsProfile}">
-                                                <TextBlock Text="{Binding ProfileEngineEmptyText}" Foreground="#8A8F93" TextWrapping="Wrap"
+                                                <TextBlock Text="{loc:L Path=ProfileEngineEmptyText}" Foreground="#8A8F93" TextWrapping="Wrap"
                                                            VerticalAlignment="Center" IsVisible="{Binding !HasProfileEngineChoices}"/>
                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasProfileEngineChoices}">
                                                     <ComboBox ItemsSource="{Binding EngineChoices}" SelectedValueBinding="{Binding Id}"
-                                                              SelectedValue="{Binding SelectedEngineChoice}" DisplayMemberBinding="{Binding Label}"
-                                                              PlaceholderText="Выберите сборку" HorizontalAlignment="Stretch"/>
-                                                    <Button Grid.Column="1" Content="Авто" Command="{Binding ClearProfileBuildCommand}"
+                                                              SelectedValue="{Binding SelectedEngineChoice}" DisplayMemberBinding="{loc:L Path=Label}"
+                                                              PlaceholderText="{loc:L Key=ChooseABuild}" HorizontalAlignment="Stretch"/>
+                                                    <Button Grid.Column="1" Content="{loc:L Key=Auto}" Command="{Binding ClearProfileBuildCommand}"
                                                             IsVisible="{Binding !RequiresLocalProfileBuild}"/>
                                                 </Grid>
-                                                <Button Grid.Column="1" Content="Локальные сборки…" Command="{Binding OpenLocalBuildImportCommand}"
+                                                <Button Grid.Column="1" Content="{loc:L Key=LocalBuilds}" Command="{Binding OpenLocalBuildImportCommand}"
                                                         IsEnabled="{Binding !IsLocalBuildImportOpen}"/>
                                             </Grid>
-                                            <TextBlock Text="{Binding EngineStatus}" TextWrapping="Wrap" Foreground="#8A8F93" FontSize="12"
+                                            <TextBlock Text="{loc:L Path=EngineStatus}" TextWrapping="Wrap" Foreground="#8A8F93" FontSize="12"
                                                        IsVisible="{Binding !RequiresLocalProfileBuild}"/>
                                             <Border IsVisible="{Binding IsLocalBuildImportOpen}" Background="#16181A"
                                                     BorderBrush="#373B40" BorderThickness="1" Padding="12">
                                                 <StackPanel Spacing="9">
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                        <TextBlock Text="Локальные сборки" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                        <Button Grid.Column="1" Content="Закрыть" Command="{Binding CloseLocalBuildImportCommand}"/>
+                                                        <TextBlock Text="{loc:L Key=LocalBuilds2}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                        <Button Grid.Column="1" Content="{loc:L Key=Close}" Command="{Binding CloseLocalBuildImportCommand}"/>
                                                     </Grid>
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
                                                           IsVisible="{Binding HasAvailableLocalBuilds}" IsEnabled="{Binding !IsLocalBuildImportBusy}">
                                                         <ComboBox ItemsSource="{Binding AvailableLocalBuilds}" SelectedItem="{Binding LocalBuildToUse}"
-                                                                  DisplayMemberBinding="{Binding DisplayName}" PlaceholderText="Выберите локальную сборку"
+                                                                  DisplayMemberBinding="{Binding DisplayName}" PlaceholderText="{loc:L Key=ChooseALocalBuild}"
                                                                   HorizontalAlignment="Stretch"/>
-                                                        <Button Grid.Column="1" Content="Использовать" Command="{Binding UseLocalBuildCommand}"/>
+                                                        <Button Grid.Column="1" Content="{loc:L Key=Use}" Command="{Binding UseLocalBuildCommand}"/>
                                                     </Grid>
                                                     <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !IsLocalBuildImportBusy}">
-                                                        <Button Content="Добавить ZIP или 7z" Click="PickBuildFile" Tag="Archive"/>
-                                                        <Button Content="Добавить папку" Click="BrowseFolder" Tag="ImportBuildSource"/>
+                                                        <Button Content="{loc:L Key=AddZipOr7z}" Click="PickBuildFile" Tag="Archive"/>
+                                                        <Button Content="{loc:L Key=AddFolder}" Click="BrowseFolder" Tag="ImportBuildSource"/>
                                                     </StackPanel>
-                                                    <TextBlock Text="{Binding LocalBuildImportMessage}" TextWrapping="Wrap" Foreground="#D9932F"
+                                                    <TextBlock Text="{loc:L Path=LocalBuildImportMessage}" TextWrapping="Wrap" Foreground="#D9932F"
                                                                IsVisible="{Binding LocalBuildImportMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsLocalBuildImportBusy}">
                                                         <ProgressBar Value="{Binding LocalBuildImportPercent}" Foreground="#D9932F"
                                                                      IsIndeterminate="{Binding IsLocalBuildImportIndeterminate}" VerticalAlignment="Center"/>
-                                                        <Button Grid.Column="1" Content="Отменить импорт" Command="{Binding ImportLocalBuildCancelCommand}"/>
+                                                        <Button Grid.Column="1" Content="{loc:L Key=CancelImport}" Command="{Binding ImportLocalBuildCancelCommand}"/>
                                                     </Grid>
                                                     <StackPanel Spacing="8" IsVisible="{Binding HasLocalBuildDraft}">
                                                         <Grid ColumnDefinitions="*,165" ColumnSpacing="8">
                                                             <StackPanel Spacing="6">
-                                                                <TextBlock Text="Название сборки"/>
+                                                                <TextBlock Text="{loc:L Key=BuildName}"/>
                                                                 <TextBox Text="{Binding ImportBuildName}"/>
                                                             </StackPanel>
                                                             <StackPanel Grid.Column="1" Spacing="6">
-                                                                <TextBlock Text="Версия"/>
+                                                                <TextBlock Text="{loc:L Key=Version}"/>
                                                                 <TextBox Text="{Binding ImportBuildVersion}" PlaceholderText="d1.4"/>
                                                             </StackPanel>
                                                         </Grid>
-                                                        <TextBlock Text="Папка с бинарниками"/>
+                                                        <TextBlock Text="{loc:L Key=BinariesFolder2}"/>
                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                                             <TextBox Text="{Binding ImportBuildBinariesPath}"/>
-                                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="ImportBuildBinariesPath"/>
+                                                            <Button Grid.Column="1" Content="{loc:L Key=Browse}" Click="BrowseFolder" Tag="ImportBuildBinariesPath"/>
                                                         </Grid>
-                                                        <TextBlock Text="Геймдата сборки"/>
+                                                        <TextBlock Text="{loc:L Key=BuildGameData}"/>
                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                            <TextBox Text="{Binding ImportBuildGamedataPath}" PlaceholderText="Укажите, если папка не определилась автоматически"/>
-                                                            <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="ImportBuildGamedataPath"/>
+                                                            <TextBox Text="{Binding ImportBuildGamedataPath}" PlaceholderText="{loc:L Key=BrowseIfTheFolderWasNotDetected}"/>
+                                                            <Button Grid.Column="1" Content="{loc:L Key=Browse}" Click="BrowseFolder" Tag="ImportBuildGamedataPath"/>
                                                         </Grid>
-                                                        <TextBlock Text="Файл LTX"/>
+                                                        <TextBlock Text="{loc:L Key=LtxFile}"/>
                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                            <TextBox Text="{Binding ImportBuildFsConfigPath}" PlaceholderText="fsgame.ltx или fs.ltx"/>
-                                                            <Button Grid.Column="1" Content="Выбрать…" Click="PickBuildFile" Tag="ImportBuildFsConfigPath"/>
+                                                            <TextBox Text="{Binding ImportBuildFsConfigPath}" PlaceholderText="{loc:L Key=FsgameLtxOrFsLtx}"/>
+                                                            <Button Grid.Column="1" Content="{loc:L Key=Browse}" Click="PickBuildFile" Tag="ImportBuildFsConfigPath"/>
                                                         </Grid>
-                                                        <Button Content="Добавить в каталог и выбрать" Classes="accent" Command="{Binding SaveImportedBuildCommand}"/>
+                                                        <Button Content="{loc:L Key=AddToLibraryAndSelect}" Classes="accent" Command="{Binding SaveImportedBuildCommand}"/>
                                                     </StackPanel>
                                                 </StackPanel>
                                             </Border>
                                             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasEditedProfileFolder}">
-                                                <Button Content="Папка профиля" Command="{Binding OpenEditedProfileFolderCommand}"/>
-                                                <Button Content="Логи игры" Command="{Binding OpenEditedProfileLogsCommand}"
+                                                <Button Content="{loc:L Key=ProfileFolder}" Command="{Binding OpenEditedProfileFolderCommand}"/>
+                                                <Button Content="{loc:L Key=GameLogs}" Command="{Binding OpenEditedProfileLogsCommand}"
                                                         IsVisible="{Binding HasEditedProfileLogsFolder}"/>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding ProfileEditorError}" Foreground="#EE9388" TextWrapping="Wrap"
+                                            <TextBlock Text="{loc:L Path=ProfileEditorError}" Foreground="#EE9388" TextWrapping="Wrap"
                                                        IsVisible="{Binding ProfileEditorError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                                <Button Content="Сохранить" Classes="accent" Command="{Binding SaveProfileCommand}"
+                                                <Button Content="{loc:L Key=Save}" Classes="accent" Command="{Binding SaveProfileCommand}"
                                                         IsEnabled="{Binding !IsLocalBuildImportOpen}"/>
-                                                <Button Content="Отмена" Command="{Binding CloseProfileEditorCommand}"/>
-                                                <Button Content="Удалить профиль" IsVisible="{Binding IsProfileDeleteVisible}"
+                                                <Button Content="{loc:L Key=Cancel}" Command="{Binding CloseProfileEditorCommand}"/>
+                                                <Button Content="{loc:L Key=DeleteProfile}" IsVisible="{Binding IsProfileDeleteVisible}"
                                                         Command="{Binding RequestDeleteProfileCommand}"/>
                                             </StackPanel>
                                             <StackPanel IsVisible="{Binding IsDeletePending}" Spacing="8">
-                                                <TextBlock Text="Удалить выбранный профиль? Файлы игры сохранятся." TextWrapping="Wrap"/>
+                                                <TextBlock Text="{loc:L Key=DeleteThisProfileGameFilesWillBeKept}" TextWrapping="Wrap"/>
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <Button Content="Удалить" Command="{Binding DeleteProfileCommand}"/>
-                                                    <Button Content="Отмена" Command="{Binding CancelDeleteProfileCommand}"/>
+                                                    <Button Content="{loc:L Key=Delete}" Command="{Binding DeleteProfileCommand}"/>
+                                                    <Button Content="{loc:L Key=Cancel}" Command="{Binding CancelDeleteProfileCommand}"/>
                                                 </StackPanel>
                                             </StackPanel>
                                         </StackPanel>
@@ -467,19 +495,19 @@
         <Border Grid.Row="2" BorderBrush="#232527" BorderThickness="0,1,0,0" Padding="20,8">
                         <StackPanel Spacing="3">
                                 <Grid IsVisible="{Binding IsPreparingGame}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
-                    <TextBlock Text="{Binding LaunchMessage}"/>
-                    <Button Grid.Column="1" Content="Отмена" Command="{Binding LaunchProfileCancelCommand}"/>
+                    <TextBlock Text="{loc:L Path=LaunchMessage}"/>
+                    <Button Grid.Column="1" Content="{loc:L Key=Cancel}" Command="{Binding LaunchProfileCancelCommand}"/>
                     <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"
                                  Value="{Binding LaunchPercent}" IsIndeterminate="{Binding IsLaunchIndeterminate}" Foreground="#D9932F"/>
                 </Grid>
                 <Grid IsVisible="{Binding IsAddonBusy}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
-                    <TextBlock Text="{Binding AddonMessage}" TextTrimming="CharacterEllipsis"/>
-                    <Button Grid.Column="1" Content="Отмена" Command="{Binding CancelPackageOperationCommand}"/>
+                    <TextBlock Text="{loc:L Path=AddonMessage}" TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="1" Content="{loc:L Key=Cancel}" Command="{Binding CancelPackageOperationCommand}"/>
                     <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"
                                  Value="{Binding AddonPercent}" IsIndeterminate="{Binding IsAddonIndeterminate}" Foreground="#D9932F"/>
                 </Grid>
-                <TextBlock Text="{Binding CatalogStatus}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{Binding Status}" ToolTip.Tip="{Binding Status}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{loc:L Path=CatalogStatus}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{loc:L Path=Status}" ToolTip.Tip="{loc:L Path=Status}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </Border>
         <Grid x:Name="ResizeHandles" Grid.RowSpan="3" RowDefinitions="5,*,5" ColumnDefinitions="5,*,5">

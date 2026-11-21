@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using IXRay.Launcher.Localization;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -24,9 +25,9 @@ public partial class SavePreviewTip : UserControl
         var version = ++loadVersion;
         ClearScreenshot();
         SaveName.Text = save.Name;
-        SavedAt.Text = $"Сохранено {save.ModifiedLocal:dd.MM.yyyy HH:mm}";
+        SavedAt.Text = UiLanguage.Current.Translate($"Сохранено {save.ModifiedLocal:dd.MM.yyyy HH:mm}");
         GameplayFields.IsVisible = false;
-        PreviewStatus.Text = "Чтение сохранения…";
+        PreviewStatus.Text = UiLanguage.Current.Translate("Чтение сохранения…");
         PreviewStatus.IsVisible = true;
 
         ProfileSavePreview? preview;

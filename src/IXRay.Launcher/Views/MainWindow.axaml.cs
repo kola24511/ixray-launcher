@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using IXRay.Launcher.Localization;
 using IXRay.Launcher.ViewModels;
 
 namespace IXRay.Launcher.Views;
@@ -93,7 +94,7 @@ public partial class MainWindow : Window
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = field switch
+                Title = UiLanguage.Current.Translate(field switch
                 {
                     "GamePath" => "Папка установленной игры",
                     "BuildGamedataPath" or "ImportBuildGamedataPath" => "Папка геймдаты",
@@ -101,7 +102,7 @@ public partial class MainWindow : Window
                     "ImportBuildSource" => "Папка локальной сборки",
                     "FsConfigPath" => "Папка LTX",
                     _ => "Выберите папку"
-                },
+                }),
                 AllowMultiple = false
             });
             if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } path) return;
@@ -132,11 +133,11 @@ public partial class MainWindow : Window
         {
             var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = archive ? "Архив локальной сборки" : "Файл LTX сборки",
+                Title = UiLanguage.Current.Translate(archive ? "Архив локальной сборки" : "Файл LTX сборки"),
                 AllowMultiple = false,
                 FileTypeFilter = archive
-                    ? [new("Архивы ZIP и 7z") { Patterns = ["*.zip", "*.7z"] }]
-                    : [new("Файлы LTX") { Patterns = ["*.ltx"] }]
+                    ? [new(UiLanguage.Current.Translate("Архивы ZIP и 7z")) { Patterns = ["*.zip", "*.7z"] }]
+                    : [new(UiLanguage.Current.Translate("Файлы LTX")) { Patterns = ["*.ltx"] }]
             });
             if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
 

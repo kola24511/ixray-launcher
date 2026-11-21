@@ -10,6 +10,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Packages;
+using IXRay.Launcher.Localization;
 using IXRay.Launcher.ViewModels;
 using IXRay.Launcher.Views;
 
@@ -86,8 +87,8 @@ public partial class CatalogPanel : UserControl
             || DataContext is not MainWindowViewModel { CanImportAddon: true } viewModel) return;
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Выберите архив аддона",
-            FileTypeFilter = [new("Архивы ZIP и 7z") { Patterns = ["*.zip", "*.7z"] }]
+            Title = UiLanguage.Current.Translate("Выберите архив аддона"),
+            FileTypeFilter = [new(UiLanguage.Current.Translate("Архивы ZIP и 7z")) { Patterns = ["*.zip", "*.7z"] }]
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
             await viewModel.ImportAddonCommand.ExecuteAsync(path);
@@ -97,7 +98,7 @@ public partial class CatalogPanel : UserControl
     {
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { CanPickFolder: true } storage
             || DataContext is not MainWindowViewModel { CanImportAddon: true } viewModel) return;
-        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Выберите папку аддона" });
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = UiLanguage.Current.Translate("Выберите папку аддона") });
         if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path)
             await viewModel.ImportAddonCommand.ExecuteAsync(path);
     }
