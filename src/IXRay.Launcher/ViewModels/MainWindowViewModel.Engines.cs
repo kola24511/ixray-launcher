@@ -17,6 +17,10 @@ public partial class MainWindowViewModel
     private IReadOnlyList<EngineRelease> engineReleases = [];
     private bool rebuildingEngineChoices;
     public ObservableCollection<EngineChoice> EngineChoices { get; } = [];
+    public bool HasProfileEngineChoices => EngineChoices.Any(choice => choice.Id != "auto");
+    public string ProfileEngineEmptyText => RequiresLocalProfileBuild ? "Добавьте локальную сборку"
+        : IsCatalogLoading ? "Загрузка релизов…"
+        : "Нет подходящих релизов";
     [ObservableProperty] private string selectedEngineChoice = "auto";
     [ObservableProperty] private string engineStatus = "Загрузка версий движка…";
     public string ActiveEngineLabel => SelectedProfile is null ? ""
@@ -80,7 +84,7 @@ public partial class MainWindowViewModel
         return
         [
             new("auto", releases.Length == 0
-                ? "Автоматически — подходящего релиза пока нет"
+                ? "Без релиза"
                 : $"Автоматически · {releases[0].Tag}"),
             .. releases.Select(release => new EngineChoice(release.Tag, release.Tag))
         ];
@@ -132,6 +136,8 @@ public partial class MainWindowViewModel
         {
             rebuildingEngineChoices = false;
         }
+        OnPropertyChanged(nameof(HasProfileEngineChoices));
+        OnPropertyChanged(nameof(ProfileEngineEmptyText));
         OnPropertyChanged(nameof(ActiveEngineLabel));
         OnPropertyChanged(nameof(QuickEngineVersions));
         OnPropertyChanged(nameof(HasQuickEngineVersions));

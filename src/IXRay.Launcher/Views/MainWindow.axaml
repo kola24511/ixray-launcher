@@ -369,13 +369,17 @@
                                             </Grid>
                                             <TextBlock Text="Версия движка"/>
                                             <TextBlock Text="{Binding EditedActionsEngineLabel}" IsVisible="{Binding IsEditingActionsProfile}"/>
-                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding !IsEditingActionsProfile}">
-                                                <ComboBox ItemsSource="{Binding EngineChoices}" SelectedValueBinding="{Binding Id}"
-                                                          SelectedValue="{Binding SelectedEngineChoice}" DisplayMemberBinding="{Binding Label}"
-                                                          PlaceholderText="Выберите сборку" HorizontalAlignment="Stretch"/>
-                                                <Button Grid.Column="1" Content="Авто" Command="{Binding ClearProfileBuildCommand}"
-                                                        IsVisible="{Binding !RequiresLocalProfileBuild}"/>
-                                                <Button Grid.Column="2" Content="Локальные сборки…" Command="{Binding OpenLocalBuildImportCommand}"
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !IsEditingActionsProfile}">
+                                                <TextBlock Text="{Binding ProfileEngineEmptyText}" Foreground="#8A8F93" TextWrapping="Wrap"
+                                                           VerticalAlignment="Center" IsVisible="{Binding !HasProfileEngineChoices}"/>
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasProfileEngineChoices}">
+                                                    <ComboBox ItemsSource="{Binding EngineChoices}" SelectedValueBinding="{Binding Id}"
+                                                              SelectedValue="{Binding SelectedEngineChoice}" DisplayMemberBinding="{Binding Label}"
+                                                              PlaceholderText="Выберите сборку" HorizontalAlignment="Stretch"/>
+                                                    <Button Grid.Column="1" Content="Авто" Command="{Binding ClearProfileBuildCommand}"
+                                                            IsVisible="{Binding !RequiresLocalProfileBuild}"/>
+                                                </Grid>
+                                                <Button Grid.Column="1" Content="Локальные сборки…" Command="{Binding OpenLocalBuildImportCommand}"
                                                         IsEnabled="{Binding !IsLocalBuildImportOpen}"/>
                                             </Grid>
                                             <TextBlock Text="{Binding EngineStatus}" TextWrapping="Wrap" Foreground="#8A8F93" FontSize="12"

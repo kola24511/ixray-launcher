@@ -26,7 +26,7 @@ public partial class MainWindowViewModel
     public ObservableCollection<CatalogEntryViewModel> CatalogPackages { get; } = [];
     public ObservableCollection<CatalogEntryViewModel> CatalogBuilds { get; } = [];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
+    [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine), nameof(ProfileEngineEmptyText))]
     private bool isCatalogLoading;
     [ObservableProperty] private string catalogStatus = "Каталог ещё не загружен";
     [ObservableProperty] private string catalogSearch = "";

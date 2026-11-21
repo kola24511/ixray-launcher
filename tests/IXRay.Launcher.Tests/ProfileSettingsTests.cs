@@ -107,6 +107,25 @@ public sealed class ProfileSettingsTests : IDisposable
     }
 
     [Fact]
+    public void ProfileWithoutAReleaseOffersLocalImportAndShowsTheSelectedLocalEngine()
+    {
+        var store = new ProfileStore(root);
+        store.Save([new GameProfile { Id = "cs", GameId = "cs", Name = "Чистое Небо", CreatedFromManifest = true }]);
+        store.SaveBuilds([new LocalEngineBuild { Id = "local-cs", GameId = "cs", Name = "Локальная сборка", Version = "d1.4" }]);
+        var viewModel = new MainWindowViewModel(store);
+
+        viewModel.OpenProfileSettingsCommand.Execute(null);
+        Assert.False(viewModel.HasProfileEngineChoices);
+        Assert.Equal("Нет подходящих релизов", viewModel.ProfileEngineEmptyText);
+
+        viewModel.OpenLocalBuildImportCommand.Execute(null);
+        viewModel.LocalBuildToUse = Assert.Single(viewModel.AvailableLocalBuilds);
+        viewModel.UseLocalBuildCommand.Execute(null);
+        Assert.True(viewModel.HasProfileEngineChoices);
+        Assert.Equal("local:local-cs", viewModel.SelectedEngineChoice);
+    }
+
+    [Fact]
     public void ShortcutEditsTheActiveProfileAndSavingRefreshesIt()
     {
         var (viewModel, _) = CreateProfiles();
