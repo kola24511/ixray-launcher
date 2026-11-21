@@ -96,7 +96,7 @@ public partial class MainWindow : Window
                 Title = field switch
                 {
                     "GamePath" => "Папка установленной игры",
-                    "GamedataPath" or "BuildGamedataPath" or "ImportBuildGamedataPath" => "Папка геймдаты",
+                    "BuildGamedataPath" or "ImportBuildGamedataPath" => "Папка геймдаты",
                     "BinariesPath" or "ImportBuildBinariesPath" => "Папка бинарников движка",
                     "ImportBuildSource" => "Папка локальной сборки",
                     "FsConfigPath" => "Папка LTX",
@@ -108,7 +108,6 @@ public partial class MainWindow : Window
             switch (field)
             {
                 case "GamePath": viewModel.GamePath = path; break;
-                case "GamedataPath": viewModel.GamedataPath = path; break;
                 case "BinariesPath": viewModel.BinariesPath = path; break;
                 case "FsConfigPath": viewModel.FsConfigPath = path; break;
                 case "BuildGamedataPath": viewModel.BuildGamedataPath = path; break;

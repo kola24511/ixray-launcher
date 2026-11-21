@@ -362,11 +362,6 @@
                                                 <TextBox Text="{Binding GamePath}"/>
                                                 <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="GamePath"/>
                                             </Grid>
-                                            <TextBlock Text="Геймдата"/>
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                <TextBox Text="{Binding GamedataPath}" PlaceholderText="По умолчанию из выбранной сборки"/>
-                                                <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="GamedataPath"/>
-                                            </Grid>
                                             <TextBlock Text="Версия движка"/>
                                             <TextBlock Text="{Binding EditedActionsEngineLabel}" IsVisible="{Binding IsEditingActionsProfile}"/>
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !IsEditingActionsProfile}">
@@ -427,7 +422,7 @@
                                                         </Grid>
                                                         <TextBlock Text="Геймдата сборки"/>
                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                            <TextBox Text="{Binding ImportBuildGamedataPath}" PlaceholderText="Можно указать отдельно в профиле"/>
+                                                            <TextBox Text="{Binding ImportBuildGamedataPath}" PlaceholderText="Укажите, если папка не определилась автоматически"/>
                                                             <Button Grid.Column="1" Content="Выбрать…" Click="BrowseFolder" Tag="ImportBuildGamedataPath"/>
                                                         </Grid>
                                                         <TextBlock Text="Файл LTX"/>

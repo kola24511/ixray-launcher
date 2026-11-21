@@ -22,7 +22,6 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string binariesPath = "";
     [ObservableProperty] private string fsConfigPath = "";
     [ObservableProperty] private string buildGamedataPath = "";
-    [ObservableProperty] private string gamedataPath = "";
     [ObservableProperty] private string profileBuildId = "";
     [ObservableProperty] private bool isBuildDeletePending;
     public bool IsBuildSettings => DeveloperMode && SelectedSettingsSection == "Движки";

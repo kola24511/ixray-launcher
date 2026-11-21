@@ -68,7 +68,6 @@ public partial class MainWindowViewModel
         ProfileName = profile?.Name ?? "";
         GameId = profile?.GameId ?? Games.FirstOrDefault()?.Id ?? "";
         GamePath = profile?.GamePath ?? "";
-        GamedataPath = profile?.GamedataPath ?? "";
         ProfileBuildId = profile?.BuildId ?? "";
         SelectedEngineChoice = string.IsNullOrEmpty(ProfileBuildId)
             ? profile?.EngineVersionPreference ?? "" : "local:" + ProfileBuildId;
@@ -155,7 +154,7 @@ public partial class MainWindowViewModel
             Id = existing?.Id ?? Guid.NewGuid().ToString("N"),
             CreatedFromManifest = existing is not null && ManifestProfiles.IsProvided(existing),
             Name = ProfileName.Trim(), GameId = GameId, GamePath = GamePath.Trim(),
-            WorkflowRunUrl = existing?.WorkflowRunUrl ?? "", GamedataPath = GamedataPath.Trim(),
+            WorkflowRunUrl = existing?.WorkflowRunUrl ?? "", GamedataPath = existing?.GamedataPath ?? "",
             BuildId = ProfileBuildId ?? "", EngineVersionPreference = enginePreference,
             ActionsEngine = existing?.ActionsEngine
         };

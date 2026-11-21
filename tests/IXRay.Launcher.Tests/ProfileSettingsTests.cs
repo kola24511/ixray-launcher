@@ -27,7 +27,9 @@ public sealed class ProfileSettingsTests : IDisposable
 
         Assert.False(viewModel.IsProfileEditorOpen);
         Assert.Same(active, viewModel.SelectedProfile);
-        Assert.Equal("Переименован", store.Load().Single(profile => profile.Id == "second").Name);
+        var saved = store.Load().Single(profile => profile.Id == "second");
+        Assert.Equal("Переименован", saved.Name);
+        Assert.Equal("custom-gamedata", saved.GamedataPath);
     }
 
     [Fact]
@@ -173,7 +175,7 @@ public sealed class ProfileSettingsTests : IDisposable
         var store = new ProfileStore(root);
         store.Save([
             new GameProfile { Id = "first", Name = "Первый", GameId = "cop" },
-            new GameProfile { Id = "second", Name = "Второй", GameId = "cop" }
+            new GameProfile { Id = "second", Name = "Второй", GameId = "cop", GamedataPath = "custom-gamedata" }
         ]);
         store.SaveBuilds([new LocalEngineBuild { Id = "beta", Name = "Бета", Version = "d1.4" }]);
         return (new MainWindowViewModel(store), store);
