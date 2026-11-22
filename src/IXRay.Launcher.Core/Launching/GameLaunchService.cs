@@ -11,7 +11,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
         IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
         IReadOnlyList<PackageInfo>? packages = null, ProfileSaveFile? save = null)
     {
-        if (profile.GameId != "cop") throw new InvalidDataException("Пока реализован запуск только Зова Припяти");
+        if (!ProfileEnvironmentService.SupportsGame(profile.GameId)) throw new InvalidDataException("Лаунчер пока не поддерживает запуск этой игры");
         var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
         var profileDirectory = new ProfileEnvironmentService(dataDirectory).GetProfileDirectory(profile);
         var log = Path.Combine(profileDirectory, "launch.log");
@@ -26,22 +26,26 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             }
             new AddonService(http, dataDirectory).ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages);
             string engineRoot;
+            LocalEngineGameFiles? gameFiles = null;
             if (localBuild is not null)
             {
-                if (localBuild.GameId != profile.GameId) throw new InvalidDataException("Локальная сборка предназначена для другой игры");
+                gameFiles = localBuild.GetGameFiles(profile.GameId)
+                    ?? throw new InvalidDataException("Локальная сборка предназначена для другой игры");
                 engineRoot = localBuild.BinariesPath;
                 Log($"Local engine {localBuild.Name} {localBuild.Version}");
             }
             else
             {
-                if (release is null || release.GameId != profile.GameId) throw new InvalidDataException("Не найден подходящий релиз движка для ЗП");
+                if (release is null || release.GameId != profile.GameId) throw new InvalidDataException("Не найден подходящий релиз движка для этой игры");
                 Log($"Release {release.Tag}; {release.DownloadUrl}");
                 engineRoot = await new EnginePackageService(http, dataDirectory).PrepareAsync(release, progress, cancellationToken);
             }
             var runtime = await new ProfileEnvironmentService(dataDirectory).PrepareAsync(profile, engineRoot,
-                localBuild is not null, localBuild?.FsConfigPath, progress, cancellationToken, localBuild?.GamedataPath);
+                localBuild is not null, gameFiles?.FsConfigPath, progress, cancellationToken, gameFiles?.GamedataPath,
+                preferBuildGamedata: localBuild?.GameFiles is not null);
             cancellationToken.ThrowIfCancellationRequested();
-            var executable = Path.Combine(runtime, "bin", "xrEngine.exe");
+            var binaries = Path.Combine(runtime, "bin");
+            var executable = Path.Combine(binaries, LocalBuildImportService.ExecutableName(binaries, profile.GameId));
             var startInfo = new ProcessStartInfo
             {
                 FileName = executable,

@@ -38,7 +38,8 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsGeneralSettings));
         OnPropertyChanged(nameof(IsProfileSettings));
         OnPropertyChanged(nameof(IsBuildSettings));
-        IsBuildDeletePending = false;
+        CloseBuildEditor();
+        CloseLocalBuildImport();
         CloseProfileEditor();
     }
 
@@ -64,7 +65,12 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (section is "Главная" or "Профили" || (section == "Движки" && DeveloperMode))
         {
-            CloseProfileEditor();
+            if (SelectedSettingsSection == section)
+            {
+                CloseProfileEditor();
+                CloseBuildEditor();
+                CloseLocalBuildImport();
+            }
             SelectedSettingsSection = section;
         }
     }
@@ -82,6 +88,8 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void CloseSettings()
     {
+        CloseLocalBuildImport();
+        CloseBuildEditor();
         CloseProfileEditor();
         IsSettingsOpen = false;
     }

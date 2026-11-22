@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -6,6 +7,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
+using IXRay.Launcher.Core.Launching;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -18,12 +20,15 @@ public partial class MainWindowViewModel
     [ObservableProperty] private LocalEngineBuild? selectedEngineBuild;
     [ObservableProperty] private string buildName = "";
     [ObservableProperty] private string buildVersion = "";
-    [ObservableProperty] private string buildGameId = "cop";
     [ObservableProperty] private string binariesPath = "";
-    [ObservableProperty] private string fsConfigPath = "";
-    [ObservableProperty] private string buildGamedataPath = "";
+    public IReadOnlyList<LocalBuildGameEditor> BuildGames { get; } = LocalBuildGameEditor.CreateAll();
     [ObservableProperty] private string profileBuildId = "";
     [ObservableProperty] private bool isBuildDeletePending;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBuildListVisible), nameof(BuildEditorTitle))]
+    private bool isBuildEditorOpen;
+    public bool IsBuildListVisible => !IsBuildEditorOpen && !IsLocalBuildImportOpen;
+    public string BuildEditorTitle => SelectedEngineBuild is null ? "Новая локальная сборка" : "Настройки сборки";
     public bool IsBuildSettings => DeveloperMode && SelectedSettingsSection == "Движки";
 
     private void LoadBuilds()
@@ -43,36 +48,45 @@ public partial class MainWindowViewModel
     {
         BuildName = value?.Name ?? "";
         BuildVersion = value?.Version ?? "";
-        BuildGameId = value?.GameId ?? "cop";
         BinariesPath = value?.BinariesPath ?? "";
-        FsConfigPath = value?.FsConfigPath ?? "";
-        BuildGamedataPath = value?.GamedataPath ?? "";
+        LoadBuildGameFiles(BuildGames, value);
         IsBuildDeletePending = false;
         OnPropertyChanged(nameof(CanDeleteBuild));
+        OnPropertyChanged(nameof(BuildEditorTitle));
     }
 
     [RelayCommand]
     private void NewBuild()
     {
-        SelectedEngineBuild = null;
-        BuildName = "";
-        BuildVersion = "";
-        BuildGameId = Games.FirstOrDefault()?.Id ?? "";
-        BinariesPath = "";
-        FsConfigPath = "";
-        BuildGamedataPath = "";
-        IsBuildDeletePending = false;
+        if (!DeveloperMode) return;
         SelectedSettingsSection = "Движки";
+        CloseLocalBuildImport();
+        CloseBuildEditor();
+        IsBuildEditorOpen = true;
         IsSettingsOpen = true;
-        Status = "Новая локальная сборка";
     }
 
     [RelayCommand]
     private void EditBuild(LocalEngineBuild build)
     {
-        SelectedEngineBuild = build;
+        if (!DeveloperMode) return;
         SelectedSettingsSection = "Движки";
+        CloseLocalBuildImport();
+        SelectedEngineBuild = build;
+        IsBuildEditorOpen = true;
         IsSettingsOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseBuildEditor()
+    {
+        IsBuildEditorOpen = false;
+        SelectedEngineBuild = null;
+        BuildName = "";
+        BuildVersion = "";
+        BinariesPath = "";
+        LoadBuildGameFiles(BuildGames, null);
+        IsBuildDeletePending = false;
     }
 
     [RelayCommand]
@@ -81,45 +95,25 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void SaveBuild()
     {
+        if (!IsBuildEditorOpen) return;
         if (buildsLoadFailed) { Status = "Сначала устраните ошибку чтения сборок"; return; }
         if (string.IsNullOrWhiteSpace(BuildName) || string.IsNullOrWhiteSpace(BuildVersion))
         {
             Status = "Укажите название и версию сборки";
             return;
         }
-        if (!Games.Any(game => game.Id == BuildGameId)) { Status = "Выберите игру"; return; }
         var binaries = BinariesPath.Trim();
-        var fsConfig = FsConfigPath.Trim();
-        if (!Directory.Exists(binaries)) { Status = "Папка бинарников не найдена"; return; }
-        if (fsConfig.Length > 0 && !Directory.Exists(fsConfig) && !File.Exists(fsConfig))
-        {
-            Status = "Файл или папка LTX не найдены";
-            return;
-        }
-        var gamedata = BuildGamedataPath.Trim();
-        if (gamedata.Length > 0 && !Directory.Exists(gamedata))
-        {
-            Status = "Папка геймдаты не найдена";
-            return;
-        }
-        if (SelectedEngineBuild is { } existing && existing.GameId != BuildGameId
-            && Profiles.Any(profile => profile.BuildId == existing.Id && profile.GameId != BuildGameId))
-        {
-            Status = "Сборка используется профилем другой игры. Создайте отдельную сборку.";
-            return;
-        }
+        if (ValidateBuildPaths(binaries, BuildGames) is { } error) { Status = error; return; }
         var build = new LocalEngineBuild
         {
             Id = SelectedEngineBuild?.Id ?? Guid.NewGuid().ToString("N"),
-            Name = BuildName.Trim(), Version = BuildVersion.Trim(), GameId = BuildGameId,
-            BinariesPath = Path.GetFullPath(binaries),
-            GamedataPath = gamedata.Length == 0 ? "" : Path.GetFullPath(gamedata),
-            FsConfigPath = fsConfig.Length == 0 ? "" : Path.GetFullPath(fsConfig)
+            Name = BuildName.Trim(), Version = BuildVersion.Trim(),
+            BinariesPath = Path.GetFullPath(binaries), GameFiles = CollectBuildGameFiles(BuildGames)
         };
         try
         {
             PersistBuild(build);
-            SelectedEngineBuild = build;
+            CloseBuildEditor();
             Status = "Сборка сохранена";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -148,8 +142,7 @@ public partial class MainWindowViewModel
         {
             store.SaveBuilds(Builds.Where(build => build.Id != target.Id));
             Builds.Remove(target);
-            SelectedEngineBuild = Builds.FirstOrDefault();
-            IsBuildDeletePending = false;
+            CloseBuildEditor();
             NotifyBuildsChanged();
             Status = "Запись сборки удалена. Исходные файлы сохранены.";
         }
@@ -158,6 +151,41 @@ public partial class MainWindowViewModel
             Status = $"Не удалось удалить сборку — {exception.Message}";
         }
     }
+
+    private static void LoadBuildGameFiles(IEnumerable<LocalBuildGameEditor> editors, LocalEngineBuild? build)
+    {
+        foreach (var editor in editors)
+        {
+            var files = build?.GetGameFiles(editor.GameId);
+            editor.GamedataPath = files?.GamedataPath ?? "";
+            editor.FsConfigPath = files?.FsConfigPath ?? "";
+        }
+    }
+
+    private static string? ValidateBuildPaths(string binaries, IEnumerable<LocalBuildGameEditor> editors)
+    {
+        var executable = LocalBuildImportService.UniversalExecutable;
+        if (binaries.Length == 0 || LocalBuildImportService.FindUniversalBinaries(binaries) is null)
+            return $"Укажите папку, где находится {executable}";
+        foreach (var editor in editors)
+        {
+            var gamedata = editor.GamedataPath.Trim();
+            var config = editor.FsConfigPath.Trim();
+            if (gamedata.Length > 0 && !Directory.Exists(gamedata))
+                return $"{editor.Name} · Папка геймдаты не найдена";
+            if (config.Length > 0 && !Directory.Exists(config)
+                && !(File.Exists(config) && config.EndsWith(".ltx", StringComparison.OrdinalIgnoreCase)))
+                return $"{editor.Name} · Файл или папка LTX не найдены";
+        }
+        return null;
+    }
+
+    private static Dictionary<string, LocalEngineGameFiles> CollectBuildGameFiles(IEnumerable<LocalBuildGameEditor> editors)
+        => editors.ToDictionary(editor => editor.GameId, editor => new LocalEngineGameFiles(
+            FullPathOrEmpty(editor.GamedataPath), FullPathOrEmpty(editor.FsConfigPath)));
+
+    private static string FullPathOrEmpty(string path)
+        => string.IsNullOrWhiteSpace(path) ? "" : Path.GetFullPath(path.Trim());
 
     private void PersistBuild(LocalEngineBuild build)
     {
@@ -172,7 +200,6 @@ public partial class MainWindowViewModel
     private void NotifyBuildsChanged()
     {
         OnPropertyChanged(nameof(HasNoBuilds));
-        NotifyAvailableLocalBuildsChanged();
         RebuildEngineChoices();
         RebuildCatalog();
     }

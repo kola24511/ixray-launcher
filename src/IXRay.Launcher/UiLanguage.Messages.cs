@@ -124,7 +124,6 @@ public sealed partial class UiLanguage
         ("Папка оригинальной игры пересекается с каталогом данных лаунчера", "The original game folder overlaps the launcher data directory"),
         ("Рабочая папка игры не должна быть внешней ссылкой", "The game working folder must not be an external link"),
         ("В выбранной сборке отсутствует xrEngine.exe", "xrEngine.exe is missing from the selected build"),
-        ("В сборке отсутствует fsgame.ltx. Укажите файл LTX в настройках локальной сборки.", "fsgame.ltx is missing from the build. Select an LTX file in the local build settings."),
         ("Геймдата не найдена", "Game data not found"),
         ("В выбранной папке не найдены каталоги игровых архивов ЗП", "The selected folder does not contain the Call of Pripyat game archive directories"),
         ("В fsgame.ltx отсутствуют обязательные пути геймдаты или пользовательских данных", "fsgame.ltx is missing the required game data or user data paths"),
@@ -233,5 +232,12 @@ public sealed partial class UiLanguage
         ("так как этот файл занят другим процессом", "because another process is using it"),
         ("Недостаточно места на диске", "There is not enough space on the disk"),
         ("Недостаточно места на устройстве", "There is not enough space on the device"),
+        ("В сборке отсутствует fsgame.ltx. Укажите файл LTX в настройках локальной сборки.", "fsgame.ltx is missing from the build. Select an LTX file in the local build settings."),
+        ("Лаунчер пока не поддерживает запуск этой игры", "Launching this game is not supported yet"),
+        ("В выбранной папке не найдены игровые архивы", "No game archives found in the selected folder"),
+        ("Не найден подходящий релиз движка для этой игры", "No compatible engine release found for this game"),
+        ("Для этой игры нет доступных версий движка.", "No engine versions available for this game."),
+        ("Настройки сборки", "Build settings"),
+        ("Добавьте локальную сборку в разделе «Движки»", "Add a local build in the Engines section"),
     ];
 }

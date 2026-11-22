@@ -75,17 +75,31 @@ public sealed class ProfileSettingsTests : IDisposable
 
         viewModel.OpenProfileSettingsCommand.Execute(null);
         viewModel.OpenLocalBuildImportCommand.Execute(null);
-        await viewModel.ImportLocalBuildCommand.ExecuteAsync(beta);
+        Assert.False(viewModel.IsLocalBuildImportOpen);
+
+        viewModel.DeveloperMode = true;
+        viewModel.SelectSettingsSectionCommand.Execute("Движки");
+        viewModel.OpenLocalBuildImportCommand.Execute(null);
+        Assert.True(viewModel.IsLocalBuildImportOpen);
+        await viewModel.ImportLocalBuildCommand.ExecuteAsync(new EngineImportRequest(beta));
         Assert.True(viewModel.HasLocalBuildDraft);
         Assert.Equal(binaries, viewModel.ImportBuildBinariesPath);
-        viewModel.ImportBuildFsConfigPath = configs;
+        viewModel.ImportBuildGames.Single(game => game.GameId == "cop").FsConfigPath = configs;
         viewModel.SaveImportedBuildCommand.Execute(null);
         Assert.False(viewModel.IsLocalBuildImportOpen);
 
         var build = Assert.Single(store.LoadBuilds());
-        Assert.Equal(configs, build.FsConfigPath);
+        Assert.Equal(configs, build.GetGameFiles("cop")?.FsConfigPath);
+        Assert.Equal("", build.GetGameFiles("cs")?.FsConfigPath);
+        Assert.NotNull(build.GetGameFiles("soc"));
         Assert.Equal("d1.4", build.Version);
-        Assert.Equal($"local:{build.Id}", viewModel.SelectedEngineChoice);
+        Assert.True(viewModel.IsBuildListVisible);
+        Assert.Equal(build.Id, Assert.Single(viewModel.Builds).Id);
+        Assert.Empty(Assert.Single(store.Load()).BuildId);
+
+        viewModel.OpenProfileSettingsCommand.Execute(null);
+        Assert.Contains(viewModel.EngineChoices, choice => choice.Id == $"local:{build.Id}");
+        viewModel.SelectedEngineChoice = $"local:{build.Id}";
         viewModel.SaveProfileCommand.Execute(null);
         Assert.Equal(build.Id, Assert.Single(store.Load()).BuildId);
         Assert.Contains("d1.4", viewModel.ActiveEngineLabel);
@@ -98,10 +112,8 @@ public sealed class ProfileSettingsTests : IDisposable
         restarted.ClearProfileBuildCommand.Execute(null);
         restarted.SaveProfileCommand.Execute(null);
         restarted.OpenProfileSettingsCommand.Execute(null);
-        Assert.DoesNotContain(restarted.EngineChoices, choice => choice.Id == $"local:{build.Id}");
-        restarted.OpenLocalBuildImportCommand.Execute(null);
-        restarted.LocalBuildToUse = Assert.Single(restarted.AvailableLocalBuilds);
-        restarted.UseLocalBuildCommand.Execute(null);
+        Assert.Contains(restarted.EngineChoices, choice => choice.Id == $"local:{build.Id}");
+        restarted.SelectedEngineChoice = $"local:{build.Id}";
         Assert.Equal($"local:{build.Id}", restarted.SelectedEngineChoice);
 
         restarted.NewProfileCommand.Execute(null);
@@ -109,11 +121,71 @@ public sealed class ProfileSettingsTests : IDisposable
     }
 
     [Fact]
-    public void ProfileWithoutAReleaseOffersLocalImportAndShowsTheSelectedLocalEngine()
+    public void BuildSettingsReturnToTheListAndDiscardUnsavedEdits()
+    {
+        var store = new ProfileStore(root);
+        store.SaveBuilds([new LocalEngineBuild { Id = "beta", Name = "Beta", Version = "b1.4" }]);
+        var viewModel = new MainWindowViewModel(store) { DeveloperMode = true };
+        viewModel.OpenSettingsCommand.Execute(null);
+        viewModel.SelectSettingsSectionCommand.Execute("Движки");
+
+        var build = Assert.Single(viewModel.Builds);
+        viewModel.EditBuildCommand.Execute(build);
+        Assert.Same(build, viewModel.SelectedEngineBuild);
+        Assert.False(viewModel.IsBuildListVisible);
+        viewModel.BuildName = "Unsaved";
+
+        viewModel.SelectSettingsSectionCommand.Execute("Движки");
+        Assert.Null(viewModel.SelectedEngineBuild);
+        Assert.True(viewModel.IsBuildListVisible);
+        viewModel.EditBuildCommand.Execute(build);
+        Assert.Equal("Beta", viewModel.BuildName);
+        viewModel.CloseSettingsCommand.Execute(null);
+        Assert.Null(viewModel.SelectedEngineBuild);
+    }
+
+    [Fact]
+    public void ManualSharedBuildCanBeAssignedToAllThreeGames()
+    {
+        var store = new ProfileStore(root);
+        store.Save(LocalEngineBuild.SupportedGameIds.Select(gameId => new GameProfile { Id = gameId, GameId = gameId, Name = gameId }));
+        var viewModel = new MainWindowViewModel(store);
+        viewModel.DeveloperMode = true;
+        viewModel.NewBuildCommand.Execute(null);
+        viewModel.BuildName = "Shared beta";
+        viewModel.BuildVersion = "b1.4";
+        var binaries = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName;
+        File.WriteAllText(Path.Combine(binaries, "xrEngine.exe"), "shared binary");
+        viewModel.BinariesPath = binaries;
+
+        foreach (var editor in viewModel.BuildGames)
+        {
+            editor.GamedataPath = Directory.CreateDirectory(Path.Combine(root, $"gamedata_{editor.GameId}")).FullName;
+            editor.FsConfigPath = Path.Combine(root, $"fsgame_{editor.GameId}.ltx");
+            File.WriteAllText(editor.FsConfigPath, editor.GameId);
+        }
+        viewModel.SaveBuildCommand.Execute(null);
+
+        var build = Assert.Single(store.LoadBuilds());
+        Assert.Equal(binaries, build.BinariesPath);
+        foreach (var gameId in LocalEngineBuild.SupportedGameIds)
+        {
+            var files = Assert.IsType<LocalEngineGameFiles>(build.GetGameFiles(gameId));
+            Assert.Equal(gameId, File.ReadAllText(files.FsConfigPath));
+            Assert.Equal($"gamedata_{gameId}", Path.GetFileName(files.GamedataPath));
+            viewModel.EditProfileCommand.Execute(viewModel.Profiles.Single(profile => profile.GameId == gameId));
+            var choice = Assert.Single(viewModel.EngineChoices, item => item.Id == $"local:{build.Id}");
+            viewModel.SelectedEngineChoice = choice.Id;
+            viewModel.SaveProfileCommand.Execute(null);
+        }
+        Assert.All(store.Load(), profile => Assert.Equal(build.Id, profile.BuildId));
+    }
+
+    [Fact]
+    public void ProfileWithoutAReleaseShowsOnlyTheEmptyState()
     {
         var store = new ProfileStore(root);
         store.Save([new GameProfile { Id = "cs", GameId = "cs", Name = "Чистое Небо", CreatedFromManifest = true }]);
-        store.SaveBuilds([new LocalEngineBuild { Id = "local-cs", GameId = "cs", Name = "Локальная сборка", Version = "d1.4" }]);
         var viewModel = new MainWindowViewModel(store);
 
         viewModel.OpenProfileSettingsCommand.Execute(null);
@@ -121,10 +193,7 @@ public sealed class ProfileSettingsTests : IDisposable
         Assert.Equal("Нет подходящих релизов", viewModel.ProfileEngineEmptyText);
 
         viewModel.OpenLocalBuildImportCommand.Execute(null);
-        viewModel.LocalBuildToUse = Assert.Single(viewModel.AvailableLocalBuilds);
-        viewModel.UseLocalBuildCommand.Execute(null);
-        Assert.True(viewModel.HasProfileEngineChoices);
-        Assert.Equal("local:local-cs", viewModel.SelectedEngineChoice);
+        Assert.False(viewModel.IsLocalBuildImportOpen);
     }
 
     [Fact]

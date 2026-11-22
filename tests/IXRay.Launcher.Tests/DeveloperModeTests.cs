@@ -44,7 +44,7 @@ public sealed class DeveloperModeTests : IDisposable
         var viewModel = new MainWindowViewModel(store);
         viewModel.OpenProfileSettingsCommand.Execute(null);
         Assert.Contains(viewModel.EngineChoices, choice => choice.Id == "local:assigned");
-        Assert.DoesNotContain(viewModel.EngineChoices, choice => choice.Id == "local:other");
+        Assert.Contains(viewModel.EngineChoices, choice => choice.Id == "local:other");
         Assert.Contains("d1.4", viewModel.ActiveEngineLabel);
 
         viewModel.ProfileName = "Renamed";

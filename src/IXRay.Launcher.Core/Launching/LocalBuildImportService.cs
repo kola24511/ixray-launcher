@@ -7,7 +7,7 @@ public sealed class LocalBuildImportService(string dataDirectory)
 {
     private readonly ManagedFiles files = new(dataDirectory);
 
-    public async Task<LocalBuildDraft> ImportAsync(string source, string gameId,
+    public async Task<LocalBuildDraft> ImportAsync(string source,
         IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -38,17 +38,17 @@ public sealed class LocalBuildImportService(string dataDirectory)
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            root = FindBuildRoot(root, gameId);
+            root = FindBuildRoot(root);
             var version = Regex.Match(name, @"\d+\.\d+(?:\.\d+){0,2}").Value;
             var build = new LocalEngineBuild
             {
                 Id = id.ToString("N"),
                 Name = name,
                 Version = version.Length == 0 ? "" : "d" + version,
-                GameId = gameId,
-                BinariesPath = FindBinaries(root, gameId) ?? "",
-                GamedataPath = ExistingDirectory(root, "gamedata_" + gameId, "gamedata") ?? "",
-                FsConfigPath = FindConfig(root) ?? ""
+                BinariesPath = FindUniversalBinaries(root) ?? "",
+                GameFiles = LocalEngineBuild.SupportedGameIds.ToDictionary(game => game, game => new LocalEngineGameFiles(
+                    ExistingDirectory(root, "gamedata_" + game) ?? (game == "cop" ? ExistingDirectory(root, "gamedata") : null) ?? "",
+                    FindConfig(root, game) ?? ""))
             };
             return new(build, isFolder ? null : id);
         }
@@ -64,23 +64,31 @@ public sealed class LocalBuildImportService(string dataDirectory)
         if (draft.ArchiveId is { } id) DeleteImport(id);
     }
 
-    public static string ExecutableName(string gameId) => gameId == "soc" ? "XR_3DA.exe" : "xrEngine.exe";
+    public const string UniversalExecutable = "xrEngine.exe";
+
+    public static string? FindUniversalBinaries(string root) => FindBinaries(root, "cop");
+
+    internal static string ExecutableName(string directory, string gameId)
+        => gameId == "soc" && !File.Exists(Path.Combine(directory, UniversalExecutable)) ? "XR_3DA.exe" : UniversalExecutable;
 
     internal static string? FindBinaries(string root, string gameId)
     {
-        var executable = ExecutableName(gameId);
         return new[] { Path.Combine(root, "bin"), Path.Combine(root, "bins"), root }
-            .FirstOrDefault(path => File.Exists(Path.Combine(path, executable)));
+            .FirstOrDefault(path => File.Exists(Path.Combine(path, ExecutableName(path, gameId))));
     }
 
-    internal static string? FindConfig(string root)
-        => new[] { "fsgame.ltx", "fs.ltx" }.Select(name => Path.Combine(root, name)).FirstOrDefault(File.Exists);
+    internal static string? FindConfig(string root, string? gameId = null)
+    {
+        var gameConfig = gameId is null ? null : Path.Combine(root, $"fsgame_{gameId}.ltx");
+        return File.Exists(gameConfig) ? gameConfig
+            : new[] { "fsgame.ltx", "fs.ltx" }.Select(name => Path.Combine(root, name)).FirstOrDefault(File.Exists);
+    }
 
-    private static string FindBuildRoot(string root, string gameId)
+    private static string FindBuildRoot(string root)
     {
         var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
-        while (FindBinaries(root, gameId) is null && FindConfig(root) is null
-               && ExistingDirectory(root, "gamedata_" + gameId, "gamedata") is null)
+        while (FindBinaries(root, "cop") is null && FindConfig(root) is null
+               && !LocalEngineBuild.SupportedGameIds.Any(game => ExistingDirectory(root, "gamedata_" + game, "gamedata") is not null))
         {
             var children = Directory.EnumerateDirectories(root, "*", options).Take(2).ToArray();
             if (children.Length != 1) break;

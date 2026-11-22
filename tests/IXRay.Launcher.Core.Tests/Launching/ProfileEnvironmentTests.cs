@@ -151,27 +151,69 @@ public sealed class ProfileEnvironmentTests : IDisposable
         }
 
         var importer = new LocalBuildImportService(Data);
-        var draft = await importer.ImportAsync(input, "cop");
+        var draft = await importer.ImportAsync(input);
         var build = draft.Build;
         Assert.Equal("d1.4", build.Version);
         Assert.Equal("bins", Path.GetFileName(build.BinariesPath));
-        Assert.Equal("gamedata_cop", Path.GetFileName(build.GamedataPath));
-        Assert.Equal("fs.ltx", Path.GetFileName(build.FsConfigPath));
-        var originalConfig = File.ReadAllText(build.FsConfigPath);
+        var copFiles = Assert.IsType<LocalEngineGameFiles>(build.GetGameFiles("cop"));
+        var csFiles = Assert.IsType<LocalEngineGameFiles>(build.GetGameFiles("cs"));
+        Assert.Equal("gamedata_cop", Path.GetFileName(copFiles.GamedataPath));
+        Assert.Equal("gamedata_cs", Path.GetFileName(csFiles.GamedataPath));
+        Assert.NotNull(build.GetGameFiles("soc"));
+        Assert.Equal("fs.ltx", Path.GetFileName(copFiles.FsConfigPath));
+        var originalConfig = File.ReadAllText(copFiles.FsConfigPath);
 
         var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, build.BinariesPath,
-            localBuild: true, fsConfigPath: build.FsConfigPath, buildGamedataPath: build.GamedataPath);
+            localBuild: true, fsConfigPath: copFiles.FsConfigPath, buildGamedataPath: copFiles.GamedataPath);
 
         Assert.Equal("beta", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
         Assert.Equal("cop-beta", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
         Assert.Contains("$beta$", File.ReadAllText(Path.Combine(runtime, "fsgame.ltx")));
         Assert.Equal("steam-engine", File.ReadAllText(Path.Combine(Game, "bin", "xrEngine.exe")));
         Assert.Equal("steam-fs", File.ReadAllText(Path.Combine(Game, "fsgame.ltx")));
-        Assert.Equal(originalConfig, File.ReadAllText(build.FsConfigPath));
+        Assert.Equal(originalConfig, File.ReadAllText(copFiles.FsConfigPath));
 
         importer.Discard(draft);
         Assert.True(Directory.Exists(extractedSource));
         Assert.Equal(format == "folder", Directory.Exists(build.BinariesPath));
+    }
+
+    [Fact]
+    public async Task PreparesClearSkyUsingItsBuildGamedataAndGameConfig()
+    {
+        Populate();
+        var profile = new GameProfile { Id = "cs", GameId = "cs", GamePath = Game, GamedataPath = "gamedata_cs" };
+        var variant = Path.Combine(Engine, "gamedata_cs");
+        Write(Path.Combine(variant, "test.ltx"), "cs-beta");
+        var sdkConfig = Path.Combine(Engine, "fs.ltx");
+        Write(sdkConfig, FsConfig + "$sdk_root$ = false|false|$fs_root$");
+        File.AppendAllText(Path.Combine(Engine, "fsgame.ltx"), "$arch_dir_resources$ = false|false|$fs_root$|resources");
+
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine, true, sdkConfig,
+            buildGamedataPath: variant);
+
+        Assert.Equal("cs-beta", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
+        Assert.Contains("$arch_dir_resources$", File.ReadAllText(Path.Combine(runtime, "fsgame.ltx")));
+        Assert.Equal("steam-data", File.ReadAllText(Path.Combine(runtime, "resources", "base.db0")));
+        Assert.Equal("steam-fs", File.ReadAllText(Path.Combine(Game, "fsgame.ltx")));
+    }
+
+    [Fact]
+    public async Task SharedEnginePreparesShadowOfChernobylWithLooseArchives()
+    {
+        Write(Path.Combine(Game, "gamedata.db0"), "soc-archive");
+        Write(Path.Combine(Engine, "bin", "xrEngine.exe"), "universal-engine");
+        Write(Path.Combine(Engine, "gamedata_soc", "test.ltx"), "soc-data");
+        Write(Path.Combine(Engine, "fsgame_soc.ltx"), FsConfig + "$soc$ = false|false|$fs_root$");
+        var profile = new GameProfile { Id = "soc", GameId = "soc", GamePath = Game, GamedataPath = "old-path" };
+
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine, localBuild: true,
+            buildGamedataPath: Path.Combine(Engine, "gamedata_soc"), preferBuildGamedata: true);
+
+        Assert.Equal("universal-engine", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
+        Assert.Equal("soc-data", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
+        Assert.Equal("soc-archive", File.ReadAllText(Path.Combine(runtime, "gamedata.db0")));
+        Assert.Contains("$soc$", File.ReadAllText(Path.Combine(runtime, "fsgame.ltx")));
     }
 
     [Fact]

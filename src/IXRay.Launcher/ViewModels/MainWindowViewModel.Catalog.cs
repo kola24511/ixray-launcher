@@ -111,12 +111,10 @@ public partial class MainWindowViewModel
             {
                 repository = snapshot;
                 var profileGame = GameId;
-                var buildGame = BuildGameId;
                 Games.Clear();
                 foreach (var platform in snapshot.Platforms.Platforms) Games.Add(platform);
                 AddStoredGames();
                 GameId = profileGame;
-                BuildGameId = buildGame;
                 SynchronizeManifestProfiles(snapshot);
                 OnPropertyChanged(nameof(ActiveProfileDescription));
                 RebuildCatalog();
@@ -158,7 +156,7 @@ public partial class MainWindowViewModel
 
     private void AddStoredGames()
     {
-        foreach (var gameId in Profiles.Select(profile => profile.GameId).Concat(Builds.Select(build => build.GameId)).Distinct())
+        foreach (var gameId in Profiles.Select(profile => profile.GameId).Concat(Builds.SelectMany(build => build.GameFiles?.Keys.AsEnumerable() ?? new[] { build.GameId })).Distinct())
         {
             if (!Games.Any(game => game.Id == gameId))
                 Games.Add(new PlatformInfo { Id = gameId, Name = gameId, Status = "unlisted" });

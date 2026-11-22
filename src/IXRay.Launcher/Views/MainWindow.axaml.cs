@@ -89,7 +89,7 @@ public partial class MainWindow : Window
 
     private async void BrowseFolder(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not MainWindowViewModel viewModel || sender is not Button { Tag: string field }) return;
+        if (DataContext is not MainWindowViewModel viewModel || sender is not Button { Tag: string field } button) return;
         try
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
@@ -97,10 +97,10 @@ public partial class MainWindow : Window
                 Title = UiLanguage.Current.Translate(field switch
                 {
                     "GamePath" => "Папка установленной игры",
-                    "BuildGamedataPath" or "ImportBuildGamedataPath" => "Папка геймдаты",
+                    "GameFilesGamedata" => "Папка геймдаты",
                     "BinariesPath" or "ImportBuildBinariesPath" => "Папка бинарников движка",
                     "ImportBuildSource" => "Папка локальной сборки",
-                    "FsConfigPath" => "Папка LTX",
+                    "GameFilesLtx" => "Папка LTX",
                     _ => "Выберите папку"
                 }),
                 AllowMultiple = false
@@ -110,11 +110,10 @@ public partial class MainWindow : Window
             {
                 case "GamePath": viewModel.GamePath = path; break;
                 case "BinariesPath": viewModel.BinariesPath = path; break;
-                case "FsConfigPath": viewModel.FsConfigPath = path; break;
-                case "BuildGamedataPath": viewModel.BuildGamedataPath = path; break;
+                case "GameFilesLtx" when button.DataContext is LocalBuildGameEditor game: game.FsConfigPath = path; break;
+                case "GameFilesGamedata" when button.DataContext is LocalBuildGameEditor gameData: gameData.GamedataPath = path; break;
                 case "ImportBuildBinariesPath": viewModel.ImportBuildBinariesPath = path; break;
-                case "ImportBuildGamedataPath": viewModel.ImportBuildGamedataPath = path; break;
-                case "ImportBuildSource": await viewModel.ImportLocalBuildCommand.ExecuteAsync(path); break;
+                case "ImportBuildSource": await viewModel.ImportLocalBuildCommand.ExecuteAsync(new EngineImportRequest(path)); break;
             }
         }
         catch (Exception exception)
@@ -127,7 +126,7 @@ public partial class MainWindow : Window
 
     private async void PickBuildFile(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not MainWindowViewModel viewModel || sender is not Button { Tag: string field }) return;
+        if (DataContext is not MainWindowViewModel viewModel || sender is not Button { Tag: string field } button) return;
         var archive = field == "Archive";
         try
         {
@@ -141,9 +140,8 @@ public partial class MainWindow : Window
             });
             if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
 
-            if (archive) await viewModel.ImportLocalBuildCommand.ExecuteAsync(path);
-            else if (field == "FsConfigPath") viewModel.FsConfigPath = path;
-            else viewModel.ImportBuildFsConfigPath = path;
+            if (archive) await viewModel.ImportLocalBuildCommand.ExecuteAsync(new EngineImportRequest(path));
+            else if (button.DataContext is LocalBuildGameEditor game) game.FsConfigPath = path;
         }
         catch (Exception exception)
         {

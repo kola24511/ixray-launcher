@@ -527,5 +527,12 @@ public sealed partial class UiLanguage
         (null, "Версии движка загружены, кэш не сохранён", "Engine versions loaded but could not be cached"),
         (null, "страница релизов GitHub", "GitHub releases page"),
         (null, "Копирование", "Copying"),
+        ("AddBuildManually", "Добавить вручную", "Add manually"),
+        ("ImportEngineBuild", "Импортировать сборку", "Import build"),
+        (null, "Сначала выберите игру для сборки", "Choose a game for the build first"),
+        (null, "Добавьте сборку в разделе «Движки»", "Add a build in the Engines section"),
+        (null, "Выберите локальную сборку из раздела «Движки»", "Select a local build from the Engines section"),
+        ("SharedBinariesFolder", "Общая папка бинарников", "Shared binaries folder"),
+        ("AutomaticGameFiles", "Определить автоматически", "Detect automatically"),
     ];
 }

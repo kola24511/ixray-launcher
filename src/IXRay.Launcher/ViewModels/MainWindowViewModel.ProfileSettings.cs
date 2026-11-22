@@ -61,7 +61,6 @@ public partial class MainWindowViewModel
 
     private void OpenProfileEditor(GameProfile? profile)
     {
-        CloseLocalBuildImport();
         IsProfileEditorOpen = false;
         SelectedSettingsSection = "Профили";
         EditingProfile = profile;
@@ -81,7 +80,6 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void CloseProfileEditor()
     {
-        CloseLocalBuildImport();
         var wasOpen = IsProfileEditorOpen;
         IsProfileEditorOpen = false;
         EditingProfile = null;
@@ -125,7 +123,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void SaveProfile()
     {
-        if (!IsProfileEditorOpen || IsLocalBuildImportOpen) return;
+        if (!IsProfileEditorOpen) return;
         ProfileEditorError = "";
         var existing = EditingProfile;
         if (loadFailed) { ProfileEditorError = "Сначала устраните ошибку чтения профилей"; return; }
@@ -138,10 +136,10 @@ public partial class MainWindowViewModel
         }
         if (RequiresLocalProfileBuild && string.IsNullOrEmpty(ProfileBuildId))
         {
-            ProfileEditorError = "Выберите или импортируйте локальную сборку";
+            ProfileEditorError = "Выберите локальную сборку из раздела «Движки»";
             return;
         }
-        if (!string.IsNullOrEmpty(ProfileBuildId) && !Builds.Any(build => build.Id == ProfileBuildId && build.GameId == GameId))
+        if (!string.IsNullOrEmpty(ProfileBuildId) && !Builds.Any(build => build.Id == ProfileBuildId && build.GetGameFiles(GameId) is not null))
         {
             ProfileEditorError = "Выберите сборку для этой игры или сбросьте выбор сборки";
             return;

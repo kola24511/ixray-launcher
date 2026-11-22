@@ -23,7 +23,7 @@ public partial class MainWindowViewModel
     private bool rebuildingEngineChoices;
     public ObservableCollection<EngineChoice> EngineChoices { get; } = [];
     public bool HasProfileEngineChoices => EngineChoices.Any(choice => choice.Id != "auto");
-    public string ProfileEngineEmptyText => RequiresLocalProfileBuild ? "Добавьте локальную сборку"
+    public string ProfileEngineEmptyText => RequiresLocalProfileBuild ? "Добавьте сборку в разделе «Движки»"
         : IsCatalogLoading ? "Загрузка релизов…"
         : "Нет подходящих релизов";
     [ObservableProperty] private string selectedEngineChoice = "auto";
@@ -44,7 +44,7 @@ public partial class MainWindowViewModel
                 IsCurrent = string.IsNullOrEmpty(profile.BuildId)
                     && string.Equals(choice.Id, profile.EngineVersionPreference, StringComparison.OrdinalIgnoreCase)
             });
-            var local = Builds.Where(build => build.GameId == profile.GameId)
+            var local = Builds.Where(build => build.GetGameFiles(profile.GameId) is not null)
                 .Select(build => GetLocalEngineChoice(build, build.Id == profile.BuildId));
             return official.Concat(local).ToArray();
         }
@@ -71,7 +71,7 @@ public partial class MainWindowViewModel
     public string QuickEngineVersionsEmptyText => SelectedProfile is null ? "Выберите профиль"
         : IsActionsProfile ? "За этим профилем закреплена сохранённая сборка."
         : IsCatalogLoading ? "Загрузка релизов…"
-        : "Для этой игры нет доступных релизов.";
+        : "Для этой игры нет доступных версий движка.";
 
     public bool CanChangeProfileEngine => !loadFailed && SelectedProfile is { ActionsEngine: null }
         && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsCatalogLoading;
@@ -117,8 +117,6 @@ public partial class MainWindowViewModel
 
     partial void OnGameIdChanged(string value)
     {
-        CloseLocalBuildImport();
-        NotifyAvailableLocalBuildsChanged();
         if (RequiresLocalProfileBuild) SelectedEngineChoice = "";
         RebuildEngineChoices();
     }
@@ -145,10 +143,12 @@ public partial class MainWindowViewModel
         {
             EngineChoices.Clear();
             if (!RequiresLocalProfileBuild)
+            {
                 foreach (var release in GetOfficialEngineChoices(GameId)) EngineChoices.Add(release);
-            foreach (var build in Builds.Where(build => build.GameId == GameId
-                         && (RequiresLocalProfileBuild || DeveloperMode || build.Id == ProfileBuildId)))
-                EngineChoices.Add(new("local:" + build.Id, $"Локальная · {build.Name} · {build.Version}"));
+            }
+            foreach (var build in Builds.Where(build => build.GetGameFiles(GameId) is not null
+                         && (IsProfileEditorOpen || DeveloperMode || build.Id == ProfileBuildId)))
+                EngineChoices.Add(GetLocalEngineChoice(build));
             if (!EngineChoices.Any(choice => choice.Id == selection))
             {
                 if (RequiresLocalProfileBuild) selection = fallback;
@@ -177,7 +177,7 @@ public partial class MainWindowViewModel
         => new("local:" + build.Id, $"Локальная · {build.Name} · {build.Version}", isCurrent);
 
     private LocalEngineBuild? FindLocalEngine(GameProfile profile)
-        => Builds.FirstOrDefault(build => build.Id == profile.BuildId && build.GameId == profile.GameId);
+        => Builds.FirstOrDefault(build => build.Id == profile.BuildId && build.GetGameFiles(profile.GameId) is not null);
 
     private EngineRelease? ResolveProfileRelease(GameProfile profile)
     {
