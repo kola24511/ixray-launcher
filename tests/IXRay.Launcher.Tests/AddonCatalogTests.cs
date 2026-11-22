@@ -141,7 +141,20 @@ public sealed class AddonCatalogTests : IDisposable
 
         var vm = new MainWindowViewModel(store, http, http);
         await vm.RefreshCatalogCommand.ExecuteAsync(null);
-        Assert.Equal(new[] { "auto", "r1.3.6", "r1.3.1" }, vm.QuickEngineVersions.Select(item => item.Id));
+        Assert.Equal(new[] { "auto", "r1.3.6", "r1.3.1", "local:local-engine" }, vm.QuickEngineVersions.Select(item => item.Id));
+
+        Assert.Equal("auto", Assert.Single(vm.QuickEngineStandaloneChoices).Id);
+        Assert.Collection(vm.QuickEngineVersionGroups, group =>
+        {
+            Assert.Equal("1.3", group.Title);
+            Assert.Equal(new[] { "r1.3.6", "r1.3.1" }, group.Choices.Select(choice => choice.Id));
+            Assert.False(group.IsCurrent);
+        }, group =>
+        {
+            Assert.Equal("Локальные сборки", group.Title);
+            Assert.Equal("local:local-engine", Assert.Single(group.Choices).Id);
+            Assert.True(group.IsCurrent);
+        });
 
         vm.SelectProfileReleaseCommand.Execute("r1.4");
         Assert.Equal(local.Id, vm.SelectedProfile?.BuildId);

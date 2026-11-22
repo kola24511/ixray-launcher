@@ -12,6 +12,11 @@ namespace IXRay.Launcher.ViewModels;
 
 public sealed record EngineChoice(string Id, string Label, bool IsCurrent = false);
 
+public sealed record EngineVersionGroup(string Title, IReadOnlyList<EngineChoice> Choices, bool InitiallyExpanded)
+{
+    public bool IsCurrent => Choices.Any(choice => choice.IsCurrent);
+}
+
 public partial class MainWindowViewModel
 {
     private IReadOnlyList<EngineRelease> engineReleases = [];
@@ -34,12 +39,31 @@ public partial class MainWindowViewModel
         {
             if (SelectedProfile is not { ActionsEngine: null } profile) return [];
             var choices = GetOfficialEngineChoices(profile.GameId);
-            if (choices.Count < 2) return [];
-            return choices.Select(choice => choice with
+            IEnumerable<EngineChoice> official = choices.Count < 2 ? [] : choices.Select(choice => choice with
             {
                 IsCurrent = string.IsNullOrEmpty(profile.BuildId)
                     && string.Equals(choice.Id, profile.EngineVersionPreference, StringComparison.OrdinalIgnoreCase)
-            }).ToArray();
+            });
+            var local = Builds.Where(build => build.GameId == profile.GameId)
+                .Select(build => GetLocalEngineChoice(build, build.Id == profile.BuildId));
+            return official.Concat(local).ToArray();
+        }
+    }
+
+    public IReadOnlyList<EngineChoice> QuickEngineStandaloneChoices
+        => QuickEngineVersions.Where(choice => choice.Id is "auto" or "none").ToArray();
+
+    public IReadOnlyList<EngineVersionGroup> QuickEngineVersionGroups
+    {
+        get
+        {
+            var choices = QuickEngineVersions.Where(choice => choice.Id is not ("auto" or "none")).ToArray();
+            var hasCurrent = choices.Any(choice => choice.IsCurrent);
+            return choices.GroupBy(choice => choice.Id.StartsWith("local:", StringComparison.Ordinal)
+                    ? "Локальные сборки" : Version.Parse(choice.Id[1..]).ToString(2))
+                .Select((group, index) => new EngineVersionGroup(group.Key, group.ToArray(),
+                    group.Any(choice => choice.IsCurrent) || (!hasCurrent && index == 0)))
+                .ToArray();
         }
     }
 
@@ -61,7 +85,8 @@ public partial class MainWindowViewModel
         var index = Profiles.IndexOf(profile);
         if (index < 0) return;
 
-        var updated = profile.WithOfficialEngine(choice.Id);
+        var updated = choice.Id.StartsWith("local:", StringComparison.Ordinal)
+            ? profile.WithLocalEngine(choice.Id[6..]) : profile.WithOfficialEngine(choice.Id);
         try
         {
             store.Save(Profiles.Select(item => item == profile ? updated : item));
@@ -140,11 +165,16 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(ProfileEngineEmptyText));
         OnPropertyChanged(nameof(ActiveEngineLabel));
         OnPropertyChanged(nameof(QuickEngineVersions));
+        OnPropertyChanged(nameof(QuickEngineStandaloneChoices));
+        OnPropertyChanged(nameof(QuickEngineVersionGroups));
         OnPropertyChanged(nameof(HasQuickEngineVersions));
         OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
         OnPropertyChanged(nameof(LaunchButtonText));
         LaunchProfileCommand.NotifyCanExecuteChanged();
     }
+
+    private static EngineChoice GetLocalEngineChoice(LocalEngineBuild build, bool isCurrent = false)
+        => new("local:" + build.Id, $"Локальная · {build.Name} · {build.Version}", isCurrent);
 
     private LocalEngineBuild? FindLocalEngine(GameProfile profile)
         => Builds.FirstOrDefault(build => build.Id == profile.BuildId && build.GameId == profile.GameId);

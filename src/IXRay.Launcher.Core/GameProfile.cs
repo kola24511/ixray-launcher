@@ -16,6 +16,13 @@ public sealed class GameProfile
     public ActionsEngineBuild? ActionsEngine { get; set; }
     public string DisplayName => Name;
 
+    public GameProfile WithLocalEngine(string buildId)
+    {
+        var profile = (GameProfile)MemberwiseClone();
+        profile.BuildId = buildId;
+        return profile;
+    }
+
     public GameProfile WithOfficialEngine(string preference)
     {
         var profile = (GameProfile)MemberwiseClone();

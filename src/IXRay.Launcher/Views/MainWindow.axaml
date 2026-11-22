@@ -8,6 +8,18 @@
         Title="IX-Ray Launcher" Width="1280" Height="780" MinWidth="1000" MinHeight="680"
         Icon="/Assets/app.ico" WindowDecorations="None"
         Background="#141517" Foreground="#E7E8EA">
+    <Window.Resources>
+        <DataTemplate x:Key="QuickEngineVersionButton" x:DataType="vm:EngineChoice">
+            <Button Classes="engineVersion" Classes.selected="{Binding IsCurrent}" Margin="0,0,0,4"
+                    HorizontalAlignment="Stretch" Click="OnSelectProfileRelease" ToolTip.Tip="{loc:L Path=Label}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBlock Text="{loc:L Path=Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="✓" Foreground="#D9932F"
+                               IsVisible="{Binding IsCurrent}" VerticalAlignment="Center"/>
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </Window.Resources>
     <Window.Styles>
         <Style Selector="Button">
             <Setter Property="CornerRadius" Value="0"/>
@@ -182,20 +194,39 @@
                                                 <ScrollViewer MaxHeight="252" IsVisible="{Binding HasQuickEngineVersions}"
                                                               HorizontalScrollBarVisibility="Disabled"
                                                               VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
-                                                    <ItemsControl ItemsSource="{Binding QuickEngineVersions}" IsEnabled="{Binding CanChangeProfileEngine}">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate x:DataType="vm:EngineChoice">
-                                                                <Button Classes="engineVersion" Classes.selected="{Binding IsCurrent}" Margin="0,0,0,4"
-                                                                        HorizontalAlignment="Stretch" Click="OnSelectProfileRelease">
-                                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                                        <TextBlock Text="{loc:L Path=Label}" VerticalAlignment="Center"/>
-                                                                        <TextBlock Grid.Column="1" Text="✓" Foreground="#D9932F"
-                                                                                   IsVisible="{Binding IsCurrent}" VerticalAlignment="Center"/>
-                                                                    </Grid>
-                                                                </Button>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
+                                                    <StackPanel Spacing="4" IsEnabled="{Binding CanChangeProfileEngine}">
+                                                        <ItemsControl ItemsSource="{Binding QuickEngineStandaloneChoices}"
+                                                                      ItemTemplate="{StaticResource QuickEngineVersionButton}"/>
+                                                        <ItemsControl ItemsSource="{Binding QuickEngineVersionGroups}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:EngineVersionGroup">
+                                                                    <Expander IsExpanded="{Binding InitiallyExpanded, Mode=OneWay}"
+                                                                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                                              MinHeight="34" CornerRadius="0" Background="#17191B"
+                                                                              BorderBrush="#2C2F33" Padding="8,4" Margin="0,0,0,4">
+                                                                        <Expander.Resources>
+                                                                            <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#1A1C1F"/>
+                                                                            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="#23262A"/>
+                                                                            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="#2A2D31"/>
+                                                                            <SolidColorBrush x:Key="ExpanderHeaderBackgroundDisabled" Color="#1A1C1F"/>
+                                                                            <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#2C2F33"/>
+                                                                            <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPointerOver" Color="#373B40"/>
+                                                                            <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPressed" Color="#373B40"/>
+                                                                            <SolidColorBrush x:Key="ExpanderHeaderBorderBrushDisabled" Color="#2C2F33"/>
+                                                                        </Expander.Resources>
+                                                                        <Expander.Header>
+                                                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                                <TextBlock Text="{loc:L Path=Title}" FontWeight="SemiBold"/>
+                                                                                <TextBlock Text="✓" Foreground="#D9932F" IsVisible="{Binding IsCurrent}"/>
+                                                                            </StackPanel>
+                                                                        </Expander.Header>
+                                                                        <ItemsControl ItemsSource="{Binding Choices}"
+                                                                                      ItemTemplate="{StaticResource QuickEngineVersionButton}"/>
+                                                                    </Expander>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
                                                 </ScrollViewer>
                                                 <TextBlock Text="{loc:L Path=QuickEngineVersionsEmptyText}" IsVisible="{Binding !HasQuickEngineVersions}"
                                                            Foreground="#A6ADB4" TextWrapping="Wrap"/>
