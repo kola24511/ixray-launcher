@@ -81,7 +81,7 @@ public sealed partial class UiLanguage
         ("FolderWithExeAndDllFilesOrBin", "Папка с exe и dll или с bin/", "Folder with EXE and DLL files or bin/"),
         ("GameInstallationFolder", "Папка установленной игры", "Game installation folder"),
         ("Folder", "Папка…", "Folder…"),
-
+        ("DropAZip7zArchiveOrAddOnFolder", "Перетащите архив ZIP, 7z или папку аддона", "Drop a ZIP, 7z archive or add-on folder"),
         ("Details", "Подробнее", "Details"),
         ("SearchCatalog", "Поиск в каталоге…", "Search catalog…"),
         ("SearchByLogName", "Поиск по имени лога…", "Search by log name…"),
