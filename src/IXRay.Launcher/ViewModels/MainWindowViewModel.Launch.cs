@@ -20,17 +20,17 @@ public partial class MainWindowViewModel
     private bool downloadingEngine;
     private GameSession? runningGame;
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(ClearShaderCacheCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     [NotifyPropertyChangedFor(nameof(LaunchButtonText))]
     private bool isPreparingGame;
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(ClearShaderCacheCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     [NotifyPropertyChangedFor(nameof(LaunchButtonText))]
     private bool isGameRunning;
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(ClearShaderCacheCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
     private bool isClearingShaderCache;
     [ObservableProperty] private string launchMessage = "";
     [ObservableProperty] private double launchPercent;
@@ -42,20 +42,61 @@ public partial class MainWindowViewModel
         {
             if (IsPreparingGame) return downloadingEngine ? "СКАЧИВАНИЕ…" : "ПОДГОТОВКА…";
             if (IsGameRunning) return "ИГРА ЗАПУЩЕНА";
-            return SelectedProfile is { GameId: "cop" } profile
-                && ResolveProfileRelease(profile) is { } release && !enginePackages.IsPrepared(release)
-                ? "СКАЧАТЬ" : "▶  ЗАПУСТИТЬ";
+            if (SelectedProfile is not { } profile || !ProfileEnvironmentService.SupportsGame(profile.GameId))
+                return "▶  ЗАПУСТИТЬ";
+            if (ResolveProfileRelease(profile) is { } release && !enginePackages.IsPrepared(release))
+                return "СКАЧАТЬ";
+            if (NeedsEngineRegistration(profile)) return "ДОБАВИТЬ ДВИЖОК";
+            if (FindLocalEngineWithMissingBinaries(profile) is not null) return "НАСТРОИТЬ ДВИЖОК";
+            if (!HasSelectedEngine(profile) || !Directory.Exists(profile.GamePath)) return "НАСТРОИТЬ ПРОФИЛЬ";
+            return "▶  ЗАПУСТИТЬ";
         }
     }
 
-    private bool CanLaunchProfile(ProfileSaveFile? save) => SelectedProfile is { GameId: "cop" } profile
-        && (save is null || ProfileSaveFiles.Contains(save))
-        && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !IsAddonBusy && !IsClearingShaderCache
-        && (profile.ActionsEngine is not null || FindLocalEngine(profile) is not null || ResolveProfileRelease(profile) is not null);
+    private bool CanRunPrimaryProfileAction() => SelectedProfile is { } profile && ProfileEnvironmentService.SupportsGame(profile.GameId)
+        && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !IsAddonBusy && !IsClearingShaderCache;
+
+    private bool HasSelectedEngine(GameProfile profile)
+        => profile.ActionsEngine is not null || FindLocalEngine(profile) is not null || ResolveProfileRelease(profile) is not null;
+
+    private LocalEngineBuild? FindLocalEngineWithMissingBinaries(GameProfile profile)
+        => profile.ActionsEngine is null && FindLocalEngine(profile) is { } build
+            && (string.IsNullOrWhiteSpace(build.BinariesPath)
+                || LocalBuildImportService.FindBinaries(build.BinariesPath, profile.GameId) is null) ? build : null;
+
+    private bool NeedsEngineRegistration(GameProfile profile)
+        => !HasSelectedEngine(profile) && !Builds.Any(build => build.GetGameFiles(profile.GameId) is not null);
+
+    private bool CanLaunchProfile(ProfileSaveFile? save) => CanRunPrimaryProfileAction()
+        && SelectedProfile is { } profile && HasSelectedEngine(profile)
+        && (save is null || ProfileSaveFiles.Contains(save));
+
+    [RelayCommand(CanExecute = nameof(CanRunPrimaryProfileAction))]
+    private async Task RunPrimaryProfileActionAsync()
+    {
+        if (!CanRunPrimaryProfileAction() || SelectedProfile is not { } profile) return;
+        if (NeedsEngineRegistration(profile))
+        {
+            OpenSettings();
+            if (DeveloperMode) SelectSettingsSection("Движки");
+            Status = DeveloperMode ? "Добавьте локальную сборку в разделе «Движки»"
+                : "Включите режим разработчика, чтобы добавить движок";
+            return;
+        }
+        if (!HasSelectedEngine(profile))
+        {
+            OpenProfileSettings();
+            Status = "Укажите папку игры и выберите сборку движка";
+            return;
+        }
+
+        await LaunchProfileCommand.ExecuteAsync(null);
+    }
 
     partial void OnIsCatalogLoadingChanged(bool value)
     {
         LaunchProfileCommand.NotifyCanExecuteChanged();
+        RunPrimaryProfileActionCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
         RebuildCatalog();
     }
@@ -70,6 +111,16 @@ public partial class MainWindowViewModel
     private async Task LaunchProfileAsync(ProfileSaveFile? save, CancellationToken cancellationToken)
     {
         if (SelectedProfile is not { } profile || !CanLaunchProfile(save)) return;
+        if (FindLocalEngineWithMissingBinaries(profile) is { } incompleteBuild)
+        {
+            if (DeveloperMode) EditBuild(incompleteBuild);
+            else OpenSettings();
+            var location = string.IsNullOrWhiteSpace(incompleteBuild.BinariesPath) ? "" : $" · {incompleteBuild.BinariesPath}";
+            var message = DeveloperMode ? "В выбранной сборке отсутствует xrEngine.exe"
+                : "Включите режим разработчика, чтобы отредактировать сборку";
+            Status = $"{incompleteBuild.DisplayName} · {message}{location}";
+            return;
+        }
         var local = FindLocalEngine(profile);
         var release = ResolveProfileRelease(profile);
         var download = save is null && release is not null && !enginePackages.IsPrepared(release) ? release : null;
@@ -80,7 +131,7 @@ public partial class MainWindowViewModel
             return;
         }
         downloadingEngine = download is not null;
-        LaunchMessage = download is null ? "Подготовка окружения ЗП" : $"Скачивание движка {download.Tag}";
+        LaunchMessage = download is null ? "Подготовка окружения игры" : $"Скачивание движка {download.Tag}";
         LaunchPercent = 0;
         IsLaunchIndeterminate = true;
         IsPreparingGame = true;

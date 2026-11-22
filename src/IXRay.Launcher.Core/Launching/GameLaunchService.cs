@@ -32,7 +32,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
                 gameFiles = localBuild.GetGameFiles(profile.GameId)
                     ?? throw new InvalidDataException("Локальная сборка предназначена для другой игры");
                 engineRoot = localBuild.BinariesPath;
-                Log($"Local engine {localBuild.Name} {localBuild.Version}");
+                Log($"Local engine {localBuild.Name} {localBuild.Version}; binaries {engineRoot}; gamedata {gameFiles.GamedataPath}; LTX {gameFiles.FsConfigPath}");
             }
             else
             {

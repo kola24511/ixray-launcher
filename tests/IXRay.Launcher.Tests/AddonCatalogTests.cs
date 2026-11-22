@@ -174,8 +174,78 @@ public sealed class AddonCatalogTests : IDisposable
     }
 
     [Fact]
+    public void ClearSkyCanSelectALocalEngineFromTheQuickMenu()
+    {
+        var store = new ProfileStore(root);
+        store.Save([new GameProfile { Id = "cs", GameId = "cs" }]);
+        store.SaveBuilds([
+            new LocalEngineBuild { Id = "clear-sky-beta", GameId = "cs", Version = "b1.4" },
+            new LocalEngineBuild { Id = "cop-beta", GameId = "cop", Version = "b1.4" }
+        ]);
+        var vm = new MainWindowViewModel(store, http, http);
+        Assert.False(vm.LaunchProfileCommand.CanExecute(null));
+
+        var beta = Assert.Single(vm.QuickEngineVersions);
+        Assert.Equal("local:clear-sky-beta", beta.Id);
+        vm.SelectProfileReleaseCommand.Execute(beta.Id);
+
+        Assert.True(Assert.Single(vm.QuickEngineVersions).IsCurrent);
+        Assert.True(vm.LaunchProfileCommand.CanExecute(null));
+        Assert.Equal("clear-sky-beta", Assert.Single(store.Load()).BuildId);
+    }
+
+    [Fact]
+    public async Task PrimaryButtonGuidesUnconfiguredShadowOfChernobyl()
+    {
+        var store = new ProfileStore(root);
+        store.Save([new GameProfile { Id = "soc", GameId = "soc", Name = "Тень Чернобыля" }]);
+        var vm = new MainWindowViewModel(store, http, http);
+        vm.DeveloperMode = true;
+
+        Assert.Equal("ДОБАВИТЬ ДВИЖОК", vm.LaunchButtonText);
+        await vm.RunPrimaryProfileActionCommand.ExecuteAsync(null);
+        Assert.True(vm.IsBuildSettings);
+        Assert.False(vm.IsProfileEditorOpen);
+
+        store.SaveBuilds([new LocalEngineBuild { Id = "universal", GameFiles = new() { ["soc"] = new("", "") } }]);
+        vm = new MainWindowViewModel(store, http, http);
+        Assert.Equal("НАСТРОИТЬ ПРОФИЛЬ", vm.LaunchButtonText);
+        await vm.RunPrimaryProfileActionCommand.ExecuteAsync(null);
+        Assert.True(vm.IsProfileEditorOpen);
+        Assert.Equal("soc", vm.EditingProfile?.Id);
+        Assert.Empty(vm.GamePath);
+    }
+
+    [Fact]
+    public async Task PrimaryButtonOpensTheAssignedBuildWhenItsSharedBinariesAreMissing()
+    {
+        var store = new ProfileStore(root);
+        var missingBin = Directory.CreateDirectory(Path.Combine(root, "missing-bin")).FullName;
+        var workingBin = Directory.CreateDirectory(Path.Combine(root, "working-bin")).FullName;
+        File.WriteAllText(Path.Combine(workingBin, "xrEngine.exe"), "");
+        store.Save([new GameProfile { Id = "cs", GameId = "cs", Name = "Чистое Небо", BuildId = "beta", GamePath = workingBin }]);
+        store.SaveBuilds([
+            new LocalEngineBuild { Id = "working", Name = "Working", BinariesPath = workingBin, GameFiles = new() { ["cs"] = new("", "") } },
+            new LocalEngineBuild { Id = "beta", Name = "Beta", BinariesPath = missingBin, GameFiles = new() { ["cs"] = new(workingBin, "") } }
+        ]);
+        var vm = new MainWindowViewModel(store, http, http);
+        vm.DeveloperMode = true;
+
+        Assert.Equal("НАСТРОИТЬ ДВИЖОК", vm.LaunchButtonText);
+        await vm.RunPrimaryProfileActionCommand.ExecuteAsync(null);
+        Assert.True(vm.IsBuildSettings);
+        Assert.Equal("beta", vm.SelectedEngineBuild?.Id);
+        Assert.Contains(missingBin, vm.Status);
+        Assert.Equal("beta", Assert.Single(store.Load()).BuildId);
+
+        File.WriteAllText(Path.Combine(missingBin, "xrEngine.exe"), "");
+        Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText);
+    }
+
+    [Fact]
     public async Task PrimaryButtonDownloadsOnlyTheSelectedReleaseAndThenOffersLaunch()
     {
+        profile.GamePath = Directory.CreateDirectory(Path.Combine(root, "game")).FullName;
         var store = new ProfileStore(root);
         store.Save([profile]);
         var vm = new MainWindowViewModel(store, http, http, http);

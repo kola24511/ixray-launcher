@@ -199,7 +199,7 @@
                             <TextBlock Text="{loc:L Path=ActiveProfileDescription, TranslateHeadingOnly=True}" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="8">
-                            <Button Classes="launch" Content="{loc:L Path=LaunchButtonText}" Command="{Binding LaunchProfileCommand}"
+                            <Button Classes="launch" Content="{loc:L Path=LaunchButtonText}" Command="{Binding RunPrimaryProfileActionCommand}"
                                     HorizontalAlignment="Stretch"/>
                             <Grid ColumnDefinitions="*,38" ColumnSpacing="8">
                                 <Button x:Name="EngineVersionsButton" Classes="profileToolbar" HorizontalAlignment="Stretch"

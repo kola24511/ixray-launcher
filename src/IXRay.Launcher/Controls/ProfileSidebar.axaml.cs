@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using IXRay.Launcher.Core;
+using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.ViewModels;
 
 namespace IXRay.Launcher.Controls;
@@ -40,7 +41,7 @@ public partial class ProfileSidebar : UserControl
 
     public ProfileSidebar() => InitializeComponent();
 
-    private static bool CanLaunch(string? gameId) => gameId == "cop";
+    private static bool CanLaunch(string? gameId) => ProfileEnvironmentService.SupportsGame(gameId);
 
     private static Bitmap LoadIcon(string id)
     {

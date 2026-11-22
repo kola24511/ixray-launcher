@@ -80,7 +80,7 @@ public sealed class LocalBuildImportService(string dataDirectory)
     internal static string ExecutableName(string directory, string gameId)
         => gameId == "soc" && !File.Exists(Path.Combine(directory, UniversalExecutable)) ? "XR_3DA.exe" : UniversalExecutable;
 
-    internal static string? FindBinaries(string root, string gameId)
+    public static string? FindBinaries(string root, string gameId)
     {
         return new[] { Path.Combine(root, "bin"), Path.Combine(root, "bins"), root }
             .FirstOrDefault(path => File.Exists(Path.Combine(path, ExecutableName(path, gameId))));

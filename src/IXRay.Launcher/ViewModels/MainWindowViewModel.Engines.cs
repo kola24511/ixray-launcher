@@ -177,6 +177,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
         OnPropertyChanged(nameof(LaunchButtonText));
         LaunchProfileCommand.NotifyCanExecuteChanged();
+        RunPrimaryProfileActionCommand.NotifyCanExecuteChanged();
     }
 
     private static EngineChoice GetLocalEngineChoice(LocalEngineBuild build, bool isCurrent = false)
