@@ -405,6 +405,8 @@
                                             </StackPanel>
                                             <StackPanel IsVisible="{Binding IsBuildDeletePending}" Spacing="8">
                                                 <TextBlock Text="{loc:L Key=RemoveThisBuildEntrySourceFilesWillBeKept}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{loc:L Path=BuildDeleteError}" Foreground="#EE9388" TextWrapping="Wrap"
+                                                           IsVisible="{Binding BuildDeleteError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <Button Content="{loc:L Key=Delete}" Command="{Binding DeleteBuildCommand}"/>
                                                     <Button Content="{loc:L Key=Cancel}" Command="{Binding CancelDeleteBuildCommand}"/>

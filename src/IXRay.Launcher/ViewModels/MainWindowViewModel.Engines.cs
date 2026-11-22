@@ -19,6 +19,7 @@ public sealed record EngineVersionGroup(string Title, IReadOnlyList<EngineChoice
 
 public partial class MainWindowViewModel
 {
+    private static readonly EngineChoice NoEngineChoice = new("none", "Движок не выбран");
     private IReadOnlyList<EngineRelease> engineReleases = [];
     private bool rebuildingEngineChoices;
     public ObservableCollection<EngineChoice> EngineChoices { get; } = [];
@@ -31,7 +32,9 @@ public partial class MainWindowViewModel
     public string ActiveEngineLabel => SelectedProfile is null ? ""
         : SelectedProfile.ActionsEngine is { } build ? build.DisplayName
         : GetEngineVersion(SelectedProfile) is { Length: > 0 } version
-        ? $"Движок · {version}" : "Для этой игры пока нет подходящего релиза движка";
+        ? $"Движок · {version}"
+        : SelectedProfile.EngineVersionPreference == NoEngineChoice.Id ? NoEngineChoice.Label
+        : "Для этой игры пока нет подходящего релиза движка";
 
     public IReadOnlyList<EngineChoice> QuickEngineVersions
     {
@@ -46,6 +49,8 @@ public partial class MainWindowViewModel
             });
             var local = Builds.Where(build => build.GetGameFiles(profile.GameId) is not null)
                 .Select(build => GetLocalEngineChoice(build, build.Id == profile.BuildId));
+            if (string.IsNullOrEmpty(profile.BuildId) && profile.EngineVersionPreference == NoEngineChoice.Id)
+                official = official.Prepend(NoEngineChoice with { IsCurrent = true });
             return official.Concat(local).ToArray();
         }
     }
@@ -144,6 +149,7 @@ public partial class MainWindowViewModel
             EngineChoices.Clear();
             if (!RequiresLocalProfileBuild)
             {
+                if (selection == NoEngineChoice.Id) EngineChoices.Add(NoEngineChoice);
                 foreach (var release in GetOfficialEngineChoices(GameId)) EngineChoices.Add(release);
             }
             foreach (var build in Builds.Where(build => build.GetGameFiles(GameId) is not null

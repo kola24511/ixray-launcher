@@ -24,6 +24,9 @@ public partial class MainWindowViewModel
     public IReadOnlyList<LocalBuildGameEditor> BuildGames { get; } = LocalBuildGameEditor.CreateAll();
     [ObservableProperty] private string profileBuildId = "";
     [ObservableProperty] private bool isBuildDeletePending;
+    [ObservableProperty] private string buildDeleteError = "";
+
+    partial void OnIsBuildDeletePendingChanged(bool value) => BuildDeleteError = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBuildListVisible), nameof(BuildEditorTitle))]
     private bool isBuildEditorOpen;
@@ -131,15 +134,28 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void DeleteBuild()
     {
-        if (SelectedEngineBuild is null || !IsBuildDeletePending || buildsLoadFailed) return;
-        var target = SelectedEngineBuild;
-        if (Profiles.Any(profile => profile.BuildId == target.Id) || ProfileBuildId == target.Id)
-        {
-            Status = "Сначала отвяжите сборку от профилей";
-            return;
-        }
+        if (SelectedEngineBuild is not { } target || !IsBuildDeletePending) return;
+        BuildDeleteError = "";
+        if (buildsLoadFailed) { BuildDeleteError = "Сначала устраните ошибку чтения сборок"; return; }
+        if (loadFailed) { BuildDeleteError = "Сначала устраните ошибку чтения профилей"; return; }
         try
         {
+            // Persist the detachments first, so a failed build write cannot leave dangling references.
+            var updated = Profiles.Select(profile => profile.BuildId == target.Id
+                ? profile.WithOfficialEngine(NoEngineChoice.Id) : profile).ToArray();
+            if (!updated.SequenceEqual(Profiles))
+            {
+                store.Save(updated);
+                for (var index = 0; index < updated.Length; index++)
+                {
+                    var original = Profiles[index];
+                    var profile = updated[index];
+                    if (original == profile) continue;
+                    Profiles[index] = profile;
+                    if (SelectedProfile?.Id == profile.Id) SelectedProfile = profile;
+                }
+            }
+
             store.SaveBuilds(Builds.Where(build => build.Id != target.Id));
             Builds.Remove(target);
             CloseBuildEditor();
@@ -148,7 +164,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status = $"Не удалось удалить сборку — {exception.Message}";
+            BuildDeleteError = $"Не удалось удалить сборку — {exception.Message}";
         }
     }
 

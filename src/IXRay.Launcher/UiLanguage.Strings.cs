@@ -107,7 +107,7 @@ public sealed partial class UiLanguage
         ("Delete", "Удалить", "Delete"),
         ("DeleteSelectedLogs", "Удалить выбранные логи", "Delete selected logs"),
         ("DeleteThisProfileGameFilesWillBeKept", "Удалить выбранный профиль? Файлы игры сохранятся.", "Delete this profile? Game files will be kept."),
-        ("RemoveThisBuildEntrySourceFilesWillBeKept", "Удалить запись сборки? Исходные файлы сохранятся.", "Remove this build entry? Source files will be kept."),
+        ("RemoveThisBuildEntrySourceFilesWillBeKept", "Удалить запись сборки? В связанных профилях выбор движка сбросится. Исходные файлы сохранятся.", "Remove this build entry? Linked profiles will have no engine selected. Source files will be kept."),
         ("DeleteProfile", "Удалить профиль", "Delete profile"),
         ("DeleteBuild", "Удалить сборку", "Delete build"),
         ("BrowseIfTheFolderWasNotDetected", "Укажите, если папка не определилась автоматически", "Browse if the folder was not detected"),

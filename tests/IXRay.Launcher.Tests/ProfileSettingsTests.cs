@@ -121,6 +121,44 @@ public sealed class ProfileSettingsTests : IDisposable
     }
 
     [Fact]
+    public void DeletingABuildClearsAllLinkedProfilesAndKeepsSourceFiles()
+    {
+        var store = new ProfileStore(root);
+        var source = Directory.CreateDirectory(Path.Combine(root, "engine-source")).FullName;
+        store.SaveBuilds([new LocalEngineBuild { Id = "beta", Name = "Beta", BinariesPath = source,
+            GameFiles = new() { ["cs"] = new("", "") } }]);
+        store.Save([
+            new GameProfile { Id = "cs", GameId = "cs", Name = "Чистое Небо", BuildId = "beta" },
+            new GameProfile { Id = "cop", Name = "Зов Припяти", BuildId = "beta" },
+            new GameProfile { Id = "soc", GameId = "soc", Name = "Тень Чернобыля" }
+        ]);
+        var vm = new MainWindowViewModel(store) { DeveloperMode = true };
+        var build = Assert.Single(vm.Builds);
+
+        vm.EditBuildCommand.Execute(build);
+        vm.RequestDeleteBuildCommand.Execute(null);
+        vm.DeleteBuildCommand.Execute(null);
+        Assert.Empty(store.LoadBuilds());
+        Assert.True(vm.IsBuildListVisible);
+        Assert.True(Directory.Exists(source));
+
+        var profiles = store.Load();
+        Assert.All(profiles.Where(profile => profile.Id != "soc"), profile =>
+        {
+            Assert.Empty(profile.BuildId);
+            Assert.Equal("none", profile.EngineVersionPreference);
+        });
+        Assert.Equal("auto", profiles.Single(profile => profile.Id == "soc").EngineVersionPreference);
+        Assert.Equal("none", vm.SelectedProfile?.EngineVersionPreference);
+        Assert.Equal("Движок не выбран", vm.ActiveEngineLabel);
+        Assert.False(vm.LaunchProfileCommand.CanExecute(null));
+
+        vm.OpenProfileSettingsCommand.Execute(null);
+        Assert.Equal("none", vm.SelectedEngineChoice);
+        Assert.Contains(vm.EngineChoices, choice => choice.Id == "none" && choice.Label == "Движок не выбран");
+    }
+
+    [Fact]
     public void BuildSettingsReturnToTheListAndDiscardUnsavedEdits()
     {
         var store = new ProfileStore(root);
