@@ -56,6 +56,7 @@ public partial class MainWindowViewModel
     {
         ManageAddonCommand.Cancel();
         ImportAddonCommand.Cancel();
+        ImportDetectedAddonsCommand.Cancel();
         InstallCollectionCommand.Cancel();
     }
 }

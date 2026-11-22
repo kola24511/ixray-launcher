@@ -11,7 +11,7 @@ using SharpCompress.Common;
 
 namespace IXRay.Launcher.ViewModels;
 
-public sealed record EngineImportRequest(string Path);
+public sealed record EngineImportRequest(string Path, string? EngineDirectory = null);
 
 public partial class MainWindowViewModel
 {
@@ -78,7 +78,7 @@ public partial class MainWindowViewModel
         });
         try
         {
-            var draft = await Task.Run(() => importer.ImportAsync(source, progress, cancellationToken), cancellationToken);
+            var draft = await Task.Run(() => importer.ImportAsync(source, progress, cancellationToken, request.EngineDirectory), cancellationToken);
             if (cancellationToken.IsCancellationRequested || revision != buildImportRevision)
             {
                 await Task.Run(() => importer.Discard(draft));

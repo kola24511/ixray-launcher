@@ -515,9 +515,9 @@
                     <PathIcon Width="26" Height="26" Foreground="#E4A247"
                               Data="M11 3H13V13L17 9L18.5 10.5L12 17L5.5 10.5L7 9L11 13Z M4 17H6V20H18V17H20V22H4Z"/>
                 </Border>
-                <TextBlock Text="{loc:L Key=DropToAddTheAddOn}" FontSize="19" FontWeight="SemiBold"
+                <TextBlock Text="{loc:L Key=DropToInspectContents}" FontSize="19" FontWeight="SemiBold"
                            Foreground="#E7E8EA" TextWrapping="Wrap" TextAlignment="Center"/>
-                <TextBlock Text="{loc:L Key=Zip7zArchiveOrAddOnFolder}" FontSize="13" Foreground="#A6ADB4" TextAlignment="Center"/>
+                <TextBlock Text="{loc:L Key=Zip7zArchiveOrFolder}" FontSize="13" Foreground="#A6ADB4" TextAlignment="Center"/>
             </StackPanel>
         </Panel>
     </Grid>

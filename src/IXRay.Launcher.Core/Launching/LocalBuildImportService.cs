@@ -8,7 +8,7 @@ public sealed class LocalBuildImportService(string dataDirectory)
     private readonly ManagedFiles files = new(dataDirectory);
 
     public async Task<LocalBuildDraft> ImportAsync(string source,
-        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default, string? engineDirectory = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
@@ -38,7 +38,16 @@ public sealed class LocalBuildImportService(string dataDirectory)
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            root = FindBuildRoot(root);
+            root = engineDirectory switch
+            {
+                null => FindBuildRoot(root),
+                "" => root,
+                _ => AddonNames.SevenZipEntryPath(root, engineDirectory, isDirectory: true)
+            };
+            if (engineDirectory is not null && (FindUniversalBinaries(root) is null
+                || !LocalEngineBuild.SupportedGameIds.Any(game => FindConfig(root, game) is { } config
+                    && Path.GetFileName(config).StartsWith("fsgame", StringComparison.OrdinalIgnoreCase))))
+                throw new InvalidDataException("Содержимое изменилось. Откройте импорт заново.");
             var version = Regex.Match(name, @"\d+\.\d+(?:\.\d+){0,2}").Value;
             var build = new LocalEngineBuild
             {

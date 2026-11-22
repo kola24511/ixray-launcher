@@ -81,6 +81,7 @@ public partial class MainWindow : Window
             viewModel.RefreshCatalogCommand.Cancel();
             viewModel.LaunchProfileCommand.Cancel();
             viewModel.ManageAddonCommand.Cancel();
+            viewModel.ImportDetectedAddonsCommand.Cancel();
             viewModel.InstallCollectionCommand.Cancel();
             viewModel.CloseSettingsCommand.Execute(null);
         }
