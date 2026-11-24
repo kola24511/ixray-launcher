@@ -303,12 +303,23 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         }
     }
 
-    internal static (string Directory, string Name) DetectPayload(string raw, PackageInfo package)
+    internal static (string Directory, string Name) DetectPayload(string raw, PackageInfo package, string? expectedMultiplatformRoot = null)
     {
         var addonContainers = Directory.EnumerateDirectories(raw, "ixr_addons", SearchOption.AllDirectories).ToList();
         string payload;
         var natural = AddonNames.Natural(package);
-        if (addonContainers.Count > 0)
+        var markers = AddonPayload.GetMarkerRoots(raw);
+        var multiplatform = AddonPayload.GetMultiplatformRoots(markers)
+            .FirstOrDefault(root => markers.All(marker => AddonPayload.IsInside(marker, root)));
+        if (expectedMultiplatformRoot is not null && !expectedMultiplatformRoot.Equals(multiplatform, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Содержимое изменилось. Откройте импорт заново.");
+        if (multiplatform is not null)
+        {
+            // Keep the platform folders together so IX-Ray can resolve platforms and dependencies.
+            payload = Path.Combine(raw, multiplatform);
+            if (multiplatform.Length > 0) natural = Path.GetFileName(payload);
+        }
+        else if (addonContainers.Count > 0)
         {
             if (addonContainers.Count != 1) throw new IOException("Архив содержит несколько каталогов ixr_addons");
             var children = Directory.GetDirectories(addonContainers[0]);
@@ -329,9 +340,8 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         }
         else
         {
-            var init = Directory.EnumerateFiles(raw, "addon.init", SearchOption.AllDirectories).ToList();
-            if (init.Count > 1) throw new IOException("В архиве найдено несколько аддонов");
-            if (init.Count == 1) payload = Path.GetDirectoryName(init[0])!;
+            if (markers.Length > 1) throw new IOException("В архиве найдено несколько аддонов");
+            if (markers.Length == 1) payload = Path.Combine(raw, markers[0]);
             else
             {
                 var candidates = new[] { raw }.Concat(Directory.EnumerateDirectories(raw, "*", SearchOption.AllDirectories))

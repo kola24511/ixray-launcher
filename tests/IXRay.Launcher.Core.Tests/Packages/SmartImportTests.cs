@@ -32,6 +32,38 @@ public sealed class SmartImportTests : IDisposable
     }
 
     [Fact]
+    public async Task MultiplatformZipInstallsAsOneAddonWithItsOriginalLayout()
+    {
+        using var http = AddonCacheTests.Client(_ => throw new InvalidOperationException());
+        var source = Write("download.zip", AddonCacheTests.Zip(
+            ("weapon-pack/base/addon.init", "name: base"),
+            ("weapon-pack/cop/weapons-cop/addon.init", "platform: cop"),
+            ("weapon-pack/cs/weapons-cs/addon.init", "platform: cs"),
+            ("weapon-pack/soc/weapons-soc/addon.init", "platform: soc"),
+            ("weapon-pack/shared/assets/addon.init", "platform: [cop, cs]")));
+        var preview = SmartImportService.Inspect(source);
+        var entry = Assert.Single(preview.Addons);
+        Assert.Equal("weapon-pack", entry.Name);
+
+        var profile = new GameProfile { GameId = "cs" };
+        var service = new AddonService(http, root);
+        var result = await new SmartImportService(root).ImportAddonsAsync(service, profile, source, [entry]);
+        Assert.Equal(1, result.Imported);
+        Assert.Empty(result.Errors);
+        var addon = Assert.Single(service.GetInstalled(profile));
+        Assert.False(addon.IsEnabled);
+        Assert.Equal("weapon-pack", addon.FolderName);
+        Assert.Equal(5, addon.ComponentFolders.Count);
+        service.SetEnabled(profile, [], addon.PackageId, true, "r1.4");
+        var enabled = Assert.Single(service.GetInstalled(profile));
+        Assert.True(enabled.IsEnabled);
+        var paths = Directory.EnumerateFiles(enabled.Directory, "addon.init", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(enabled.Directory, path).Replace('\\', '/')).Order().ToArray();
+        Assert.Equal(new[] { "base/addon.init", "cop/weapons-cop/addon.init", "cs/weapons-cs/addon.init",
+            "shared/assets/addon.init", "soc/weapons-soc/addon.init" }, paths);
+    }
+
+    [Fact]
     public async Task FolderCanContainAnEngineAndSeparateAddons()
     {
         Write("bundle/engine/bin/xrEngine.exe", []);
