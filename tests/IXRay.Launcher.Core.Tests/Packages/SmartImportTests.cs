@@ -32,6 +32,23 @@ public sealed class SmartImportTests : IDisposable
     }
 
     [Fact]
+    public void RecommendsMatchingComponentsAndResolvesDependenciesByDeclaredName()
+    {
+        var source = Write("atmosfear.zip", AddonCacheTests.Zip(
+            ("af3/af3-common/addon.init", "name: af3-common\nplatform: [soc, cs, cop]\n"),
+            ("af3/af3-cs/addon.init", "name: AtmosFear 3 CS\nplatform: cs\ndepends: af3-common\n"),
+            ("af3/af3-cop/addon.init", "name: AtmosFear 3 COP\nplatform: cop\ndepends: af3-common\n"),
+            ("af3/af3-soc/addon.init", "name: AtmosFear 3 SOC\nplatform: soc\ndepends: af3-common\n"),
+            ("af3/legacy-based/addon.init", "name: legacy.base\n")));
+        var preview = SmartImportService.Inspect(source);
+        Assert.Equal(new[] { "af3-common", "af3-cs", "legacy-based" },
+            preview.RecommendedFor("cs").Select(addon => addon.Name));
+        var clearSky = Assert.Single(preview.Addons, addon => addon.Name == "af3-cs");
+        Assert.Equal(new[] { "af3-common", "af3-cs" },
+            preview.WithDependencies([clearSky]).Select(addon => addon.Name));
+    }
+
+    [Fact]
     public async Task MultiplatformZipInstallsAsOneAddonWithItsOriginalLayout()
     {
         using var http = AddonCacheTests.Client(_ => throw new InvalidOperationException());

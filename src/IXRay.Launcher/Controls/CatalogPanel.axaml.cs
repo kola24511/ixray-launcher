@@ -151,7 +151,7 @@ public partial class CatalogPanel : UserControl
                 return;
             }
             var profileName = profileId == viewModel.SelectedProfile?.Id ? selectedProfile?.Name : null;
-            var dialog = new SmartImportDialog(path, preview, profileName, viewModel.DeveloperMode);
+            var dialog = new SmartImportDialog(path, preview, profileName, selectedProfile?.GameId, viewModel.DeveloperMode);
             var choice = await dialog.ShowDialog<SmartImportChoice?>(owner);
             if (choice is null || !viewModel.CanInspectDroppedImport) return;
 

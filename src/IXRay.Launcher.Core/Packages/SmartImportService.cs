@@ -4,8 +4,39 @@ using SharpCompress.Archives.SevenZip;
 
 namespace IXRay.Launcher.Core.Packages;
 
-public sealed record SmartImportAddon(string RelativeDirectory, string Name, bool CoversAllAddons = false);
-public sealed record SmartImportPreview(string? EngineDirectory, IReadOnlyList<SmartImportAddon> Addons);
+public sealed record SmartImportAddon(string RelativeDirectory, string Name, bool CoversAllAddons = false)
+{
+    internal string? DeclaredName { get; init; }
+    public IReadOnlyList<string> Platforms { get; init; } = [];
+    internal IReadOnlyList<string> Dependencies { get; init; } = [];
+
+    public bool Supports(string? gameId)
+        => gameId is null || Platforms.Count == 0 || Platforms.Contains(gameId, StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed record SmartImportPreview(string? EngineDirectory, IReadOnlyList<SmartImportAddon> Addons)
+{
+    public IReadOnlyList<SmartImportAddon> RecommendedFor(string? gameId)
+        => WithDependencies(Addons.Where(addon => addon.Supports(gameId)), gameId);
+
+    public IReadOnlyList<SmartImportAddon> WithDependencies(IEnumerable<SmartImportAddon> selected, string? gameId = null)
+    {
+        var candidates = Addons.Where(addon => addon.Supports(gameId))
+            .ToLookup(addon => addon.DeclaredName ?? addon.Name, StringComparer.OrdinalIgnoreCase);
+        var pending = new Queue<SmartImportAddon>(selected);
+        var result = new HashSet<SmartImportAddon>();
+        while (pending.TryDequeue(out var addon))
+        {
+            if (!result.Add(addon)) continue;
+            foreach (var dependency in addon.Dependencies)
+            {
+                var matches = candidates[dependency].Take(2).ToArray();
+                if (matches.Length == 1) pending.Enqueue(matches[0]);
+            }
+        }
+        return Addons.Where(result.Contains).ToArray();
+    }
+}
 public sealed record SmartAddonImportResult(int Imported, IReadOnlyList<string> Errors);
 
 public sealed class SmartImportService(string dataDirectory)
@@ -15,7 +46,8 @@ public sealed class SmartImportService(string dataDirectory)
     public static SmartImportPreview Inspect(string source, CancellationToken cancellationToken = default)
     {
         source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
-        var files = ReadPaths(source, cancellationToken);
+        var metadata = new Dictionary<string, AddonImportMetadata>(StringComparer.OrdinalIgnoreCase);
+        var files = ReadPaths(source, metadata, cancellationToken);
         var configs = files.Where(path => IsEngineConfig(Path.GetFileName(path)))
             .Select(Parent).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var engines = files.Where(path => Path.GetFileName(path).Equals(LocalBuildImportService.UniversalExecutable, StringComparison.OrdinalIgnoreCase))
@@ -35,7 +67,12 @@ public sealed class SmartImportService(string dataDirectory)
             .Order(StringComparer.OrdinalIgnoreCase);
         var rootName = Directory.Exists(source) ? Path.GetFileName(source) : Path.GetFileNameWithoutExtension(source);
         var addons = importRoots.Select(root => new SmartImportAddon(root, root.Length == 0 ? rootName : Path.GetFileName(root),
-            multiplatform.Contains(root, StringComparer.OrdinalIgnoreCase) && roots.All(marker => AddonPayload.IsInside(marker, root)))).ToArray();
+            multiplatform.Contains(root, StringComparer.OrdinalIgnoreCase) && roots.All(marker => AddonPayload.IsInside(marker, root)))
+        {
+            DeclaredName = metadata.GetValueOrDefault(root)?.Name,
+            Platforms = metadata.GetValueOrDefault(root)?.Platforms ?? [],
+            Dependencies = metadata.GetValueOrDefault(root)?.Dependencies ?? []
+        }).ToArray();
         return new(engines.SingleOrDefault(), addons);
     }
 
@@ -105,7 +142,7 @@ public sealed class SmartImportService(string dataDirectory)
         }
     }
 
-    private static List<string> ReadPaths(string source, CancellationToken token)
+    private static List<string> ReadPaths(string source, Dictionary<string, AddonImportMetadata> metadata, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint))
@@ -118,22 +155,42 @@ public sealed class SmartImportService(string dataDirectory)
             foreach (var path in Directory.EnumerateFiles(source, "*", options))
             {
                 token.ThrowIfCancellationRequested();
-                files.Add(Path.GetRelativePath(source, path).Replace('\\', '/'));
+                var relative = Path.GetRelativePath(source, path).Replace('\\', '/');
+                files.Add(relative);
+                if (IsMarker(relative)) AddMetadata(relative, new FileInfo(path).Length, () => File.OpenRead(path));
             }
         }
         else if (source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
             using var archive = ZipFile.OpenRead(source);
             foreach (var entry in archive.Entries)
-                AddArchivePath(entry.FullName, entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'));
+            {
+                var name = entry.FullName;
+                AddArchivePath(name, name.EndsWith('/') || name.EndsWith('\\'));
+                if (IsMarker(name)) AddMetadata(name, entry.Length, entry.Open);
+            }
         }
         else if (source.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
         {
             using var archive = SevenZipArchive.OpenArchive(source);
-            foreach (var entry in archive.Entries) AddArchivePath(entry.Key, entry.IsDirectory);
+            foreach (var entry in archive.Entries)
+            {
+                AddArchivePath(entry.Key, entry.IsDirectory);
+                // A random read in a solid block could decompress most of the archive during preview.
+                if (!archive.IsSolid && !entry.IsDirectory && entry.Key is { } name && IsMarker(name))
+                    AddMetadata(name, entry.Size, entry.OpenEntryStream);
+            }
         }
         else throw new InvalidDataException("Выберите ZIP, 7z или папку сборки");
         return files;
+
+        void AddMetadata(string name, long size, Func<Stream> open)
+        {
+            if (size <= 0 || size > 16 * 1024) return;
+            using var stream = open();
+            using var reader = new StreamReader(stream);
+            metadata[Parent(name)] = AddonImportMetadata.Read(reader);
+        }
 
         void AddArchivePath(string? name, bool isDirectory)
         {
@@ -142,6 +199,9 @@ public sealed class SmartImportService(string dataDirectory)
             if (!isDirectory) files.Add(name!.Replace('\\', '/'));
         }
     }
+
+    private static bool IsMarker(string path)
+        => Path.GetFileName(path).Equals("addon.init", StringComparison.OrdinalIgnoreCase);
 
     private static string Parent(string path) => Path.GetDirectoryName(path)?.Replace('\\', '/') ?? "";
 

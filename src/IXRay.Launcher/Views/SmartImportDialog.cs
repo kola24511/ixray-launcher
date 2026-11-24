@@ -14,7 +14,7 @@ public sealed record SmartImportChoice(bool ImportEngine, IReadOnlyList<SmartImp
 
 public sealed class SmartImportDialog : Window
 {
-    public SmartImportDialog(string path, SmartImportPreview preview, string? profileName, bool developerMode)
+    public SmartImportDialog(string path, SmartImportPreview preview, string? profileName, string? gameId, bool developerMode)
     {
         Title = T("Умный импорт");
         Width = 540;
@@ -50,12 +50,15 @@ public sealed class SmartImportDialog : Window
                     : $"{T("Выберите компоненты для профиля")} «{profileName}»",
                 FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap
             });
+            var recommended = preview.RecommendedFor(gameId).ToHashSet();
             var list = new StackPanel { Spacing = 4 };
             foreach (var addon in preview.Addons)
             {
                 var check = new CheckBox
                 {
-                    Content = addon.Name, IsChecked = true, IsEnabled = profileName is not null
+                    Content = addon.Platforms.Count == 0 ? addon.Name
+                        : $"{addon.Name} · {string.Join(", ", addon.Platforms.Select(id => id.ToUpperInvariant()))}",
+                    IsChecked = recommended.Contains(addon), IsEnabled = profileName is not null
                 };
                 if (addon.RelativeDirectory.Length > 0) ToolTip.SetTip(check, addon.RelativeDirectory);
                 checkboxes.Add((addon, check));
@@ -63,7 +66,11 @@ public sealed class SmartImportDialog : Window
             }
             body.Children.Add(new ScrollViewer { Content = list, MaxHeight = 290 });
             if (profileName is not null)
-                body.Children.Add(new TextBlock { Text = T("Компоненты будут добавлены выключенными") });
+                body.Children.Add(new TextBlock
+                {
+                    Text = T("Зависимости из архива добавляются автоматически. Компоненты будут выключены."),
+                    TextWrapping = TextWrapping.Wrap
+                });
         }
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
@@ -72,13 +79,14 @@ public sealed class SmartImportDialog : Window
         actions.Children.Add(cancel);
         if (checkboxes.Count > 0 && profileName is not null)
         {
-            var apply = new Button { Content = T("Импортировать выбранные") };
+            var apply = new Button { Content = T("Импортировать выбранные"),
+                IsEnabled = checkboxes.Any(entry => entry.CheckBox.IsChecked == true) };
             foreach (var item in checkboxes)
                 item.CheckBox.IsCheckedChanged += (_, _) => apply.IsEnabled = checkboxes.Any(entry => entry.CheckBox.IsChecked == true);
             apply.Click += (_, _) =>
             {
                 var selected = checkboxes.Where(item => item.CheckBox.IsChecked == true).Select(item => item.Addon).ToArray();
-                if (selected.Length > 0) Close(new SmartImportChoice(false, selected));
+                if (selected.Length > 0) Close(new SmartImportChoice(false, preview.WithDependencies(selected)));
             };
             actions.Children.Add(apply);
         }

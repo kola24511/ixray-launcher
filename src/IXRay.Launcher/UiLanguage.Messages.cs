@@ -262,6 +262,7 @@ public sealed partial class UiLanguage
         ("Выберите компоненты для профиля", "Choose components for profile"),
         ("Сначала выберите профиль для импорта аддонов", "Select a profile before importing add-ons"),
         ("Импортировать выбранные", "Import selected"),
-        ("Компоненты будут добавлены выключенными", "Components will be added disabled"),
+        ("Зависимости из архива добавляются автоматически. Компоненты будут выключены.",
+            "Dependencies in the archive are included automatically. Components will be disabled."),
     ];
 }
