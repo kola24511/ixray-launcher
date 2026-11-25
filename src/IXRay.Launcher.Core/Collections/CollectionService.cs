@@ -33,8 +33,11 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
             try { receipt = JsonSerializer.Deserialize<InstalledCollection>(File.ReadAllText(path)) ?? throw new JsonException(); }
             catch (JsonException exception) { throw (L("CorruptCollectionReceipt") + path).AsException(message => new IOException(message, exception)); }
             if (string.IsNullOrWhiteSpace(receipt.BuildId) || string.IsNullOrWhiteSpace(receipt.Version) || receipt.Packages is null
-                || receipt.Packages.Count == 0 || Path.GetFileName(path) != AddonNames.Hash(receipt.BuildId) + ".json")
-                throw new IOException("Некорректная запись установленной сборки: " + path);
+                || receipt.Packages.Count == 0 || receipt.Packages.Any(reference => reference is null)
+                || Path.GetFileName(path) != AddonNames.Hash(receipt.BuildId) + ".json")
+                throw (L("InvalidInstalledCollectionRecord") + path).AsException(message => new IOException(message));
+            foreach (var reference in receipt.Packages)
+                reference.Id = AddonNames.CanonicalPackageId(reference.Id);
             result.Add(receipt);
         }
         return result;

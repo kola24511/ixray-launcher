@@ -1,6 +1,9 @@
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.Json;
+using IXRay.Launcher.Core.Collections;
+using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Packages;
 using Xunit;
@@ -23,6 +26,42 @@ public sealed class AddonCacheTests : IDisposable
     internal static HttpClient Client(Func<HttpRequestMessage, byte[]> body) => new(new Handler(body));
     private Task<AddonPayload> Prepare(HttpClient http, PackageInfo package, CancellationToken token = default)
         => new AddonCacheService(http, root).PrepareAsync(package, package.Versions[0], package.Versions[0].Platforms[0], cancellationToken: token);
+
+    [Fact]
+    public async Task RenamedStcopReusesLegacyInstallationAndCollectionReceipt()
+    {
+        const string oldId = "community.st-cop-3.7";
+        const string newId = "community.st-cop-wp";
+        var profile = new GameProfile { Id = "cop", GameId = "cop" };
+        var profileRoot = new ProfileEnvironmentService(root).GetProfileDirectory(profile);
+        var directory = Path.Combine(profileRoot, "inactive-addons", AddonNames.Hash(oldId));
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, AddonService.ReceiptName), JsonSerializer.Serialize(new InstalledAddon
+        {
+            PackageId = oldId, FolderName = "st-cop-3.7", Version = "1.0", GameId = "cop"
+        }));
+        File.WriteAllText(Path.Combine(directory, "addon.init"), "old");
+        var collections = Directory.CreateDirectory(Path.Combine(profileRoot, "collections")).FullName;
+        File.WriteAllText(Path.Combine(collections, AddonNames.Hash("official") + ".json"), JsonSerializer.Serialize(new InstalledCollection
+        {
+            BuildId = "official", Version = "1.0", GameId = "cop",
+            Packages = [new() { Id = oldId, Version = "1.0" }]
+        }));
+
+        using var http = Client(_ => Zip(("addon.init", "new")));
+        var service = new AddonService(http, root);
+        var package = Package(newId);
+        var existing = await service.InstallAsync(profile, [package], newId, "r1.4");
+        Assert.Equal(newId, existing.PackageId);
+        Assert.Equal(directory, existing.Directory);
+        Assert.Single(service.GetInstalled(profile));
+
+        service.SetEnabled(profile, [package], newId, true, "r1.4");
+        var collection = Assert.Single(new CollectionService(http, root).GetInstalled(profile));
+        Assert.True(collection.IsComplete(service.GetInstalled(profile)));
+        service.SetEnabled(profile, [package], newId, false, "r1.4");
+        Assert.Equal(directory, Assert.Single(service.GetInstalled(profile)).Directory);
+    }
 
     [Fact]
     public async Task WrappedRepositoryIsNormalizedAndSharedAcrossProfilesAndGames()

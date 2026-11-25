@@ -52,6 +52,28 @@ public sealed class RepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task OlderCatalogMapsStcopAndCollectionReferencesToTheSameId()
+    {
+        using var client = CreateClient(request => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(Path.GetFileName(request.RequestUri!.AbsolutePath) switch
+            {
+                "platforms.json" => Platforms,
+                "packages.json" => Packages.Replace("community.weather", "community.st-cop-3.7"),
+                _ => Builds.Replace("community.weather", "community.st-cop-3.7")
+            })
+        });
+        var result = await new RepositoryService(client, directory).LoadAsync();
+
+        Assert.NotNull(result.Snapshot);
+        var package = Assert.Single(result.Snapshot.Packages.Official);
+        var reference = Assert.Single(result.Snapshot.Builds.Builds[0].Versions[0].Packages);
+        Assert.Equal("community.st-cop-wp", package.Id);
+        Assert.Equal(package.Id, reference.Id);
+        Assert.Equal("2.3", reference.Version);
+    }
+
+    [Fact]
     public async Task ForceRefreshUsesGitHubContentsApi()
     {
         var requests = new List<string>();

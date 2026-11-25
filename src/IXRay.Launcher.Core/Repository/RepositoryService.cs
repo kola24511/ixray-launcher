@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.Core.Localization;
 using static IXRay.Launcher.Core.Localization.LocalizedText;
 
@@ -106,5 +107,17 @@ public sealed class RepositoryService
             || snapshot.Builds.Builds.Any(build => build is null || string.IsNullOrWhiteSpace(build.Id) || build.SupportedGameIds is null
                 || build.Versions is null || build.Versions.Any(version => version is null || version.Packages is null || version.Packages.Any(package => package is null))))
             throw L("InvalidCatalogStructure").AsException(message => new InvalidDataException(message));
+
+        foreach (var package in snapshot.Packages.Official)
+        {
+            package.Id = AddonNames.CanonicalPackageId(package.Id);
+            if (package.Conflicts is { } conflicts)
+                package.Conflicts = conflicts.Select(AddonNames.CanonicalPackageId).ToList();
+            foreach (var platform in package.Versions.SelectMany(version => version.Platforms))
+                platform.Dependencies = platform.Dependencies.Select(AddonNames.CanonicalPackageId).ToList();
+        }
+        foreach (var reference in snapshot.Builds.Builds.SelectMany(build => build.Versions).SelectMany(version => version.Packages))
+            reference.Id = AddonNames.CanonicalPackageId(reference.Id);
     }
+
 }

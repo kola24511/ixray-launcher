@@ -19,4 +19,5 @@ public sealed record InstalledAddon
     public List<string> ConflictFolderNames { get; init; } = [];
     [JsonIgnore] public bool IsEnabled { get; init; }
     [JsonIgnore] public string Directory { get; init; } = "";
+    internal string? StoredPackageId { get; init; }
 }

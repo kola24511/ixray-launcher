@@ -52,9 +52,15 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
                 if (string.IsNullOrWhiteSpace(addon.PackageId) || string.IsNullOrWhiteSpace(addon.Version)
                     || !string.Equals(Path.GetFileName(directory), enabled ? addon.FolderName : AddonNames.Hash(addon.PackageId), StringComparison.OrdinalIgnoreCase))
                     throw (L("TheAddOnRecordDoesNotMatchItsFolder") + directory).AsException(message => new IOException(message));
-                if (result.Any(item => item.PackageId.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)))
-                    throw new IOException("В профиле найдены две копии аддона: " + addon.PackageId);
-                result.Add(addon with { IsEnabled = enabled, Directory = directory });
+                var packageId = AddonNames.CanonicalPackageId(addon.PackageId);
+                if (result.Any(item => item.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase)))
+                    throw (L("DuplicateInstalledAddOn") + packageId).AsException(message => new IOException(message));
+                result.Add(addon with
+                {
+                    PackageId = packageId, StoredPackageId = addon.PackageId, Directory = directory, IsEnabled = enabled,
+                    Dependencies = addon.Dependencies?.Select(AddonNames.CanonicalPackageId).ToList() ?? [],
+                    Conflicts = addon.Conflicts?.Select(AddonNames.CanonicalPackageId).ToList() ?? []
+                });
             }
         }
         return result;
@@ -209,7 +215,9 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             if (dependent is not null) throw (L("DisableTheDependentAddOnFirst") + dependent.PackageId).AsException(message => new IOException(message));
             Directory.CreateDirectory(paths.Inactive);
         }
-        var destination = enabled ? Path.Combine(paths.Active, addon.FolderName) : Path.Combine(paths.Inactive, AddonNames.Hash(addon.PackageId));
+        // Moving the folder also moves its receipt, so use the ID written on disk.
+        var destination = enabled ? Path.Combine(paths.Active, addon.FolderName)
+            : Path.Combine(paths.Inactive, AddonNames.Hash(addon.StoredPackageId ?? addon.PackageId));
         files.RequireOwned(Path.Combine(destination, ".check"));
         if (Directory.Exists(destination) || File.Exists(destination))
             throw (L("ManualAddOnFolderInUse") + destination).AsException(message => new IOException(message));

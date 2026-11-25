@@ -10,6 +10,12 @@ namespace IXRay.Launcher.Core.Packages;
 
 internal static class AddonNames
 {
+    private const string PreviousStcopId = "community.st-cop-3.7";
+    private const string StcopId = "community.st-cop-wp";
+
+    public static string CanonicalPackageId(string id)
+        => string.Equals(id, PreviousStcopId, StringComparison.OrdinalIgnoreCase) ? StcopId : id;
+
     public static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     public static string RequireSegment(string value)
     {
@@ -56,5 +62,10 @@ internal static class AddonNames
         yield return Natural(package);
         yield return package.Id;
         yield return package.Id.Contains('.') ? package.Id[(package.Id.IndexOf('.') + 1)..] : package.Id;
+        if (package.Id.Equals(StcopId, StringComparison.OrdinalIgnoreCase))
+        {
+            yield return PreviousStcopId;
+            yield return PreviousStcopId["community.".Length..];
+        }
     }
 }
