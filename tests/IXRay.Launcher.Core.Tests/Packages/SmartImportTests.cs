@@ -80,6 +80,45 @@ public sealed class SmartImportTests : IDisposable
             "shared/assets/addon.init", "soc/weapons-soc/addon.init" }, paths);
     }
 
+    [Theory]
+    [InlineData("zip")]
+    [InlineData("7z")]
+    [InlineData("folder")]
+    public async Task BaseAndGameVariantImportAsOneAddon(string format)
+    {
+        using var http = AddonCacheTests.Client(_ => throw new InvalidOperationException());
+        (string Name, string Content)[] entries =
+        [
+            ("variant-kit/base/addon.init", "name: base"),
+            ("variant-kit/cop/addon.init", "name: variant\nplatform: cop\ndepends: base")
+        ];
+        var source = format switch
+        {
+            "zip" => Write("download.zip", AddonCacheTests.Zip(entries)),
+            "7z" => Write("download.7z", Convert.FromBase64String(
+                "N3q8ryccAASfd7pywQAAAAAAAAAiAAAAAAAAAKA78tHgADIALl0ANxhJ/fr7Vo910Tc+EaJLSOjM3LzqYinMXgAsC7ufFtONPouCzOLJ+rghq7ygAAAAAIEzB64P0VujJKCQoHdexUAYjf1257rg0+iqU/38tHODn/rmE1pn6M9Jbb+McLbJQZ8SB1yR5qgddk+exVOSFQAylUkNMbY91fzasRbdMSGzYg7GQO5cZplBsj5FUje+7nGJH9W+1bz6OCDSthHlf1JBv1VzirdP08JlPafVhWE3V8r6U3MhoAAAFwY2AQmAiwAHCwEAASMDAQEFXQAQAAAMgSoKAbSDUo8AAA==")),
+            _ => Path.Combine(root, "variant-kit")
+        };
+        if (format == "folder")
+            foreach (var (name, content) in entries)
+                Write(name, System.Text.Encoding.UTF8.GetBytes(content));
+
+        var preview = SmartImportService.Inspect(source);
+        var choice = Assert.Single(preview.Addons);
+        Assert.Equal("variant-kit", choice.Name);
+        Assert.True(choice.CoversAllAddons);
+
+        var profile = new GameProfile { GameId = "cop" };
+        var service = new AddonService(http, root);
+        var result = await new SmartImportService(root).ImportAddonsAsync(service, profile, source, [choice]);
+        Assert.Equal(1, result.Imported);
+        Assert.Empty(result.Errors);
+        var addon = Assert.Single(service.GetInstalled(profile));
+        Assert.Equal("variant-kit", addon.FolderName);
+        Assert.Equal(["base", "cop"], addon.ComponentFolders.Order());
+        Assert.False(addon.IsEnabled);
+    }
+
     [Fact]
     public async Task FolderCanContainAnEngineAndSeparateAddons()
     {

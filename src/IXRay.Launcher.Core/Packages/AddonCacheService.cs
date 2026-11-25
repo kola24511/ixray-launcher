@@ -305,21 +305,23 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         }
     }
 
-    internal static (string Directory, string Name) DetectPayload(string raw, PackageInfo package, string? expectedMultiplatformRoot = null)
+    internal static (string Directory, string Name) DetectPayload(string raw, PackageInfo package,
+        string? expectedMultiplatformRoot = null)
     {
         var addonContainers = Directory.EnumerateDirectories(raw, "ixr_addons", SearchOption.AllDirectories).ToList();
         string payload;
         var natural = AddonNames.Natural(package);
         var markers = AddonPayload.GetMarkerRoots(raw);
-        var multiplatform = AddonPayload.GetMultiplatformRoots(markers)
+        var multiplatform = AddonPayload.GetMultiplatformRoots(markers, ReadMetadata)
             .FirstOrDefault(root => markers.All(marker => AddonPayload.IsInside(marker, root)));
         if (expectedMultiplatformRoot is not null && !expectedMultiplatformRoot.Equals(multiplatform, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Содержимое изменилось. Откройте импорт заново.");
+            throw L("TheContentsChangedReopenTheImport").AsException(message => new InvalidDataException(message));
         if (multiplatform is not null)
         {
             // Keep the platform folders together so IX-Ray can resolve platforms and dependencies.
             payload = Path.Combine(raw, multiplatform);
-            if (multiplatform.Length > 0) natural = Path.GetFileName(payload);
+            if (multiplatform.Length > 0 && !Path.GetFileName(payload).Equals("ixr_addons", StringComparison.OrdinalIgnoreCase))
+                natural = Path.GetFileName(payload);
         }
         else if (addonContainers.Count > 0)
         {
@@ -357,6 +359,12 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         }
         if (!string.IsNullOrWhiteSpace(package.FolderName)) natural = package.FolderName.Trim();
         return (payload, AddonNames.RequireSegment(natural));
+
+        AddonImportMetadata ReadMetadata(string marker)
+        {
+            using var reader = File.OpenText(Path.Combine(raw, marker, "addon.init"));
+            return AddonImportMetadata.Read(reader);
+        }
     }
 
     private static async Task<FileStream> AcquireLockAsync(string path, CancellationToken token)

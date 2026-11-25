@@ -63,7 +63,7 @@ public sealed class SmartImportService(string dataDirectory)
 
         var roots = files.Where(path => Path.GetFileName(path).Equals("addon.init", StringComparison.OrdinalIgnoreCase))
             .Select(Parent).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
-        var multiplatform = AddonPayload.GetMultiplatformRoots(roots);
+        var multiplatform = AddonPayload.GetMultiplatformRoots(roots, root => metadata.GetValueOrDefault(root));
         var importRoots = roots.Where(root => !multiplatform.Any(group => AddonPayload.IsInside(root, group)))
             .Concat(multiplatform.Where(group => !multiplatform.Any(parent => parent != group && AddonPayload.IsInside(group, parent))))
             .Order(StringComparer.OrdinalIgnoreCase);
