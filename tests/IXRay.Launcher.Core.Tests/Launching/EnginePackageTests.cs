@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http.Headers;
 using IXRay.Launcher.Core.Engine;
 using IXRay.Launcher.Core.Launching;
 using Xunit;
@@ -92,7 +93,90 @@ public sealed class EnginePackageTests : IDisposable
             .PrepareAsync(Release, cancellationToken: new CancellationToken(true)));
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.PartialContent)]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.RequestedRangeNotSatisfiable)]
+    public async Task InterruptedEngineDownloadResumesOrRestartsSafely(HttpStatusCode rangeResult)
+    {
+        var bytes = Archive(("bin/xrEngine.exe", "engine"), ("fsgame.ltx", "fs"), ("gamedata/test.ltx", "data"));
+        var replacement = Archive(("bin/xrEngine.exe", "replacement"), ("fsgame.ltx", "fs"), ("gamedata/test.ltx", "data"));
+        var offset = bytes.Length / 2;
+        var etag = new EntityTagHeaderValue("\"engine-archive\"");
+        using var cancellation = new CancellationTokenSource();
+        var calls = 0;
+        using var client = new HttpClient(new RequestHandler(request =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                Assert.Null(request.Headers.Range);
+                var body = new StreamContent(new CancelAfterChunkStream(bytes, offset, cancellation));
+                body.Headers.ContentLength = bytes.Length;
+                return new(HttpStatusCode.OK) { Content = body, Headers = { ETag = etag } };
+            }
+
+            if (calls == 2)
+            {
+                Assert.Equal(offset, Assert.Single(request.Headers.Range!.Ranges).From);
+                Assert.Equal(etag, request.Headers.IfRange?.EntityTag);
+                if (rangeResult == HttpStatusCode.PartialContent)
+                {
+                    var body = new ByteArrayContent(bytes[offset..]);
+                    body.Headers.ContentRange = new ContentRangeHeaderValue(offset, bytes.Length - 1, bytes.Length);
+                    return new(HttpStatusCode.PartialContent) { Content = body, Headers = { ETag = etag } };
+                }
+                if (rangeResult == HttpStatusCode.RequestedRangeNotSatisfiable)
+                    return new(HttpStatusCode.RequestedRangeNotSatisfiable);
+            }
+            else
+            {
+                Assert.Equal(3, calls);
+                Assert.Null(request.Headers.Range);
+            }
+
+            return new(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(replacement), Headers = { ETag = new EntityTagHeaderValue("\"new-archive\"") }
+            };
+        }));
+
+        var service = new EnginePackageService(client, root);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.PrepareAsync(Release, cancellationToken: cancellation.Token));
+        Assert.False(service.IsPrepared(Release));
+        var partial = Assert.Single(Directory.EnumerateFiles(Path.Combine(root, "downloads"), "*.download"));
+        Assert.Equal(offset, new FileInfo(partial).Length);
+        var progress = new List<LaunchProgress>();
+        var result = await service.PrepareAsync(Release, new InlineProgress(progress));
+        Assert.Equal(rangeResult == HttpStatusCode.PartialContent ? "engine" : "replacement",
+            File.ReadAllText(Path.Combine(result, "bin", "xrEngine.exe")));
+        Assert.Equal(rangeResult == HttpStatusCode.RequestedRangeNotSatisfiable ? 3 : 2, calls);
+        Assert.Equal(100, progress.Last(update => update.Message.StartsWith("Скачивание движка")).Percent);
+        Assert.False(File.Exists(partial));
+    }
+
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
+
+    private sealed class InlineProgress(List<LaunchProgress> updates) : IProgress<LaunchProgress>
+    {
+        public void Report(LaunchProgress value) => updates.Add(value);
+    }
+
+    private sealed class RequestHandler(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(send(request));
+    }
+
+    private sealed class CancelAfterChunkStream(byte[] bytes, int offset, CancellationTokenSource cancellation) : MemoryStream(bytes)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position == offset) cancellation.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(base.Read(buffer.Span[..Math.Min(buffer.Length, offset - (int)Position)]));
+        }
+    }
     private sealed class Handler(Func<byte[]> contents) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

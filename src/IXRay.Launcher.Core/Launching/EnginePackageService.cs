@@ -1,4 +1,7 @@
+using System.Diagnostics;
 using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -101,38 +104,114 @@ public sealed class EnginePackageService(HttpClient http, string dataDirectory)
 
     private async Task DownloadAsync(string url, string destination, IProgress<LaunchProgress>? progress, CancellationToken cancellationToken)
     {
-        var temporaryPath = destination + ".download";
+        var partial = destination + ".download";
+        var etagPath = partial + ".etag";
+        if (new FileInfo(partial).LinkTarget is not null || new FileInfo(etagPath).LinkTarget is not null)
+            throw L("EnginePartialDownloadIsLink").AsException(message => new IOException(message));
+
+        var validator = File.Exists(partial) && File.Exists(etagPath)
+            && EntityTagHeaderValue.TryParse(File.ReadAllText(etagPath), out var previous) && !previous.IsWeak && previous.Tag != "*"
+            ? previous : null;
+        var offset = validator is null ? 0 : new FileInfo(partial).Length;
+        var response = await OpenDownloadAsync(url, offset, validator, cancellationToken);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.UserAgent.ParseAdd("IXRay-Launcher/2.0");
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var total = response.Content.Headers.ContentLength;
-            await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
-            await using (var output = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+            if (offset > 0 && (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable
+                || response.StatusCode == HttpStatusCode.PartialContent && !MatchesRange(response, offset, validator!)))
             {
-                var buffer = new byte[81920];
-                long received = 0;
-                long lastReport = 0;
-                progress?.Report(new("Скачивание движка", 0));
-                int read;
-                while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
-                {
-                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    received += read;
-                    if (received - lastReport >= 1024 * 1024)
-                    {
-                        progress?.Report(new($"Скачивание движка · {received / 1048576d:F1} МБ",
-                            total > 0 ? received * 100d / total.Value : null));
-                        lastReport = received;
-                    }
-                }
-                if (total.HasValue && received != total.Value) throw new IOException("Архив скачан не полностью");
+                response.Dispose();
+                response = await OpenDownloadAsync(url, 0, null, cancellationToken);
+                offset = 0;
             }
-            File.Move(temporaryPath, destination, true);
+
+            response.EnsureSuccessStatusCode();
+            var resumed = offset > 0 && response.StatusCode == HttpStatusCode.PartialContent;
+            if (!resumed && response.StatusCode != HttpStatusCode.OK)
+                throw L("UnexpectedEngineDownloadResponse").AsException(message => new IOException(message));
+
+            await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
+            await using (var output = new FileStream(partial, resumed ? FileMode.Append : FileMode.Create,
+                FileAccess.Write, FileShare.None, 81920, true))
+            {
+                if (!resumed)
+                {
+                    File.Delete(etagPath);
+                    if (response.Headers.ETag is { IsWeak: false, Tag: not "*" } tag)
+                        await File.WriteAllTextAsync(etagPath, tag.ToString(), cancellationToken);
+                }
+
+                var total = resumed ? response.Content.Headers.ContentRange!.Length : response.Content.Headers.ContentLength;
+                await CopyDownloadAsync(input, output, resumed ? offset : 0, total, progress, cancellationToken);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(partial, destination, true);
         }
-        finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+        finally
+        {
+            response.Dispose();
+            if (!File.Exists(partial)) File.Delete(etagPath);
+            else if (!File.Exists(etagPath)) File.Delete(partial);
+        }
+    }
+
+    private async Task<HttpResponseMessage> OpenDownloadAsync(string url, long offset, EntityTagHeaderValue? validator,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.UserAgent.ParseAdd("IXRay-Launcher/2.0");
+        if (offset > 0)
+        {
+            request.Headers.Range = new RangeHeaderValue(offset, null);
+            request.Headers.IfRange = new RangeConditionHeaderValue(validator!);
+        }
+        return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+    }
+
+    private static bool MatchesRange(HttpResponseMessage response, long offset, EntityTagHeaderValue expected)
+    {
+        var headers = response.Content.Headers;
+        return headers.ContentRange is { Unit: "bytes", From: long start, To: long end, Length: long total }
+            && start == offset && end == total - 1 && start <= end
+            && (headers.ContentLength is null || headers.ContentLength == total - offset)
+            && (response.Headers.ETag is null || response.Headers.ETag.Equals(expected));
+    }
+
+    private static async Task CopyDownloadAsync(Stream input, Stream output, long received, long? total,
+        IProgress<LaunchProgress>? progress, CancellationToken cancellationToken)
+    {
+        const double bytesPerMiB = 1024 * 1024;
+        var clock = Stopwatch.StartNew();
+        var lastReport = TimeSpan.Zero;
+        var lastReceived = received;
+        var buffer = new byte[81920];
+        double? speed = null;
+        Report();
+        int read;
+        while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            received += read;
+            var elapsed = clock.Elapsed;
+            if (elapsed - lastReport < TimeSpan.FromMilliseconds(500)) continue;
+
+            speed = (received - lastReceived) / bytesPerMiB / (elapsed - lastReport).TotalSeconds;
+            Report();
+            lastReport = elapsed;
+            lastReceived = received;
+        }
+
+        if (total.HasValue && received != total.Value) throw L("TheArchiveDownloadWasIncomplete").AsException(message => new IOException(message));
+        total ??= received;
+        Report();
+
+        void Report()
+        {
+            var volume = total is > 0 ? L("MegabytesTransferredOfTotal", received / bytesPerMiB, total.Value / bytesPerMiB)
+                : L("Megabytes", received / bytesPerMiB);
+            var rate = speed.HasValue ? $" · {speed.Value:F2} MiB/s" : "";
+            progress?.Report(new(L("DownloadingEngine", volume, rate), total is > 0 ? received * 100d / total.Value : null));
+        }
     }
 
     private static async Task ExtractAsync(string archivePath, string destination, CancellationToken cancellationToken)
