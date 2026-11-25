@@ -228,7 +228,32 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         ReportExtraction(100);
     }
 
-    private async Task DownloadAsync(string packageName, string url, string checksum, string destination, IProgress<LaunchProgress>? progress, CancellationToken token, bool cachedOnly = false)
+    internal async Task<bool> DownloadInitialGitZipAsync(PackageSource source, string githubUrl, string commit,
+        string packageName, string destination, IProgress<LaunchProgress>? progress, CancellationToken token)
+    {
+        if (source.ZipMirror is { Sha256.Length: 64 } mirror && mirror.Sha256.All(Uri.IsHexDigit)
+            && string.Equals(mirror.Commit, commit, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                await DownloadAsync(packageName, mirror.Url, mirror.Sha256, destination, progress, token,
+                    inactivityTimeout: TimeSpan.FromSeconds(15));
+                return true;
+            }
+            catch (Exception exception) when (!token.IsCancellationRequested
+                && exception is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
+            {
+                // The same commit is still available from GitHub.
+            }
+        }
+
+        token.ThrowIfCancellationRequested();
+        await DownloadAsync(packageName, githubUrl, "", destination, progress, token);
+        return false;
+    }
+
+    internal async Task DownloadAsync(string packageName, string url, string checksum, string destination,
+        IProgress<LaunchProgress>? progress, CancellationToken token, bool cachedOnly = false, TimeSpan? inactivityTimeout = null)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https")
             throw L("TheAddOnSourceMustUseHttps").AsException(message => new IOException(message));
@@ -245,23 +270,38 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.UserAgent.ParseAdd("IXRay-Launcher/2.0");
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            using var idleDeadline = inactivityTimeout.HasValue ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
+            var networkToken = idleDeadline?.Token ?? token;
+            var timeout = inactivityTimeout.GetValueOrDefault();
+            idleDeadline?.CancelAfter(timeout);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, networkToken);
             response.EnsureSuccessStatusCode();
             var total = response.Content.Headers.ContentLength;
-            await using (var input = await response.Content.ReadAsStreamAsync(token))
+            await using (var input = await response.Content.ReadAsStreamAsync(networkToken))
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
             {
                 var buffer = new byte[81920];
-                long received = 0, reported = -1048576;
-                int read;
-                while ((read = await input.ReadAsync(buffer, token)) > 0)
+                var clock = Stopwatch.StartNew();
+                long received = 0, reported = 0;
+                var lastReport = TimeSpan.Zero;
+                while (true)
                 {
+                    idleDeadline?.CancelAfter(timeout);
+                    var read = await input.ReadAsync(buffer, networkToken);
+                    idleDeadline?.CancelAfter(Timeout.InfiniteTimeSpan);
+                    if (read == 0) break;
+
                     await output.WriteAsync(buffer.AsMemory(0, read), token);
                     received += read;
-                    if (received - reported >= 1048576)
+                    var now = clock.Elapsed;
+                    var seconds = (now - lastReport).TotalSeconds;
+                    if (reported == 0 || received - reported >= 1048576 || seconds >= 1)
                     {
-                        progress?.Report(new(L("DownloadingMb", packageName, received / 1048576d, ""), total > 0 ? received * 100d / total.Value : null));
+                        var speed = now.TotalSeconds >= 0.25 ? $" · {received / 1048576d / now.TotalSeconds:F2} MiB/s" : "";
+                        progress?.Report(new(L("DownloadingMb", packageName, received / 1048576d, speed),
+                            total > 0 ? received * 100d / total.Value : null));
                         reported = received;
+                        lastReport = now;
                     }
                 }
                 if (total.HasValue && total.Value != received) throw L("IncompleteAddOnDownload").AsException(message => new IOException(message));

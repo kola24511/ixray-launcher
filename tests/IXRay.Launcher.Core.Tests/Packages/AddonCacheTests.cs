@@ -187,6 +187,132 @@ public sealed class AddonCacheTests : IDisposable
         Assert.Equal("published boundary", File.ReadAllText(shallow));
     }
 
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("wrong-checksum")]
+    [InlineData("wrong-commit")]
+    [InlineData("unavailable")]
+    public async Task InitialGitZipPrefersOnlyTheVerifiedMirror(string scenario)
+    {
+        const string mirrorUrl = "https://mirror.example.test/weather.zip";
+        var commit = new string('a', 40);
+        var githubUrl = "https://codeload.github.com/team/weather/zip/" + commit;
+        var zip = Zip(("weather/addon.init", "addon"));
+        var requests = new List<string>();
+        using var http = Client(request =>
+        {
+            var url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url == mirrorUrl && scenario == "unavailable") throw new HttpRequestException("offline");
+            return url == mirrorUrl && scenario == "wrong-checksum" ? [1, 2, 3] : zip;
+        });
+        var source = new PackageSource
+        {
+            Type = "git",
+            Url = "https://github.com/team/weather.git",
+            Ref = "refs/heads/default",
+            ZipMirror = new()
+            {
+                Url = mirrorUrl,
+                Commit = scenario == "wrong-commit" ? new string('b', 40) : commit,
+                Sha256 = Convert.ToHexString(SHA256.HashData(zip))
+            }
+        };
+        Directory.CreateDirectory(root);
+        var destination = Path.Combine(root, "snapshot.zip");
+        var verifiedMirror = await new AddonCacheService(http, root).DownloadInitialGitZipAsync(source, githubUrl, commit,
+            "Weather", destination, progress: null, CancellationToken.None);
+
+        Assert.Equal(scenario == "valid", verifiedMirror);
+        var expected = scenario switch
+        {
+            "valid" => new[] { mirrorUrl },
+            "wrong-commit" => new[] { githubUrl },
+            _ => new[] { mirrorUrl, githubUrl }
+        };
+        Assert.Equal(expected, requests);
+        Assert.Equal(zip, await File.ReadAllBytesAsync(destination));
+    }
+
+    [Theory]
+    [InlineData(600, true)]
+    [InlineData(50, false)]
+    public async Task ArchiveTimeoutMeasuresInactivityInsteadOfTotalDuration(int timeoutMilliseconds, bool completes)
+    {
+        var bytes = new byte[8];
+        using var http = new HttpClient(new SlowArchiveHandler(bytes));
+        Directory.CreateDirectory(root);
+        var output = Path.Combine(root, "slow.zip");
+        var download = new AddonCacheService(http, root).DownloadAsync("Weather", "https://mirror.example.test/weather.zip",
+            "", output, progress: null, CancellationToken.None, inactivityTimeout: TimeSpan.FromMilliseconds(timeoutMilliseconds));
+
+        if (completes)
+        {
+            await download;
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(output));
+        }
+        else
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
+            Assert.False(File.Exists(output));
+        }
+    }
+
+    private sealed class SlowArchiveHandler(byte[] bytes) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new SlowArchiveStream(bytes))
+            });
+    }
+
+    private sealed class SlowArchiveStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken);
+            return await base.ReadAsync(buffer[..1], cancellationToken);
+        }
+    }
+
+    [Fact]
+    public void VerifiedZipCanBeUsedForItsCommitOnlyWithTheCompleteFileLayout()
+    {
+        Directory.CreateDirectory(root);
+        var attrs = Path.Combine(root, ".gitattributes");
+        File.WriteAllText(attrs, "*.ltx text eol=crlf");
+        File.WriteAllText(Path.Combine(root, "addon.init"), "data");
+        var tree = new Dictionary<string, string>
+        {
+            [".gitattributes"] = new string('a', 40),
+            ["addon.init"] = new string('b', 40)
+        };
+
+        Assert.True(GitAddonCache.CanUseVerifiedZip(root, tree));
+        File.WriteAllText(Path.Combine(root, "unexpected.txt"), "extra");
+        Assert.False(GitAddonCache.CanUseVerifiedZip(root, tree));
+        File.Delete(Path.Combine(root, "unexpected.txt"));
+        File.WriteAllText(attrs, "*.ltx filter=lfs diff=lfs");
+        Assert.Throws<IOException>(() => GitAddonCache.CanUseVerifiedZip(root, tree));
+    }
+
+    [Fact]
+    public void GitSnapshotVerifiesExactTreePathsAndBlobIds()
+    {
+        var first = new string('a', 40);
+        var second = new string('b', 40);
+        var tree = GitAddonCache.ReadSnapshotTree($"100644 blob {first}\taddon.init\0"
+            + $"100644 blob {second}\tconfigs/test.ltx\0");
+
+        Assert.True(GitAddonCache.MatchesSnapshotTree(tree, ["configs/test.ltx", "addon.init"], [second, first]));
+        Assert.False(GitAddonCache.MatchesSnapshotTree(tree, ["configs/test.ltx", "addon.init"], [first, second]));
+        Assert.False(GitAddonCache.MatchesSnapshotTree(tree, ["configs/test.ltx"], [second]));
+        Assert.False(GitAddonCache.MatchesSnapshotTree(tree, ["addon.init", "addon.init"], [first, first]));
+        Assert.False(GitAddonCache.MatchesSnapshotTree(tree, ["configs/test.ltx", "Addon.init"], [second, first]));
+        Assert.Throws<IOException>(() => GitAddonCache.ReadSnapshotTree($"160000 commit {first}\tmodule\0"));
+    }
+
     private string StageTag(string name, string commit, string content)
     {
         var key = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("team/weather|refs/tags/" + name)));

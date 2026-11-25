@@ -122,6 +122,7 @@ internal sealed partial class GitAddonCache(HttpClient http, string dataDirector
         await using var repositoryLease = await AddonCacheService.AcquireLockAsync(Path.Combine(shared, "fetch.lock"), token);
         var repository = Path.Combine(shared, "repository.git");
         files.RequireOwned(Path.Combine(repository, ".check"));
+        var migratedRepository = false;
         if (!Directory.Exists(repository))
         {
             var legacy = Path.Combine(reference, "repository.git");
@@ -130,15 +131,22 @@ internal sealed partial class GitAddonCache(HttpClient http, string dataDirector
             {
                 RemoveStaleShallowLock(legacy);
                 Directory.Move(legacy, repository);
+                migratedRepository = true;
             }
         }
+        var seedReceipt = Path.Combine(shared, "seeded");
         if (!File.Exists(Path.Combine(repository, "HEAD")))
         {
+            File.Delete(seedReceipt);
             await RunGitAsync(git, shared, ["init", "--bare", "--template=", repository], token);
         }
 
-        progress?.Report(new(L("FetchingGitUpdates") + " · " + package.Name));
-        var commit = await FetchAsync(git, repository, source, package.Name, progress, token);
+        var seeded = ReadRevision(seedReceipt);
+        var firstInstall = seeded is null && (current is null || !migratedRepository);
+        progress?.Report(new((firstInstall ? L("CheckingGitSourceLabel") : L("FetchingGitUpdates")) + " · " + package.Name));
+        var commit = firstInstall
+            ? await ReadRemoteCommitAsync(git, reference, source, token)
+            : await FetchAsync(git, repository, source, package.Name, progress, token);
 
         var snapshot = FindSnapshot(reference, shared, commit);
         if (snapshot is null)
@@ -146,8 +154,13 @@ internal sealed partial class GitAddonCache(HttpClient http, string dataDirector
             snapshot = Path.Combine(shared, "snapshots", commit);
             files.RequireOwned(Path.Combine(snapshot, ".check"));
             Directory.CreateDirectory(Path.GetDirectoryName(snapshot)!);
-            await PrepareSnapshotAsync(git, repository, snapshot, commit, source, package.Name, progress, token);
+            if (!firstInstall && current is not null && FindSnapshot(reference, shared, current) is { } previous)
+                await SeedPreviousZipAsync(git, repository, previous, current, package.Name, progress, token);
+            await PrepareSnapshotAsync(git, repository, snapshot, commit, source, package.Name, firstInstall, progress, token);
+            if (seeded is null) await WriteRevisionAsync(shared, "seeded", commit, token);
         }
+        else if (migratedRepository && seeded is null)
+            await WriteRevisionAsync(shared, "seeded", commit, token);
 
         await WriteRevisionAsync(reference, "observed", commit, token);
         var result = ReadPayload(snapshot, commit, package);
