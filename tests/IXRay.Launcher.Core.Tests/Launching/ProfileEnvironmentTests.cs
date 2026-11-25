@@ -194,6 +194,7 @@ public sealed class ProfileEnvironmentTests : IDisposable
 
         Assert.Equal("cs-beta", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
         Assert.Contains("$arch_dir_resources$", File.ReadAllText(Path.Combine(runtime, "fsgame.ltx")));
+        AssertProfileSavesAndLogs(profile, runtime);
         Assert.Equal("steam-data", File.ReadAllText(Path.Combine(runtime, "resources", "base.db0")));
         Assert.Equal("steam-fs", File.ReadAllText(Path.Combine(Game, "fsgame.ltx")));
     }
@@ -214,6 +215,27 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Assert.Equal("soc-data", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
         Assert.Equal("soc-archive", File.ReadAllText(Path.Combine(runtime, "gamedata.db0")));
         Assert.Contains("$soc$", File.ReadAllText(Path.Combine(runtime, "fsgame.ltx")));
+        AssertProfileSavesAndLogs(profile, runtime);
+    }
+
+    private void AssertProfileSavesAndLogs(GameProfile profile, string runtime)
+    {
+        var config = File.ReadAllText(Path.Combine(runtime, "fsgame.ltx"));
+        Assert.Contains(@"$game_saves$ = true|false|$app_data_root$|savedgames\", config);
+        Assert.Contains(@"$logs$ = true|false|$app_data_root$|logs\", config);
+
+        var userdata = Path.Combine(runtime, "_appdata_ixray_");
+        Write(Path.Combine(userdata, "savedgames", "camp.scop"), "save");
+        Write(Path.Combine(userdata, "logs", "engine.log"), "! launch error");
+
+        var saves = new ProfileSaves(Data);
+        var save = Assert.Single(saves.List(profile));
+        Assert.Equal("server(camp/single/alife/load)", saves.GetStartArgument(profile, save));
+
+        var log = Assert.Single(new ProfileLogs(Data).List(profile));
+        var line = Assert.Single(ProfileLogs.Read(log.FullPath).Lines);
+        Assert.Equal(LogSeverity.Error, line.Severity);
+        Assert.Equal("! launch error", line.Text);
     }
 
     [Fact]

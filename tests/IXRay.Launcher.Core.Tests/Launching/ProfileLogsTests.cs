@@ -10,16 +10,20 @@ public sealed class ProfileLogsTests : IDisposable
     private string Data => Path.Combine(root, "launcher");
     private GameProfile Profile => new() { Id = "cop", GamePath = Path.Combine(root, "game") };
 
-    [Fact]
-    public void ListsOnlyActiveProfileLogsEvenWhenGameAndOtherProfilesHaveLogs()
+    [Theory]
+    [InlineData("cop", ".dmp")]
+    [InlineData("cs", ".MDMP")]
+    [InlineData("soc", ".mdmp")]
+    public void ListsOnlyActiveProfileLogsEvenWhenGameAndOtherProfilesHaveLogs(string gameId, string dumpExtension)
     {
         var service = new ProfileLogs(Data);
-        var userdata = Path.Combine(new ProfileEnvironmentService(Data).GetProfileDirectory(Profile), "userdata");
-        var legacy = Path.Combine(Profile.GamePath, "_appdata_ixray_");
+        var profile = new GameProfile { Id = gameId, GameId = gameId, GamePath = Profile.GamePath };
+        var userdata = Path.Combine(new ProfileEnvironmentService(Data).GetProfileDirectory(profile), "userdata");
+        var legacy = Path.Combine(profile.GamePath, "_appdata_ixray_");
         var profileLog = Write(Path.Combine(userdata, "logs", "same.log"));
         var legacyLog = Write(Path.Combine(legacy, "logs", "same.log"));
         Write(Path.Combine(legacy, "old.log"));
-        var crashDump = Write(Path.Combine(userdata, "crash.dmp"));
+        var crashDump = Write(Path.Combine(userdata, "crash" + dumpExtension));
         Write(Path.Combine(userdata, "user.ltx"));
         var other = new GameProfile { Id = "other" };
         Write(Path.Combine(new ProfileEnvironmentService(Data).GetProfileDirectory(other), "userdata", "logs", "other.log"));
@@ -27,10 +31,14 @@ public sealed class ProfileLogsTests : IDisposable
         File.SetLastWriteTimeUtc(legacyLog, new DateTime(2026, 1, 1, 11, 0, 0, DateTimeKind.Utc));
         File.SetLastWriteTimeUtc(crashDump, new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc));
 
-        var logs = service.List(Profile);
+        var logs = service.List(profile);
         Assert.Equal(new[] { profileLog, crashDump }, logs.Select(log => log.FullPath));
+        Assert.True(logs[0].IsText);
         Assert.False(logs[1].IsText);
-        Assert.Equal(Path.GetDirectoryName(profileLog), service.GetLogsFolder(Profile));
+        Assert.Equal(Path.GetDirectoryName(profileLog), service.GetLogsFolder(profile));
+        service.Delete(profile, logs[1]);
+        Assert.False(File.Exists(crashDump));
+        Assert.True(File.Exists(legacyLog));
     }
 
     [Fact]

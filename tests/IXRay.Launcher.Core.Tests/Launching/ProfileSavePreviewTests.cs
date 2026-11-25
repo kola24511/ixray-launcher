@@ -10,9 +10,13 @@ public sealed class ProfileSavePreviewTests : IDisposable
     private readonly GameProfile profile = new() { Id = "cop", GameId = "cop" };
     private static readonly DateTime GameTime = new(2012, 8, 3, 9, 0, 59);
 
-    [Fact]
-    public void ReadsTheActualSidecarAndGameplayFields()
+    [Theory]
+    [InlineData("cop")]
+    [InlineData("cs")]
+    [InlineData("soc")]
+    public void ReadsTheActualSidecarAndGameplayFields(string gameId)
     {
+        var profile = new GameProfile { Id = gameId, GameId = gameId };
         var saves = new ProfileSaves(root);
         var folder = saves.GetDirectory(profile);
         Directory.CreateDirectory(folder);

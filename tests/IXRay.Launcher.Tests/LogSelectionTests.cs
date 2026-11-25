@@ -9,10 +9,13 @@ public sealed class LogSelectionTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "ixray-log-selection", Guid.NewGuid().ToString("N"));
 
-    [Fact]
-    public async Task SelectAllOnlyIncludesVisibleFilesAndReportsPartialDeletion()
+    [Theory]
+    [InlineData("cop")]
+    [InlineData("cs")]
+    [InlineData("soc")]
+    public async Task SelectAllOnlyIncludesVisibleFilesAndReportsPartialDeletion(string gameId)
     {
-        var profile = new GameProfile { Id = "cop", Name = "CoP", GamePath = Path.Combine(root, "game") };
+        var profile = new GameProfile { Id = gameId, GameId = gameId, GamePath = Path.Combine(root, "game") };
         var store = new ProfileStore(Path.Combine(root, "launcher"));
         store.Save([profile]);
         var directory = Path.Combine(new ProfileEnvironmentService(store.DirectoryPath).GetProfileDirectory(profile), "userdata", "logs");
@@ -48,8 +51,8 @@ public sealed class LogSelectionTests : IDisposable
     [Fact]
     public async Task ConfirmedSelectionCannotBeDeletedAfterSwitchingProfiles()
     {
-        var profile = new GameProfile { Id = "cop", Name = "CoP", GamePath = Path.Combine(root, "game") };
-        var another = new GameProfile { Id = "another", Name = "Another", GamePath = profile.GamePath };
+        var profile = new GameProfile { Id = "cs", GameId = "cs", GamePath = Path.Combine(root, "game") };
+        var another = new GameProfile { Id = "soc", GameId = "soc", GamePath = profile.GamePath };
         var store = new ProfileStore(Path.Combine(root, "launcher"));
         store.Save([profile, another]);
         var environments = new ProfileEnvironmentService(store.DirectoryPath);

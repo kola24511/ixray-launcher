@@ -7,7 +7,7 @@ namespace IXRay.Launcher.Core.Launching;
 
 public sealed record ProfileLogFile(string Name, string FullPath, long SizeBytes, DateTime ModifiedLocal)
 {
-    public bool IsText => !Name.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase);
+    public bool IsText => ProfileLogs.IsTextLog(Name);
 }
 
 public enum LogSeverity { Info, Warning, Error }
@@ -18,7 +18,8 @@ public sealed record ProfileLogDocument(IReadOnlyList<ProfileLogLine> Lines, int
 
 public sealed partial class ProfileLogs(string dataDirectory)
 {
-    private static readonly string[] Extensions = [".log", ".txt", ".dmp"];
+    private static readonly string[] TextExtensions = [".log", ".txt"];
+    private static readonly string[] DumpExtensions = [".dmp", ".mdmp"];
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
     private readonly ProfileEnvironmentService environments = new(dataDirectory);
 
@@ -40,7 +41,11 @@ public sealed partial class ProfileLogs(string dataDirectory)
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    private static bool IsLogFile(string path) => Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+    internal static bool IsTextLog(string path)
+        => TextExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsLogFile(string path)
+        => IsTextLog(path) || DumpExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<ProfileLogFile> List(GameProfile profile)
     {
