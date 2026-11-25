@@ -367,7 +367,7 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         }
     }
 
-    private static async Task<FileStream> AcquireLockAsync(string path, CancellationToken token)
+    internal static async Task<FileStream> AcquireLockAsync(string path, CancellationToken token)
     {
         while (true)
         {
