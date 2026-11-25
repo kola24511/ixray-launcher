@@ -2,17 +2,234 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Localization;
 using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Packages;
 
+
 internal sealed partial class GitAddonCache(HttpClient http, string dataDirectory)
 {
+    private const string HeadsPrefix = "refs/heads/";
+    private const string GitRemote = "ixray";
     private const string MinGitVersion = "2.56.1";
     private const string MinGitSha256 = "4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd";
+    private static readonly Regex RepositoryUrl = new(@"\Ahttps://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex RefName = new(@"\Arefs/(?:heads|tags)/[^\x00-\x20\x7f~^:?*\[\\]+\z", RegexOptions.CultureInvariant);
+    private static readonly Regex CommitHash = new(@"\A[0-9a-f]{40}\z", RegexOptions.CultureInvariant);
     private readonly ManagedFiles files = new(dataDirectory);
+
+    public bool IsPrepared(PackagePlatform platform)
+    {
+        var (reference, shared) = CacheDirectories(platform);
+        return ReadCurrent(reference, shared) is not null;
+    }
+
+    private static Match MatchRepository(string url)
+    {
+        var match = RepositoryUrl.Match(url);
+        if (!match.Success || match.Groups[2].Value is "." or "..")
+            throw L("GitSourceRequiresPublicGitHubUrl").AsException(message => new InvalidDataException(message));
+        return match;
+    }
+
+    private static bool IsBranch(PackageSource source) => source.Ref!.StartsWith("refs/heads/", StringComparison.Ordinal);
+
+    private static string CanonicalUrl(PackageSource source) => RepositoryUrl.Replace(source.Url, "https://github.com/$1/$2.git");
+
+    private static string[] GitRemoteOptions(PackageSource source)
+        => ["-c", $"remote.{GitRemote}.url={CanonicalUrl(source)}", "-c", $"remote.{GitRemote}.promisor=true"];
+
+    private async Task<string> FetchAsync(string git, string repository, PackageSource source, string packageName,
+        IProgress<LaunchProgress>? progress, CancellationToken token, string? revision = null)
+    {
+        token.ThrowIfCancellationRequested();
+        RemoveStaleShallowLock(repository);
+        var trackingRef = "refs/ixray/sources/" + AddonNames.Hash(source.Ref!);
+        await RunGitTransferAsync(git, repository, [.. GitRemoteOptions(source), "fetch", "--progress", "--no-tags",
+            "--no-recurse-submodules", "--no-auto-maintenance", "--filter=blob:none", "--depth=1", "--force",
+            "--", GitRemote, (revision ?? source.Ref) + ":" + trackingRef], packageName, progress, token);
+        var commit = await RunGitAsync(git, repository, ["rev-parse", "--verify", trackingRef + "^{commit}"], token);
+        if (!CommitHash.IsMatch(commit)) throw L("InvalidGitCommit").AsException(message => new IOException(message));
+        return commit;
+    }
+
+    private static Task<string> RunGitTransferAsync(string git, string repository, IReadOnlyList<string> arguments,
+        string packageName, IProgress<LaunchProgress>? progress, CancellationToken token, string? input = null)
+    {
+        var transferProgress = new GitTransferProgress(packageName);
+        return RunGitAsync(git, repository, arguments, token, input: input, handleProgress: line =>
+        {
+            if (transferProgress.Parse(line) is not { } update) return false;
+            progress?.Report(update);
+            return true;
+        });
+    }
+
+    internal void RemoveStaleShallowLock(string repository)
+    {
+        // Both fetch callers hold the cache's fetch.lock. Exclusive access also protects a Git process left running after a launcher crash.
+        var path = Path.Combine(repository, "shallow.lock");
+        files.RequireOwned(path);
+        try
+        {
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                throw L("TheGitLockFileMustNotBeALink").AsException(message => new IOException(message));
+
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, FileOptions.DeleteOnClose);
+        }
+        catch (FileNotFoundException) { }
+        catch (IOException exception) when ((exception.HResult & 0xFFFF) is 32 or 33)
+        {
+            throw L("AddOnGitRepositoryBusy").AsException(message => new IOException(message, exception));
+        }
+    }
+
+    private static async Task<string> ReadRemoteCommitAsync(string git, string root, PackageSource source, CancellationToken token)
+    {
+        var gitRef = source.Ref!;
+        var peeled = gitRef + "^{}";
+        var output = await RunGitAsync(git, root, ["ls-remote", "--exit-code", "--", CanonicalUrl(source), gitRef, peeled], token);
+        string? commit = null;
+        foreach (var line in output.Split('\n'))
+        {
+            var fields = line.TrimEnd('\r').Split('\t', 2);
+            if (fields.Length != 2 || !CommitHash.IsMatch(fields[0])) continue;
+            if (fields[1] == peeled) return fields[0];
+            if (fields[1] == gitRef) commit = fields[0];
+        }
+        return commit ?? throw L("InvalidGitCommit").AsException(message => new IOException(message));
+    }
+
+    public async Task<AddonPayload> PrepareAsync(PackageInfo package, PackagePlatform platform, IProgress<LaunchProgress>? progress,
+        CancellationToken token, bool cachedOnly, bool refresh)
+    {
+        var (reference, shared) = CacheDirectories(platform);
+        var source = platform.Sources[0];
+        Directory.CreateDirectory(reference);
+        await using var lease = await AddonCacheService.AcquireLockAsync(Path.Combine(reference, "fetch.lock"), token);
+        var current = ReadCurrent(reference, shared);
+        if (current is not null && (cachedOnly || !refresh || !IsBranch(source)))
+            return ReadPayload(FindSnapshot(reference, shared, current)!, current, package);
+        if (cachedOnly) throw L("GitAddOnNotCached").AsException(message => new IOException(message));
+
+        var git = await PrepareMinGitAsync(progress, token);
+        Directory.CreateDirectory(shared);
+        await using var repositoryLease = await AddonCacheService.AcquireLockAsync(Path.Combine(shared, "fetch.lock"), token);
+        var repository = Path.Combine(shared, "repository.git");
+        files.RequireOwned(Path.Combine(repository, ".check"));
+        if (!Directory.Exists(repository))
+        {
+            var legacy = Path.Combine(reference, "repository.git");
+            files.RequireOwned(Path.Combine(legacy, ".check"));
+            if (File.Exists(Path.Combine(legacy, "HEAD")))
+            {
+                RemoveStaleShallowLock(legacy);
+                Directory.Move(legacy, repository);
+            }
+        }
+        if (!File.Exists(Path.Combine(repository, "HEAD")))
+        {
+            await RunGitAsync(git, shared, ["init", "--bare", "--template=", repository], token);
+        }
+
+        progress?.Report(new(L("FetchingGitUpdates") + " · " + package.Name));
+        var commit = await FetchAsync(git, repository, source, package.Name, progress, token);
+
+        var snapshot = FindSnapshot(reference, shared, commit);
+        if (snapshot is null)
+        {
+            snapshot = Path.Combine(shared, "snapshots", commit);
+            files.RequireOwned(Path.Combine(snapshot, ".check"));
+            Directory.CreateDirectory(Path.GetDirectoryName(snapshot)!);
+            await PrepareSnapshotAsync(git, repository, snapshot, commit, source, package.Name, progress, token);
+        }
+
+        await WriteRevisionAsync(reference, "observed", commit, token);
+        var result = ReadPayload(snapshot, commit, package);
+        await WriteRevisionAsync(reference, "current", commit, token);
+        return result;
+    }
+
+    private async Task WriteRevisionAsync(string root, string name, string commit, CancellationToken token)
+    {
+        var receipt = Path.Combine(root, name);
+        var temporaryReceipt = receipt + ".tmp";
+        files.RequireOwned(temporaryReceipt);
+        File.Delete(temporaryReceipt);
+        try
+        {
+            await File.WriteAllTextAsync(temporaryReceipt, commit, token);
+            token.ThrowIfCancellationRequested();
+            File.Move(temporaryReceipt, receipt, overwrite: true);
+        }
+        finally { File.Delete(temporaryReceipt); }
+    }
+
+    private (string Reference, string Shared) CacheDirectories(PackagePlatform platform)
+    {
+        if (platform.Sources is not [{ IsGit: true } source] || source.Mirrors.Count > 0 || !string.IsNullOrWhiteSpace(source.Sha256))
+            throw L("GitSourceCannotUseArchiveOptions").AsException(message => new InvalidDataException(message));
+        var match = MatchRepository(source.Url ?? "");
+        ValidateRef(source);
+        var identity = match.Groups[1].Value.ToLowerInvariant() + "/" + match.Groups[2].Value.ToLowerInvariant();
+        var root = Path.Combine(dataDirectory, "addon-git");
+        var reference = Path.Combine(root, AddonNames.Hash(identity + "|" + source.Ref));
+        var shared = Path.Combine(root, "repositories", AddonNames.Hash(identity));
+        files.RequireOwned(Path.Combine(reference, ".check"));
+        files.RequireOwned(Path.Combine(shared, ".check"));
+        return (reference, shared);
+    }
+
+    private static void ValidateRef(PackageSource source)
+    {
+        if (source.Ref is not { } gitRef || !IsSupportedRef(gitRef))
+            throw L("GitSourceRequiresBranchOrTag").AsException(message => new InvalidDataException(message));
+    }
+
+    internal static bool IsSupportedRef(string gitRef)
+        => RefName.IsMatch(gitRef) && !gitRef.Contains("..", StringComparison.Ordinal)
+            && !gitRef.Contains("@{", StringComparison.Ordinal) && !gitRef.EndsWith('.')
+            && !gitRef.Split('/').Any(part => part.Length == 0 || part.StartsWith('.') || part.EndsWith(".lock", StringComparison.Ordinal));
+
+    private string? ReadCurrent(string reference, string shared)
+    {
+        var current = ReadRevision(Path.Combine(reference, "current"));
+        if (current is not null && FindSnapshot(reference, shared, current) is not null) return current;
+
+        var observed = ReadRevision(Path.Combine(reference, "observed"));
+        return observed is not null && FindSnapshot(reference, shared, observed) is not null ? observed : null;
+    }
+
+    private string? FindSnapshot(string reference, string shared, string revision)
+    {
+        var snapshot = Path.Combine(shared, "snapshots", revision);
+        files.RequireOwned(Path.Combine(snapshot, ".check"));
+        if (Directory.Exists(snapshot)) return snapshot;
+        var legacy = Path.Combine(reference, revision);
+        files.RequireOwned(Path.Combine(legacy, ".check"));
+        return Directory.Exists(legacy) ? legacy : null;
+    }
+
+    private static string? ReadRevision(string path)
+    {
+        if (!File.Exists(path)) return null;
+        if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw L("TheCacheEntryMustBeARegularFile").AsException(message => new IOException(message));
+        var revision = File.ReadAllText(path);
+        return CommitHash.IsMatch(revision) ? revision : null;
+    }
+
+    private static AddonPayload ReadPayload(string snapshot, string revision, PackageInfo package)
+    {
+        var (directory, name) = AddonCacheService.DetectPayload(snapshot, package);
+        if (File.Exists(Path.Combine(directory, AddonService.ReceiptName)))
+            throw L("GitTreeHasReservedLauncherEntry").AsException(message => new IOException(message));
+        return new(directory, name, revision);
+    }
 
     private async Task<string> PrepareMinGitAsync(IProgress<LaunchProgress>? progress, CancellationToken token)
     {

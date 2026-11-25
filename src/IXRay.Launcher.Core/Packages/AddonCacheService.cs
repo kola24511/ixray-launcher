@@ -17,10 +17,17 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
     private static readonly string[] ResourceFolders = ["configs", "textures", "scripts", "sounds", "meshes", "anims", "shaders"];
 
     public async Task<AddonPayload> PrepareAsync(PackageInfo package, PackageVersion version, PackagePlatform platform,
-        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default, bool cachedOnly = false)
+        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default, bool cachedOnly = false,
+        bool refreshGit = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (platform.Sources.Count == 0) throw L("NoAddOnArchiveSource").AsException(message => new IOException(message));
+        if (platform.Sources.Any(source => source.IsGit))
+            return await new GitAddonCache(http, dataDirectory).PrepareAsync(package, platform, progress, cancellationToken, cachedOnly, refreshGit);
+        if (platform.Sources.Any(source => !string.IsNullOrEmpty(source.Type)
+            && !string.Equals(source.Type, "archive", StringComparison.OrdinalIgnoreCase)))
+            throw L("UnknownAddOnSourceType").AsException(message => new InvalidDataException(message));
+
         var cache = CachePath(package, version, platform);
 
         files.RequireOwned(Path.Combine(cache, ".check"));
@@ -99,14 +106,19 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
     }
 
     public bool IsDownloaded(PackageInfo package, PackageVersion version, PackagePlatform platform)
-        => IsPrepared(package, version, platform) || (platform.Sources.Count > 0 && platform.Sources.All(source =>
+        => IsPrepared(package, version, platform) || (platform.Sources.Count > 0 && platform.Sources.All(source => !source.IsGit &&
             Candidates(source).Any(candidate => File.Exists(ArchivePath(candidate.Url, candidate.Checksum)))));
 
     public async Task DownloadArchivesAsync(PackageInfo package, PackageVersion version, PackagePlatform platform,
         IProgress<LaunchProgress>? progress, CancellationToken token)
     {
         if (IsPrepared(package, version, platform)) return;
-        if (platform.Sources.Count == 0) throw new IOException("В манифесте нет ссылки на архив аддона: " + package.Name);
+        if (platform.Sources.Any(source => source.IsGit))
+        {
+            await PrepareAsync(package, version, platform, progress, token);
+            return;
+        }
+        if (platform.Sources.Count == 0) throw (L("NoAddOnArchiveSourcePrefix") + package.Name).AsException(message => new IOException(message));
         var cache = CachePath(package, version, platform);
         files.RequireOwned(cache + ".lock");
         Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
@@ -138,9 +150,11 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
             (m.Url, string.IsNullOrWhiteSpace(m.Sha256) ? source.Sha256 : m.Sha256)));
 
     public bool IsPrepared(PackageInfo package, PackageVersion version, PackagePlatform platform)
-        => ReadCached(CachePath(package, version, platform)) is not null;
+        => platform.Sources.Any(source => source.IsGit)
+            ? new GitAddonCache(http, dataDirectory).IsPrepared(platform)
+            : ReadCached(CachePath(package, version, platform)) is not null;
 
-    private string ArchivePath(string url, string checksum)
+    internal string ArchivePath(string url, string checksum)
         => Path.Combine(dataDirectory, "addon-downloads", AddonNames.Hash(url + "|" + checksum) + ".zip");
 
     private string CachePath(PackageInfo package, PackageVersion version, PackagePlatform platform)

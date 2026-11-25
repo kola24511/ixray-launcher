@@ -113,11 +113,30 @@ public sealed class RepositoryService
             package.Id = AddonNames.CanonicalPackageId(package.Id);
             if (package.Conflicts is { } conflicts)
                 package.Conflicts = conflicts.Select(AddonNames.CanonicalPackageId).ToList();
+            NormalizeSource(package);
             foreach (var platform in package.Versions.SelectMany(version => version.Platforms))
                 platform.Dependencies = platform.Dependencies.Select(AddonNames.CanonicalPackageId).ToList();
         }
         foreach (var reference in snapshot.Builds.Builds.SelectMany(build => build.Versions).SelectMany(version => version.Packages))
             reference.Id = AddonNames.CanonicalPackageId(reference.Id);
+    }
+
+    private static void NormalizeSource(PackageInfo package)
+    {
+        if (package.Source is not { } source) return;
+        if (package.Versions.Count != 0 || !source.IsGit || source.Ref is not { } reference
+            || !GitAddonCache.IsSupportedRef(reference) || string.IsNullOrWhiteSpace(source.Url)
+            || source.Mirrors is not { Count: 0 } || !string.IsNullOrEmpty(source.Sha256)
+            || package.SupportedGameIds.Count == 0)
+            throw (L("InvalidGitAddOnSource") + package.Id).AsException(message => new InvalidDataException(message));
+
+        var label = reference.Split('/', 3)[2];
+        if (reference.StartsWith("refs/tags/", StringComparison.Ordinal)
+            && label[0] is 'r' or 'R' or 'v' or 'V' && Version.TryParse(label[1..], out _))
+            label = label[1..];
+
+        package.Versions = [new() { Version = label, Platforms = [new() { Sources = [source] }] }];
+        package.Source = null;
     }
 
 }

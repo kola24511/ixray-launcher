@@ -51,6 +51,40 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal("2.3", snapshot.Builds.Builds[0].Versions[0].Packages[0].Version);
     }
 
+    [Theory]
+    [InlineData("refs/tags/v2.3", "2.3")]
+    [InlineData("refs/tags/r2.3", "2.3")]
+    [InlineData("refs/heads/develop", "develop")]
+    public async Task CompactGitSourceCreatesACompatibleVersionAndSurvivesOffline(string gitRef, string label)
+    {
+        var packages = """
+            {"official":[{"id":"community.weather","supportedGameIds":["cop","cs"],"engineSupport":{"min":"r1.3"},
+             "source":{"type":"git","url":"https://github.com/team/weather.git","ref":"REF"}}]}
+            """.Replace("REF", gitRef);
+        using var online = CreateClient(request => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(Path.GetFileName(request.RequestUri!.AbsolutePath) switch
+            {
+                "platforms.json" => Platforms, "packages.json" => packages, _ => Builds
+            })
+        });
+        var loaded = await new RepositoryService(online, directory).LoadAsync();
+        using var offline = CreateClient(_ => throw new HttpRequestException("offline"));
+        var cached = await new RepositoryService(offline, directory).LoadAsync();
+        Assert.True(cached.FromCache);
+        foreach (var result in new[] { loaded, cached })
+        {
+            var package = Assert.Single(result.Snapshot!.Packages.Official);
+            var version = CatalogQuery.LatestPackageVersion(package, "cs", "r1.3.6");
+            Assert.NotNull(version);
+            Assert.Equal(label, version.Version);
+            var source = Assert.Single(PackagePlatformResolver.ResolveForGame(package, version, "cs")!.Sources);
+            Assert.True(source.IsGit);
+            Assert.Equal(gitRef, source.Ref);
+            Assert.Null(CatalogQuery.LatestPackageVersion(package, "cs", "r1.2"));
+        }
+    }
+
     [Fact]
     public async Task OlderCatalogMapsStcopAndCollectionReferencesToTheSameId()
     {

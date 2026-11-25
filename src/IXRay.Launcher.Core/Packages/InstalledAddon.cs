@@ -9,6 +9,8 @@ public sealed record InstalledAddon
 
     public string PackageId { get; init; } = "";
     public string Version { get; init; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GitCommit { get; init; }
     public string GameId { get; init; } = "";
     public string FolderName { get; init; } = "";
     public string Origin { get; init; } = "manual";

@@ -1,6 +1,6 @@
 namespace IXRay.Launcher.Core.Packages;
 
-public sealed record AddonPayload(string Directory, string FolderName)
+public sealed record AddonPayload(string Directory, string FolderName, string? GitCommit = null)
 {
     internal List<string> GetComponentFolders()
     {

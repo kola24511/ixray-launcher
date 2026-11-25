@@ -95,7 +95,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             await files.CopyTreeAsync(payload.Directory, staging, cancellationToken);
             var addon = Describe(profile, package, version, platform, catalog, payload.FolderName) with
             {
-                ComponentFolders = payload.GetComponentFolders()
+                ComponentFolders = payload.GetComponentFolders(), GitCommit = payload.GitCommit
             };
             await File.WriteAllTextAsync(Path.Combine(staging, ReceiptName), JsonSerializer.Serialize(addon), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();

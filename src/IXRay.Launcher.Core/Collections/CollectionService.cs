@@ -113,7 +113,10 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
                     var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(item.Package, item.Version, item.Platform, progress, cancellationToken, cachedOnly);
                     source = Path.Combine(stage, AddonNames.Hash(item.Package.Id));
                     await files.CopyTreeAsync(payload.Directory, source, cancellationToken);
-                    description = description with { FolderName = payload.FolderName, ComponentFolders = payload.GetComponentFolders() };
+                    description = description with
+                    {
+                        FolderName = payload.FolderName, ComponentFolders = payload.GetComponentFolders(), GitCommit = payload.GitCommit
+                    };
                     descriptions[item.Package.Id] = description;
                     await File.WriteAllTextAsync(Path.Combine(source, AddonService.ReceiptName), JsonSerializer.Serialize(description), cancellationToken);
                 }

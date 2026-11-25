@@ -1,10 +1,21 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace IXRay.Launcher.Core.Models;
 
-/// <summary>A downloadable archive for a package platform, with optional mirrors.</summary>
+/// <summary>An archive or Git source for a package platform.</summary>
 public class PackageSource
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Type { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Ref { get; set; }
+
+    [JsonIgnore]
+    public bool IsGit => string.Equals(Type, "git", System.StringComparison.OrdinalIgnoreCase);
+
+
     public string Url { get; set; } = string.Empty;
 
     public string Sha256 { get; set; } = string.Empty;

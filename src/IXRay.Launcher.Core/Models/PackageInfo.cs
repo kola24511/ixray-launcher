@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace IXRay.Launcher.Core.Models;
 
@@ -32,4 +33,7 @@ public class PackageInfo
     public List<string> Conflicts { get; set; } = [];
 
     public List<PackageVersion> Versions { get; set; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PackageSource? Source { get; set; }
 }

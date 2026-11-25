@@ -79,6 +79,125 @@ public sealed class AddonCacheTests : IDisposable
     }
 
     [Theory]
+    [InlineData("https://github.com/team/weather.git", "--upload-pack=invalid")]
+    [InlineData("https://github.com.evil.test/team/weather.git", "refs/heads/main")]
+    [InlineData("https://user:token@github.com/team/weather.git", "refs/heads/main")]
+    public async Task GitSourcesRejectUnsupportedUrlsAndRefsBeforeDownloading(string url, string gitRef)
+    {
+        using var http = Client(_ => throw new InvalidOperationException("Network was called"));
+        var package = Package(url: url);
+        var source = package.Versions[0].Platforms[0].Sources[0];
+        source.Type = "git";
+        source.Ref = gitRef;
+        await Assert.ThrowsAsync<InvalidDataException>(() => Prepare(http, package));
+    }
+
+    [Fact]
+    public async Task KnownTagsReuseTheSameCachedCommit()
+    {
+        using var http = Client(_ => throw new InvalidOperationException("A cached snapshot should not use the network."));
+        var package = Package(url: "https://github.com/team/weather.git");
+        var version = package.Versions[0];
+        var platform = version.Platforms[0];
+        var source = platform.Sources[0];
+        source.Type = "git";
+        var commit = new string('a', 40);
+        var gitRoot = Path.Combine(root, "addon-git");
+        var snapshot = Directory.CreateDirectory(Path.Combine(gitRoot, "repositories", AddonNames.Hash("team/weather"), "snapshots", commit));
+        File.WriteAllText(Path.Combine(snapshot.FullName, "addon.init"), "cached");
+        foreach (var tag in new[] { "refs/tags/v1", "refs/tags/v2" })
+        {
+            source.Ref = tag;
+            var reference = Directory.CreateDirectory(Path.Combine(gitRoot, AddonNames.Hash("team/weather|" + tag)));
+            File.WriteAllText(Path.Combine(reference.FullName, "observed"), commit);
+
+            var cache = new AddonCacheService(http, root);
+            Assert.True(cache.IsPrepared(package, version, platform));
+            var payload = await cache.PrepareAsync(package, version, platform, cachedOnly: true);
+            Assert.Equal(snapshot.FullName, payload.Directory);
+            Assert.Equal(commit, payload.GitCommit);
+        }
+    }
+
+    [Theory]
+    [InlineData("remote: Counting objects: 100% (10/10), done.", "Сервер считает объекты Git", null, "100% (10/10)")]
+    [InlineData("Receiving objects:  25% (10/40), 2.00 MiB | 3.00 MiB/s", "Получение объектов Git", 25, "3.00 MiB/s")]
+    [InlineData("Resolving deltas: 100% (12/12), done.", "Применение изменений Git", 100, "100% (12/12)")]
+    [InlineData("Unpacking objects: 40% (2/5)", "Распаковка объектов Git", 40, "40% (2/5)")]
+    public void GitTransferReportsItsCurrentPhaseAndPercent(string line, string phase, int? percent, string detail)
+    {
+        var progress = Assert.IsType<IXRay.Launcher.Core.Launching.LaunchProgress>(new GitTransferProgress("weather").Parse(line));
+        Assert.StartsWith($"{phase} · weather · ", progress.Message);
+        Assert.Contains(detail, progress.Message);
+        Assert.Equal((double?)percent, progress.Percent);
+    }
+
+    [Fact]
+    public void GitErrorsAreKeptAsDiagnosticsRatherThanProgress()
+        => Assert.Null(new GitTransferProgress("weather").Parse("fatal: remote error: repository not found"));
+
+    [Fact]
+    public void GitCompressionShowsObjectRateAndReceivingShowsNetworkRate()
+    {
+        var clock = new GitProgressClock();
+        var progress = new GitTransferProgress("weather", clock);
+        Assert.Equal("Сжатие объектов Git · weather · 8% (576/6776)",
+            progress.Parse("remote: Compressing objects:   8% (576/6776)")?.Message);
+
+        clock.Seconds = 2;
+        var compression = progress.Parse("remote: Compressing objects:  10% (678/6776)");
+        Assert.Equal("Сжатие объектов Git · weather · 10% (678/6776) · ≈51 об./с", compression?.Text.Russian);
+        Assert.Equal("Compressing Git objects · weather · 10% (678/6776) · ≈51 objects/s", compression?.Text.English);
+
+        Assert.Equal("Получение объектов Git · weather · 25% (10/40), 2.00 MiB · 3.00 MiB/s",
+            progress.Parse("Receiving objects: 25% (10/40), 2.00 MiB | 3.00 MiB/s")?.Message);
+        Assert.Equal("Получение объектов Git · weather · 50% (20/40)",
+            progress.Parse("Receiving objects: 50% (20/40)")?.Message);
+    }
+
+    private sealed class GitProgressClock : TimeProvider
+    {
+        public long Seconds { get; set; }
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Seconds;
+    }
+
+    [Fact]
+    public void GitRecoveryOnlyClearsAnUnheldShallowLock()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        using var http = Client(_ => throw new InvalidOperationException("Network was called"));
+        var cache = new GitAddonCache(http, root);
+        var repository = Directory.CreateDirectory(Path.Combine(root, "addon-git", "repository.git")).FullName;
+        var shallow = Path.Combine(repository, "shallow");
+        var lockFile = shallow + ".lock";
+        File.WriteAllText(shallow, "published boundary");
+        File.WriteAllText(lockFile, "pending boundary");
+
+        using (File.Open(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            Assert.Throws<IOException>(() => cache.RemoveStaleShallowLock(repository));
+            Assert.True(File.Exists(lockFile));
+        }
+
+        cache.RemoveStaleShallowLock(repository);
+        cache.RemoveStaleShallowLock(repository);
+        Assert.False(File.Exists(lockFile));
+        Assert.Equal("published boundary", File.ReadAllText(shallow));
+    }
+
+    private string StageTag(string name, string commit, string content)
+    {
+        var key = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("team/weather|refs/tags/" + name)));
+        var cache = Path.Combine(root, "addon-git", key);
+        var snapshot = Directory.CreateDirectory(Path.Combine(cache, commit)).FullName;
+        File.WriteAllText(Path.Combine(snapshot, "addon.init"), content);
+        File.WriteAllText(Path.Combine(cache, "current"), commit);
+        return snapshot;
+    }
+
+    [Theory]
     [InlineData("", "st-cop-3.7")]
     [InlineData("custom-weapons", "custom-weapons")]
     public async Task NativeAddonFolderAndManifestOverrideArePreserved(string folderOverride, string expected)
