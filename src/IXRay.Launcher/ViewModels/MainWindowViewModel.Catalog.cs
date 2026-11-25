@@ -226,7 +226,7 @@ public partial class MainWindowViewModel
             var addonCache = new AddonCacheService(addonHttp, store.DirectoryPath);
             var definitions = catalog.Concat(installedAddons
                 .Where(addon => !catalog.Any(p => p.Id.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)))
-                .Select(addon => new PackageInfo
+                .Select(addon => addon.ToLocalGitPackage() ?? new PackageInfo
                 {
                     Id = addon.PackageId,
                     Name = addon.Origin == InstalledAddon.LocalOrigin ? addon.FolderName : addon.PackageId

@@ -128,6 +128,40 @@ public sealed class AddonCacheTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ImportedGitAddonRemembersItsSourceWithoutAManifest()
+    {
+        using var http = Client(_ => throw new InvalidOperationException("Cached tags should not use the network"));
+        var commit = new string('d', 40);
+        StageTag("v1", commit, "cached");
+        var profile = new GameProfile { GameId = "cs" };
+        var service = new AddonService(http, root);
+
+        var imported = await service.ImportFromGitAsync(profile, "https://github.com/team/weather", "refs/tags/v1");
+        Assert.False(imported.IsEnabled);
+        Assert.Equal(InstalledAddon.LocalOrigin, imported.Origin);
+        Assert.Equal("weather", imported.FolderName);
+        Assert.Equal(commit, imported.GitCommit);
+        var stored = Assert.Single(service.GetInstalled(profile));
+        Assert.Equal("https://github.com/team/weather.git", stored.LocalGitSource?.Url);
+        Assert.Equal("refs/tags/v1", stored.LocalGitSource?.Ref);
+        Assert.Throws<IOException>(() => service.SetEnabled(profile, [], stored.PackageId, true, ""));
+        service.SetEnabled(profile, [], stored.PackageId, true, "r1.4");
+        Assert.True(Assert.Single(service.GetInstalled(profile)).IsEnabled);
+    }
+
+    [Theory]
+    [InlineData("https://github.com.evil.test/team/weather")]
+    [InlineData("https://user:token@github.com/team/weather")]
+    [InlineData("https://github.com/team/weather/tree/default")]
+    public async Task BranchLookupValidatesTheRepositoryBeforePreparingMinGit(string url)
+    {
+        using var http = Client(_ => throw new InvalidOperationException("Network was called"));
+        var service = new AddonService(http, root);
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.GetGitBranchesAsync(url));
+        Assert.False(Directory.Exists(Path.Combine(root, "tools")));
+    }
+
     [Theory]
     [InlineData("remote: Counting objects: 100% (10/10), done.", "Сервер считает объекты Git", null, "100% (10/10)")]
     [InlineData("Receiving objects:  25% (10/40), 2.00 MiB | 3.00 MiB/s", "Получение объектов Git", 25, "3.00 MiB/s")]
@@ -320,6 +354,41 @@ public sealed class AddonCacheTests : IDisposable
         Assert.False(GitAddonCache.MatchesSnapshotTree(tree, ["addon.init", "addon.init"], [first, first]));
         Assert.False(GitAddonCache.MatchesSnapshotTree(tree, ["configs/test.ltx", "Addon.init"], [second, first]));
         Assert.Throws<IOException>(() => GitAddonCache.ReadSnapshotTree($"160000 commit {first}\tmodule\0"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GitImportRecognizesAPlatformBundleWithAnInternalCommonDependency(bool linked)
+    {
+        using var http = Client(_ => throw new InvalidOperationException("The prepared snapshot should be reused."));
+        var commit = new string('a', 40);
+        var snapshot = StageTag("v1", commit, "temporary");
+        File.Delete(Path.Combine(snapshot, "addon.init"));
+        foreach (var platform in new[] { "common", "cop", "cs", "soc" })
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(snapshot, platform == "common" ? "weather-common" : "variant-" + platform));
+            var metadata = platform == "common" ? "name: weather-common\nplatform: [cop, cs, soc]\n"
+                : $"name: Weather {platform}\nplatform: {platform}\n";
+            if (linked && platform != "common") metadata += "depends: weather-common\n";
+            File.WriteAllText(Path.Combine(directory.FullName, "addon.init"), metadata);
+        }
+        var service = new AddonService(http, root);
+        var profile = new GameProfile { GameId = "cs" };
+
+        if (!linked)
+        {
+            await Assert.ThrowsAsync<IOException>(() =>
+                service.ImportFromGitAsync(profile, "https://github.com/team/weather", "refs/tags/v1"));
+            Assert.Empty(service.GetInstalled(profile));
+            return;
+        }
+
+        var installed = await service.ImportFromGitAsync(profile, "https://github.com/team/weather", "refs/tags/v1");
+        Assert.False(installed.IsEnabled);
+        Assert.Equal(commit, installed.GitCommit);
+        Assert.Equal(["variant-cop", "variant-cs", "variant-soc", "weather-common"], installed.ComponentFolders.Order());
+        Assert.True(File.Exists(Path.Combine(installed.Directory, "variant-cs", "addon.init")));
     }
 
     private string StageTag(string name, string commit, string content)

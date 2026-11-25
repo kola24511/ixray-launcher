@@ -10,6 +10,7 @@ using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Packages;
 
+public sealed record GitRemoteBranches(string? DefaultBranch, IReadOnlyList<string> Branches);
 
 internal sealed partial class GitAddonCache(HttpClient http, string dataDirectory)
 {
@@ -28,6 +29,55 @@ internal sealed partial class GitAddonCache(HttpClient http, string dataDirector
         var (reference, shared) = CacheDirectories(platform);
         return ReadCurrent(reference, shared) is not null;
     }
+
+    public async Task<(PackageSource Source, string Name)> ResolveLocalSourceAsync(string url, string? gitRef,
+        IProgress<LaunchProgress>? progress, CancellationToken token)
+    {
+        var source = new PackageSource { Type = "git", Url = url.Trim().TrimEnd('/') };
+        var repository = MatchRepository(source.Url);
+        var name = AddonNames.RequireSegment(repository.Groups[2].Value);
+        source.Url = CanonicalUrl(source);
+        if (string.IsNullOrWhiteSpace(gitRef))
+        {
+            var git = await PrepareMinGitAsync(progress, token);
+            progress?.Report(new(L("ResolvingTheDefaultGitBranch")));
+            var output = await RunGitAsync(git, Path.GetDirectoryName(git)!,
+                ["ls-remote", "--symref", "--exit-code", "--", source.Url, "HEAD"], token);
+            source.Ref = ReadDefaultRef(output);
+        }
+        else
+        {
+            var reference = gitRef.Trim();
+            source.Ref = reference.StartsWith("refs/", StringComparison.Ordinal) ? reference : "refs/heads/" + reference;
+        }
+        ValidateRef(source);
+        return (source, name);
+    }
+
+    public async Task<GitRemoteBranches> GetRemoteBranchesAsync(string url, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var source = new PackageSource { Url = url.Trim().TrimEnd('/') };
+        MatchRepository(source.Url);
+        var git = await PrepareMinGitAsync(progress: null, token);
+        var output = await RunGitAsync(git, Path.GetDirectoryName(git)!,
+            ["ls-remote", "--symref", "--exit-code", "--", CanonicalUrl(source), "HEAD", HeadsPrefix + "*"], token);
+
+        var defaultRef = ReadDefaultRef(output);
+        var defaultBranch = defaultRef?[HeadsPrefix.Length..];
+        var branches = output.Split('\n').Select(line => line.TrimEnd('\r').Split('\t', 2))
+            .Where(fields => fields.Length == 2 && CommitHash.IsMatch(fields[0])
+                && fields[1].StartsWith(HeadsPrefix, StringComparison.Ordinal) && IsSupportedRef(fields[1]))
+            .Select(fields => fields[1][HeadsPrefix.Length..])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(branch => branch != defaultBranch).ThenBy(branch => branch, StringComparer.OrdinalIgnoreCase).ToArray();
+        return new(defaultBranch is not null && branches.Contains(defaultBranch, StringComparer.Ordinal) ? defaultBranch : null, branches);
+    }
+
+    private static string? ReadDefaultRef(string output)
+        => output.Split('\n').Select(line => line.TrimEnd('\r'))
+            .FirstOrDefault(line => line.StartsWith("ref: " + HeadsPrefix, StringComparison.Ordinal)
+                && line.EndsWith("\tHEAD", StringComparison.Ordinal))?[5..^5];
 
     private static Match MatchRepository(string url)
     {

@@ -12,6 +12,8 @@ public sealed record InstalledAddon
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GitCommit { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PackageSource? LocalGitSource { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SharedPayload { get; init; }
     public string GameId { get; init; } = "";
     public string FolderName { get; init; } = "";
@@ -26,4 +28,14 @@ public sealed record InstalledAddon
     internal string? StoredPackageId { get; init; }
     [JsonIgnore] internal string? SharedPayloadDirectory { get; init; }
     [JsonIgnore] public string ContentDirectory => SharedPayloadDirectory ?? Directory;
+
+    public PackageInfo? ToLocalGitPackage()
+        => Origin == LocalOrigin && LocalGitSource is { IsGit: true } source
+            ? new PackageInfo
+            {
+                Id = PackageId, Name = FolderName,
+                SupportedGameIds = [GameId],
+                Versions = [new() { Version = Version, Platforms = [new() { GameId = GameId, Sources = [source] }] }]
+            }
+            : null;
 }

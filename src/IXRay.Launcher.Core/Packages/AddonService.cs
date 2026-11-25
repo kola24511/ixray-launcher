@@ -92,6 +92,29 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
                 engineVersion, progress, cancellationToken);
     }
 
+    public Task<GitRemoteBranches> GetGitBranchesAsync(string url, CancellationToken cancellationToken = default)
+        => new GitAddonCache(http, dataDirectory).GetRemoteBranchesAsync(url, cancellationToken);
+
+    public async Task<InstalledAddon> ImportFromGitAsync(GameProfile profile, string url, string? gitRef = null,
+        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
+        var cache = new GitAddonCache(http, dataDirectory);
+        var (source, name) = await cache.ResolveLocalSourceAsync(url, gitRef, progress, cancellationToken);
+        var platform = new PackagePlatform { GameId = profile.GameId, Sources = [source] };
+        var payload = await cache.PrepareAsync(new PackageInfo { Id = name, Name = name }, platform,
+            progress, cancellationToken, cachedOnly: false, refresh: false);
+        var addon = new InstalledAddon
+        {
+            PackageId = "local." + AddonNames.Hash(payload.FolderName.ToUpperInvariant()),
+            FolderName = payload.FolderName, Version = InstalledAddon.LocalOrigin, GameId = profile.GameId, Origin = InstalledAddon.LocalOrigin,
+            GitCommit = payload.GitCommit, LocalGitSource = source, ComponentFolders = payload.GetComponentFolders()
+        };
+        RequireLocalFoldersAvailable(addon, GetInstalled(profile), Paths(profile).Active);
+        return await PublishDisabledAsync(profile, payload, addon, addon.FolderName, progress, cancellationToken);
+    }
+
     private async Task<InstalledAddon> PublishDisabledAsync(GameProfile profile, AddonPayload payload, InstalledAddon addon,
         string displayName, IProgress<LaunchProgress>? progress, CancellationToken cancellationToken)
     {
@@ -124,6 +147,8 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
     {
         var paths = Paths(profile);
         var updated = update with { IsEnabled = existing.IsEnabled, Directory = existing.Directory };
+        if (existing.LocalGitSource is not null)
+            RequireLocalFoldersAvailable(updated, installed.Where(addon => addon != existing), paths.Active, existing.Directory);
         if (existing.IsEnabled)
             Validate(updated, profile, engineVersion, installed.Where(addon => addon.IsEnabled).ToList(), paths.Active, catalog);
 
@@ -267,11 +292,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
                 Origin = InstalledAddon.LocalOrigin, ComponentFolders = payload.GetComponentFolders()
             };
 
-            var names = addon.ComponentFolders.Append(folderName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var installed = GetInstalled(profile);
-            if (installed.Any(item => item.ComponentFolders.Append(item.FolderName).Any(names.Contains))
-                || (Directory.Exists(active) && Directory.EnumerateDirectories(active).Any(path => names.Contains(Path.GetFileName(path)))))
-                throw new IOException("Аддон с такой папкой уже есть в профиле");
+            RequireLocalFoldersAvailable(addon, GetInstalled(profile), active);
 
             var destination = Path.Combine(inactive, AddonNames.Hash(addon.PackageId));
             files.RequireOwned(Path.Combine(destination, ".check"));
@@ -287,6 +308,16 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             throw L("CouldNotExtractThe7zArchive", LocalizedText.Describe(exception)).AsException(message => new IOException(message, exception));
         }
         finally { files.DeleteTree(staging); }
+    }
+
+    private static void RequireLocalFoldersAvailable(InstalledAddon addon, IEnumerable<InstalledAddon> installed, string active,
+        string? replacing = null)
+    {
+        var names = addon.ComponentFolders.Append(addon.FolderName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (installed.Any(item => item.ComponentFolders.Append(item.FolderName).Any(names.Contains))
+            || (Directory.Exists(active) && Directory.EnumerateDirectories(active).Any(path =>
+                !string.Equals(path, replacing, StringComparison.OrdinalIgnoreCase) && names.Contains(Path.GetFileName(path)))))
+            throw L("AddOnFolderAlreadyInProfile").AsException(message => new IOException(message));
     }
 
     public void SetEnabled(GameProfile profile, IReadOnlyList<PackageInfo> catalog, string packageId, bool enabled, string engineVersion)

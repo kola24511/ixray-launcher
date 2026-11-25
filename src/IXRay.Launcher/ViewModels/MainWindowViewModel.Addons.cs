@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.Core.Localization;
@@ -13,6 +14,8 @@ using IXRay.Launcher.Localization;
 using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
+
+public sealed record GitAddonImportRequest(string Url, string? Ref);
 
 public partial class MainWindowViewModel
 {
@@ -70,11 +73,25 @@ public partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private async Task ImportAddonAsync(string path, CancellationToken cancellationToken)
+    private Task ImportAddonAsync(string path, CancellationToken cancellationToken)
+        => RunImportAddonAsync(Path.GetFileName(path),
+            (service, profile, progress) => service.ImportAsync(profile, path, cancellationToken, progress), cancellationToken);
+
+    internal Task<GitRemoteBranches> GetGitBranchesAsync(string url, CancellationToken cancellationToken)
+        => Task.Run(() => new AddonService(addonHttp, store.DirectoryPath).GetGitBranchesAsync(url, cancellationToken), cancellationToken);
+
+    [RelayCommand]
+    private Task ImportGitAddonAsync(GitAddonImportRequest request, CancellationToken cancellationToken)
+        => RunImportAddonAsync(request.Url,
+            (service, profile, progress) => service.ImportFromGitAsync(profile, request.Url, request.Ref, progress, cancellationToken),
+            cancellationToken);
+
+    private async Task RunImportAddonAsync(string source,
+        Func<AddonService, GameProfile, IProgress<LaunchProgress>, Task<InstalledAddon>> import, CancellationToken cancellationToken)
     {
         if (!CanImportAddon || SelectedProfile is not { } profile) return;
         IsAddonBusy = true;
-        AddonMessage = L("ImportingAddOn", UiLanguage.ProfileName(profile), Path.GetFileName(path));
+        AddonMessage = L("ImportingAddOn", UiLanguage.ProfileName(profile), source);
         AddonPercent = 0;
         IsAddonIndeterminate = true;
         var progress = new Progress<LaunchProgress>(update =>
@@ -85,11 +102,11 @@ public partial class MainWindowViewModel
         try
         {
             var service = new AddonService(addonHttp, store.DirectoryPath);
-            var addon = await Task.Run(() => service.ImportAsync(profile, path, cancellationToken, progress), cancellationToken);
+            var addon = await Task.Run(() => import(service, profile, progress), cancellationToken);
             Status = L("ProfileAddonImportedDisabled", UiLanguage.ProfileName(profile), addon.FolderName);
         }
         catch (OperationCanceledException) { Status = L("ImportCanceled", UiLanguage.ProfileName(profile)); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or HttpRequestException)
         {
             Status = L("ProfileAddonImportFailed", UiLanguage.ProfileName(profile), Describe(exception));
         }

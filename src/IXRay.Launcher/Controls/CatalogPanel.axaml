@@ -421,7 +421,7 @@
                 Background="#181A1B">
             <Panel>
                 <Rectangle Stroke="#3D4247" StrokeThickness="1" Stretch="Fill" StrokeDashArray="3,3" Margin="-12,-10" IsHitTestVisible="False"/>
-                <Grid ColumnDefinitions="34,*,Auto,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="34,*,Auto,Auto,Auto" ColumnSpacing="10">
                     <Border Width="32" Height="32" BorderBrush="#383C40" BorderThickness="1">
                         <TextBlock Text="+" Foreground="#A6ADB4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
@@ -432,9 +432,11 @@
                         <TextBlock Text="{loc:L Key=SelectAProfileAndWaitForTheCurrentOperation}" Foreground="#939BA3" FontSize="11"
                                    IsVisible="{Binding !CanImportAddon}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="{loc:L Key=ChooseFileUppercase}"
+                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="{loc:L Key=AddRepositoryUppercase}"
+                            IsEnabled="{Binding CanImportAddon}" Click="OnAddRepository"/>
+                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="{loc:L Key=ChooseFileUppercase}"
                             IsEnabled="{Binding CanImportAddon}" Click="OnChooseArchive"/>
-                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="{loc:L Key=ChooseFolderUppercase}"
+                    <Button Grid.Column="4" Classes="catalogButton importButton" Content="{loc:L Key=ChooseFolderUppercase}"
                             IsEnabled="{Binding CanImportAddon}" Click="OnChooseFolder"/>
                 </Grid>
             </Panel>

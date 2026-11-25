@@ -87,6 +87,15 @@ public partial class CatalogPanel : UserControl
         }
     }
 
+    private async void OnAddRepository(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner
+            || DataContext is not MainWindowViewModel { CanImportAddon: true, SelectedProfile: { } profile } viewModel) return;
+        var dialog = new GitRepositoryDialog(viewModel.GetGitBranchesAsync);
+        if (await dialog.ShowDialog<GitAddonImportRequest?>(owner) is { } request && viewModel.SelectedProfile?.Id == profile.Id)
+            await viewModel.ImportGitAddonCommand.ExecuteAsync(request);
+    }
+
     private async void OnChooseArchive(object? sender, RoutedEventArgs e)
     {
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage
