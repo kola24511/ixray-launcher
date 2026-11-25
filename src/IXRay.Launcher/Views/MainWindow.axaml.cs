@@ -81,8 +81,11 @@ public partial class MainWindow : Window
         if (DataContext is MainWindowViewModel viewModel)
         {
             viewModel.RefreshCatalogCommand.Cancel();
+            viewModel.CheckUpdatesCommand.Cancel();
             viewModel.LaunchProfileCommand.Cancel();
             viewModel.ManageAddonCommand.Cancel();
+            viewModel.UpdateGitAddonCommand.Cancel();
+            viewModel.ImportGitAddonCommand.Cancel();
             viewModel.ImportDetectedAddonsCommand.Cancel();
             viewModel.InstallCollectionCommand.Cancel();
             viewModel.CloseSettingsCommand.Execute(null);

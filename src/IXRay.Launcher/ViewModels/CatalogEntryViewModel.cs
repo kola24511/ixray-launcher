@@ -56,6 +56,8 @@ public sealed record CatalogEntryViewModel(
     public LocalizedText ActionText { get; init; } = L("Download");
     public bool CanManage { get; init; }
     public bool CanRemove { get; init; }
+    public bool ShowGitUpdate { get; init; }
+    public bool CanUpdateFromGit { get; init; }
     public bool ShowRemove { get; init; }
     public ICommand? ActionCommand { get; init; }
     public ICommand? RemoveCommand { get; init; }

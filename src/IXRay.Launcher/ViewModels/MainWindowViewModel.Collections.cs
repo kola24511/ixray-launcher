@@ -58,6 +58,7 @@ public partial class MainWindowViewModel
     private void CancelPackageOperation()
     {
         ManageAddonCommand.Cancel();
+        UpdateGitAddonCommand.Cancel();
         ApplyAddonVersionCommand.Cancel();
         ImportAddonCommand.Cancel();
         ImportGitAddonCommand.Cancel();

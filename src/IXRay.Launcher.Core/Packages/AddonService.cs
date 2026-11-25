@@ -141,6 +141,33 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         finally { files.DeleteTree(staging); }
     }
 
+    public async Task<bool> UpdateFromGitAsync(GameProfile profile, IReadOnlyList<PackageInfo> catalog, string packageId,
+        string engineVersion, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
+        var installed = GetInstalled(profile);
+        var existing = installed.FirstOrDefault(addon => addon.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase))
+            ?? throw L("TheAddOnIsNotInstalledInThisProfile").AsException(message => new IOException(message));
+        var (package, version, platform) = existing.ToLocalGitPackage() is { } local
+            ? (local, local.Versions[0], local.Versions[0].Platforms[0])
+            : ResolveSource(profile, catalog, packageId, engineVersion, existing.Version);
+        if (!platform.Sources.Any(source => source.IsGit)) throw L("TheAddOnHasNoGitSource").AsException(message => new IOException(message));
+        var previousIdentity = CollectionSourceIdentity.Capture(existing.Directory);
+        var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(
+            package, version, platform, progress, cancellationToken, refreshGit: true);
+        if (existing.GitCommit == payload.GitCommit && existing.Version == version.Version) return false;
+
+        var updated = Describe(profile, package, version, platform, catalog, payload.FolderName, existing.Origin) with
+        {
+            ComponentFolders = payload.GetComponentFolders(), GitCommit = payload.GitCommit, LocalGitSource = existing.LocalGitSource
+        };
+        if (existing.SharedPayload is not null) updated = ReferencePayload(updated, payload);
+        await ReplaceInstalledAsync(profile, catalog, installed, existing, updated, payload, previousIdentity,
+            engineVersion, progress, cancellationToken);
+        return true;
+    }
+
     private async Task<InstalledAddon> ReplaceInstalledAsync(GameProfile profile, IReadOnlyList<PackageInfo> catalog,
         IReadOnlyList<InstalledAddon> installed, InstalledAddon existing, InstalledAddon update, AddonPayload payload,
         string previousIdentity, string engineVersion, IProgress<LaunchProgress>? progress, CancellationToken cancellationToken)

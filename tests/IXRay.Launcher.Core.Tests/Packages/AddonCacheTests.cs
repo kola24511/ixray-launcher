@@ -102,6 +102,38 @@ public sealed class AddonCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task GitSnapshotsAreSharedAndAnUpdatePreservesTheEnabledAddon()
+    {
+        using var http = Client(_ => throw new InvalidOperationException("Cached tags should not use the network"));
+        var package = Package(url: "https://github.com/team/weather.git");
+        var source = package.Versions[0].Platforms[0].Sources[0];
+        source.Type = "git";
+        source.Ref = "refs/tags/v1";
+        var v1 = new string('a', 40);
+        var v2 = new string('b', 40);
+        StageTag("v1", v1, "old");
+        StageTag("v2", v2, "new");
+
+        var service = new AddonService(http, root);
+        var cop = new GameProfile { GameId = "cop" };
+        var cs = new GameProfile { GameId = "cs" };
+        var first = await service.InstallAsync(cop, [package], package.Id, "r1.4");
+        Assert.False(first.IsEnabled);
+        Assert.Equal(v1, first.GitCommit);
+        Assert.Equal(v1, (await service.InstallAsync(cs, [package], package.Id, "r1.4")).GitCommit);
+        service.SetEnabled(cop, [package], package.Id, true, "r1.4");
+
+        source.Ref = "refs/tags/v2";
+        Assert.True(await service.UpdateFromGitAsync(cop, [package], package.Id, "r1.4"));
+        Assert.False(await service.UpdateFromGitAsync(cop, [package], package.Id, "r1.4"));
+        var updated = Assert.Single(service.GetInstalled(cop));
+        Assert.True(updated.IsEnabled);
+        Assert.Equal(v2, updated.GitCommit);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(updated.Directory, "addon.init")));
+        Assert.Equal(v1, Assert.Single(service.GetInstalled(cs)).GitCommit);
+    }
+
+    [Fact]
     public async Task KnownTagsReuseTheSameCachedCommit()
     {
         using var http = Client(_ => throw new InvalidOperationException("A cached snapshot should not use the network."));
@@ -129,6 +161,34 @@ public sealed class AddonCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateCheckUsesOneSharedGitSourceAndContinuesAfterAnInvalidSource()
+    {
+        using var http = Client(_ => throw new InvalidOperationException("Cached tags should not use the network"));
+        var archive = Package("archive");
+        var bad = Package("invalid", "https://example.test/weather.git");
+        var first = Package("first", "https://github.com/team/weather.git");
+        var second = Package("second", "https://github.com/TEAM/weather");
+        var badPlatform = bad.Versions[0].Platforms[0];
+        var firstPlatform = first.Versions[0].Platforms[0];
+        var secondPlatform = second.Versions[0].Platforms[0];
+        foreach (var platform in new[] { badPlatform, firstPlatform, secondPlatform })
+        {
+            platform.Sources[0].Type = "git";
+            platform.Sources[0].Ref = "refs/tags/v1";
+        }
+        var commit = new string('c', 40);
+        StageTag("v1", commit, "cached");
+
+        var cache = new AddonCacheService(http, root);
+        var result = await cache.CheckGitUpdatesAsync([archive, bad, first, second]);
+        Assert.Equal(1, result.Checked);
+        Assert.Contains("invalid", Assert.Single(result.Errors).English);
+        Assert.Equal(commit, cache.GetKnownGitCommit(firstPlatform));
+        Assert.Equal(commit, cache.GetKnownGitCommit(secondPlatform));
+        Assert.Null(cache.GetKnownGitCommit(archive.Versions[0].Platforms[0]));
+    }
+
+    [Fact]
     public async Task ImportedGitAddonRemembersItsSourceWithoutAManifest()
     {
         using var http = Client(_ => throw new InvalidOperationException("Cached tags should not use the network"));
@@ -145,6 +205,7 @@ public sealed class AddonCacheTests : IDisposable
         var stored = Assert.Single(service.GetInstalled(profile));
         Assert.Equal("https://github.com/team/weather.git", stored.LocalGitSource?.Url);
         Assert.Equal("refs/tags/v1", stored.LocalGitSource?.Ref);
+        Assert.False(await service.UpdateFromGitAsync(profile, [], stored.PackageId, ""));
         Assert.Throws<IOException>(() => service.SetEnabled(profile, [], stored.PackageId, true, ""));
         service.SetEnabled(profile, [], stored.PackageId, true, "r1.4");
         Assert.True(Assert.Single(service.GetInstalled(profile)).IsEnabled);

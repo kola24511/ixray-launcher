@@ -336,7 +336,9 @@
                                         <TextBlock Text="{loc:L Key=AddOnCatalog}" Classes="label"/>
                                         <SelectableTextBlock Text="github.com/kola24511/launcher-manifest" TextWrapping="Wrap"/>
                                         <TextBlock Text="{loc:L Path=CatalogStatus}" TextWrapping="Wrap"/>
-                                        <Button Content="{loc:L Key=RefreshCatalog}" Command="{Binding RefreshCatalogCommand}" HorizontalAlignment="Left"/>
+                                        <Button Content="{loc:L Key=CheckForUpdates}" Command="{Binding CheckUpdatesCommand}" HorizontalAlignment="Left"/>
+                                        <TextBlock Text="{loc:L Path=GitUpdateStatus}" TextWrapping="Wrap"
+                                                   IsVisible="{Binding GitUpdateStatus.HasText}"/>
                                         <TextBlock Text="{loc:L Path=EngineStatus}" TextWrapping="Wrap"/>
                                         <TextBlock Text="{loc:L Key=DataDirectory}" Classes="label"/>
                                         <SelectableTextBlock Text="{Binding DataDirectory}" TextWrapping="Wrap"/>

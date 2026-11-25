@@ -174,8 +174,8 @@
                               AutomationProperties.Name="{loc:L Key=AddOnStatus}"
                               Background="#191B1D" BorderBrush="#2C2F33"/>
                     <Button Grid.Column="2" Classes="catalogButton" Content="↻" Padding="0" HorizontalAlignment="Stretch"
-                            AutomationProperties.Name="{loc:L Key=RefreshCatalog}" ToolTip.Tip="{loc:L Key=RefreshCatalog}"
-                            Command="{Binding RefreshCatalogCommand}"/>
+                            AutomationProperties.Name="{loc:L Key=CheckForUpdates}" ToolTip.Tip="{loc:L Key=CheckForUpdates}"
+                            Command="{Binding CheckUpdatesCommand}"/>
                 </Grid>
                 <Button Grid.Column="1" Classes="catalogButton importButton" Content="{loc:L Key=RefreshUppercase}"
                         HorizontalAlignment="Right" IsVisible="{Binding IsSavesTab}"
@@ -350,7 +350,7 @@
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenCatalogDetailsCommand}"
                                             CommandParameter="{Binding}">
                                         <StackPanel Spacing="4" VerticalAlignment="Center">
-                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" HorizontalAlignment="Left">
+                                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="7" HorizontalAlignment="Left">
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"
                                                            VerticalAlignment="Center" HorizontalAlignment="Left"/>
                                                 <TextBlock Grid.Column="1" Text="{loc:L Path=VersionLabel}" Foreground="#A6ADB4" FontFamily="Consolas"
@@ -359,6 +359,8 @@
                                                         Padding="4,0" VerticalAlignment="Center">
                                                     <TextBlock Text="{loc:L Key=VerifiedUppercase}" Foreground="#E4A247" FontFamily="Consolas" FontSize="10"/>
                                                 </Border>
+                                                <TextBlock Grid.Column="3" Text="{loc:L Key=UpdateAvailable}" IsVisible="{Binding HasAddonUpdate}"
+                                                           Foreground="#E4A247" FontSize="11" VerticalAlignment="Center"/>
                                             </Grid>
                                             <TextBlock Text="{loc:L Path=Subtitle}" Foreground="#939BA3" FontFamily="Consolas" FontSize="11"
                                                        TextTrimming="CharacterEllipsis"/>
@@ -506,6 +508,10 @@
                                     <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Path=OpenAddonFolderText}"
                                             IsVisible="{Binding IsAddonInstalled}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenAddonFolderCommand}"/>
+                                    <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Key=UpdateFromGit}"
+                                            IsVisible="{Binding ShowGitUpdate}" IsEnabled="{Binding CanUpdateFromGit}"
+                                            Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).UpdateGitAddonCommand}"
+                                            CommandParameter="{Binding}"/>
                                     <StackPanel IsVisible="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).ShowApplyAddonVersion}">
                                         <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Key=ChangeAddonVersion}"
                                                 IsVisible="{Binding IsAddonInstalled}"

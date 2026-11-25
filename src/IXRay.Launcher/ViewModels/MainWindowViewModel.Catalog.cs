@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Engine;
+using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.Core.Repository;
 using IXRay.Launcher.Core.Collections;
@@ -30,7 +31,9 @@ public partial class MainWindowViewModel
     public ObservableCollection<CatalogEntryViewModel> CatalogBuilds { get; } = [];
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine), nameof(ProfileEngineEmptyText))]
+    [NotifyCanExecuteChangedFor(nameof(CheckUpdatesCommand))]
     private bool isCatalogLoading;
+    [ObservableProperty] private LocalizedText gitUpdateStatus = "";
     [ObservableProperty] private LocalizedText catalogStatus = L("CatalogNotLoaded");
     [ObservableProperty] private string catalogSearch = "";
     [ObservableProperty]
@@ -122,9 +125,19 @@ public partial class MainWindowViewModel
         : IsPackagesTab && SelectedPackageFilter != CatalogPackageFilter.All ? L("NoResultsForThisFilter")
         : L("NoResults");
 
+    private bool CanCheckUpdates() => !IsCatalogLoading && !IsAddonBusy && !IsPreparingGame;
+
+    [RelayCommand(CanExecute = nameof(CanCheckUpdates))]
+    private Task CheckUpdatesAsync(CancellationToken cancellationToken)
+        => RefreshCatalogCoreAsync(checkGit: true, cancellationToken);
+
     [RelayCommand]
-    private async Task RefreshCatalogAsync(CancellationToken cancellationToken)
+    private Task RefreshCatalogAsync(CancellationToken cancellationToken)
+        => RefreshCatalogCoreAsync(checkGit: false, cancellationToken);
+
+    private async Task RefreshCatalogCoreAsync(bool checkGit, CancellationToken cancellationToken)
     {
+        if (IsCatalogLoading || checkGit && !CanCheckUpdates()) return;
         IsCatalogLoading = true;
         OnPropertyChanged(nameof(CanImportAddon));
         OnPropertyChanged(nameof(EmptyTitle));
@@ -151,12 +164,50 @@ public partial class MainWindowViewModel
             engineReleases = engines.Releases;
             EngineStatus = engines.Text;
             RebuildEngineChoices();
+            if (checkGit) await CheckGitUpdatesAsync(cancellationToken);
         }
         finally
         {
             IsCatalogLoading = false;
             RebuildCatalog();
         }
+    }
+
+    private async Task CheckGitUpdatesAsync(CancellationToken cancellationToken)
+    {
+        var catalog = repository?.Packages.Official.ToArray();
+        var profiles = Profiles.ToArray();
+        Status = GitUpdateStatus = L("CheckingForAddOnUpdates");
+        var progress = new Progress<LaunchProgress>(update =>
+        {
+            if (IsCatalogLoading && !cancellationToken.IsCancellationRequested)
+                Status = GitUpdateStatus = update.Text;
+        });
+        var result = await Task.Run(async () =>
+        {
+            var packages = catalog?.ToList() ?? [];
+            var errors = new List<LocalizedText>();
+            var service = new AddonService(addonHttp, store.DirectoryPath);
+            foreach (var profile in profiles)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    packages.AddRange(service.GetInstalled(profile).Select(addon => addon.ToLocalGitPackage()).OfType<PackageInfo>());
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+                { errors.Add(Compose($"{UiLanguage.ProfileName(profile)} · {Describe(exception)}")); }
+            }
+
+            if (catalog is null && packages.Count == 0) errors.Add(L("UpdateCheckCatalogUnavailable"));
+            var check = await new AddonCacheService(addonHttp, store.DirectoryPath)
+                .CheckGitUpdatesAsync(packages, progress, cancellationToken);
+            return check with { Errors = errors.Concat(check.Errors).ToArray() };
+        }, cancellationToken);
+        var message = L("GitSourcesChecked", result.Checked);
+        if (result.Errors.Count > 0)
+            message += L("ErrorsFormat", result.Errors.Count, result.Errors[0]);
+        Status = GitUpdateStatus = message;
     }
 
     private void SynchronizeManifestProfiles(RepositorySnapshot snapshot)
@@ -265,6 +316,7 @@ public partial class MainWindowViewModel
                 var installedVersionLabel = package.Versions.FirstOrDefault(version => version.Version == installed?.Version)?.DisplayVersion
                     ?? installed?.Version;
                 var idle = profileIdle && !addonReadFailed;
+                var knownCommit = installedPlatform is null ? null : addonCache.GetKnownGitCommit(installedPlatform);
                 LocalizedText? installedLabel = isLocal ? L("LocalVersion") : installedVersionLabel;
                 var conflicts = AddonService.GetDeclaredConflictIds(package.Id, catalog, installedAddons);
                 var activeConflicts = installedAddons.Where(addon => addon.IsEnabled && conflicts.Contains(addon.PackageId))
@@ -292,6 +344,8 @@ public partial class MainWindowViewModel
                     AvailableVersions = versions.Select(candidate => candidate.Choice).ToArray(),
                     CanSelectAddonVersion = idle && engine.Length > 0,
                     IsAddonEnabled = installed?.IsEnabled == true,
+                    HasAddonUpdate = installed?.GitCommit is { Length: > 0 } installedCommit && knownCommit is not null
+                        && !string.Equals(knownCommit, installedCommit, StringComparison.OrdinalIgnoreCase),
                     IsAddonUnsupported = !isLocal && !supported,
                     InstalledState = installed switch
                     {
@@ -305,6 +359,8 @@ public partial class MainWindowViewModel
                         : installed is not null || cached.Version is not null ? L("Enable") : L("Download"),
                     CanManage = idle && !activationBlocked
                         && (installed?.IsEnabled == true || ((isLocal || supported) && engine.Length > 0)),
+                    ShowGitUpdate = installedPlatform?.Sources.Any(source => source.IsGit) == true,
+                    CanUpdateFromGit = idle && (engine.Length > 0 || isLocal && installed?.IsEnabled == false),
                     ShowRemove = installed is { IsEnabled: false },
                     CanRemove = idle && installed is { IsEnabled: false },
                     ActionCommand = ManageAddonCommand, RemoveCommand = RemoveAddonCommand

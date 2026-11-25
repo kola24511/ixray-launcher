@@ -10,6 +10,7 @@ using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Packages;
 
+public sealed record GitUpdateCheckResult(int Checked, IReadOnlyList<LocalizedText> Errors);
 public sealed record GitRemoteBranches(string? DefaultBranch, IReadOnlyList<string> Branches);
 
 internal sealed partial class GitAddonCache(HttpClient http, string dataDirectory)
@@ -28,6 +29,61 @@ internal sealed partial class GitAddonCache(HttpClient http, string dataDirector
     {
         var (reference, shared) = CacheDirectories(platform);
         return ReadCurrent(reference, shared) is not null;
+    }
+
+    public string? GetKnownCommit(PackagePlatform platform)
+    {
+        var (reference, shared) = CacheDirectories(platform);
+        return ReadRevision(Path.Combine(reference, "observed")) ?? ReadCurrent(reference, shared);
+    }
+
+    public async Task<GitUpdateCheckResult> CheckUpdatesAsync(IEnumerable<PackageInfo> packages,
+        IProgress<LaunchProgress>? progress, CancellationToken token)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var errors = new List<LocalizedText>();
+        var checkedCount = 0;
+        foreach (var package in packages)
+        foreach (var platform in package.Versions.SelectMany(version => version.Platforms)
+                     .Where(platform => platform.Sources.Any(source => source.IsGit)))
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var (reference, shared) = CacheDirectories(platform);
+                if (!seen.Add(reference)) continue;
+                progress?.Report(new(L("CheckingGitSource") + package.Name));
+                await CheckSourceAsync(reference, shared, platform.Sources[0], package.Name, progress, token);
+                checkedCount++;
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or HttpRequestException
+                || exception is OperationCanceledException && !token.IsCancellationRequested)
+            {
+                errors.Add(Compose($"{package.Name} · {Describe(exception)}"));
+            }
+        }
+        return new(checkedCount, errors);
+    }
+
+    private async Task CheckSourceAsync(string reference, string shared, PackageSource source, string packageName,
+        IProgress<LaunchProgress>? progress, CancellationToken token)
+    {
+        Directory.CreateDirectory(reference);
+        await using var lease = await AddonCacheService.AcquireLockAsync(Path.Combine(reference, "fetch.lock"), token);
+        if (ReadCurrent(reference, shared) is not null && !IsBranch(source)) return;
+
+        var git = await PrepareMinGitAsync(progress, token);
+        var repository = Path.Combine(shared, "repository.git");
+        files.RequireOwned(Path.Combine(repository, ".check"));
+        string commit;
+        if (IsBranch(source) && File.Exists(Path.Combine(repository, "HEAD")))
+        {
+            await using var repositoryLease = await AddonCacheService.AcquireLockAsync(Path.Combine(shared, "fetch.lock"), token);
+            commit = await FetchAsync(git, repository, source, packageName, progress, token);
+        }
+        else
+            commit = await ReadRemoteCommitAsync(git, reference, source, token);
+        await WriteRevisionAsync(reference, "observed", commit, token);
     }
 
     public async Task<(PackageSource Source, string Name)> ResolveLocalSourceAsync(string url, string? gitRef,

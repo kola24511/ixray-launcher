@@ -22,7 +22,7 @@ public partial class MainWindowViewModel
     private static readonly HttpClient DefaultAddonHttp = new() { Timeout = TimeSpan.FromMinutes(30) };
     private readonly HttpClient addonHttp;
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand), nameof(CheckUpdatesCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     private bool isAddonBusy;
     [ObservableProperty] private LocalizedText addonMessage = "";
@@ -38,6 +38,10 @@ public partial class MainWindowViewModel
     [RelayCommand(IncludeCancelCommand = true)]
     private Task ManageAddonAsync(CatalogEntryViewModel row, CancellationToken cancellationToken)
         => RunAddonOperationAsync(row, false, cancellationToken);
+
+    [RelayCommand(IncludeCancelCommand = true)]
+    private Task UpdateGitAddonAsync(CatalogEntryViewModel row, CancellationToken cancellationToken)
+        => RunAddonOperationAsync(row, false, cancellationToken, updateFromGit: true);
 
     [RelayCommand]
     private Task ApplyAddonVersionAsync(CancellationToken cancellationToken)
@@ -123,7 +127,7 @@ public partial class MainWindowViewModel
     }
 
     private async Task RunAddonOperationAsync(CatalogEntryViewModel row, bool remove, CancellationToken cancellationToken,
-        AddonVersionChoice? version = null)
+        bool updateFromGit = false, AddonVersionChoice? version = null)
     {
         var profile = SelectedProfile;
         if (profile is null || !row.IsPackage || row.ProfileId != profile.Id)
@@ -150,6 +154,11 @@ public partial class MainWindowViewModel
                 {
                     service.Remove(profile, row.PackageId);
                     return L("AddOnRemovedFromTheProfile");
+                }
+                if (updateFromGit)
+                {
+                    var updated = await service.UpdateFromGitAsync(profile, catalog, row.PackageId, engine, progress, cancellationToken);
+                    return updated ? L("AddOnUpdatedFromGit") : L("AddOnIsUpToDate");
                 }
                 if (installed is null || version is not null)
                 {

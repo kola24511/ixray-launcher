@@ -26,6 +26,7 @@ public partial class MainWindowViewModel
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     [NotifyPropertyChangedFor(nameof(LaunchButtonText))]
+    [NotifyCanExecuteChangedFor(nameof(CheckUpdatesCommand))]
     private bool isPreparingGame;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]

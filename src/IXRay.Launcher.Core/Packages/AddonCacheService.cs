@@ -105,6 +105,17 @@ public sealed class AddonCacheService(HttpClient http, string dataDirectory)
         finally { files.DeleteTree(staging); }
     }
 
+    public Task<GitUpdateCheckResult> CheckGitUpdatesAsync(IEnumerable<PackageInfo> packages,
+        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+        => new GitAddonCache(http, dataDirectory).CheckUpdatesAsync(packages, progress, cancellationToken);
+
+    public string? GetKnownGitCommit(PackagePlatform platform)
+    {
+        if (!platform.Sources.Any(source => source.IsGit)) return null;
+        try { return new GitAddonCache(http, dataDirectory).GetKnownCommit(platform); }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException) { return null; }
+    }
+
     public bool IsDownloaded(PackageInfo package, PackageVersion version, PackagePlatform platform)
         => IsPrepared(package, version, platform) || (platform.Sources.Count > 0 && platform.Sources.All(source => !source.IsGit &&
             Candidates(source).Any(candidate => File.Exists(ArchivePath(candidate.Url, candidate.Checksum)))));

@@ -149,6 +149,60 @@ public sealed class AddonCatalogTests : IDisposable
         Assert.False(vm.ShowApplyAddonVersion);
     }
 
+    [Fact]
+    public async Task CheckUpdatesMarksGitChangesWithoutReplacingInstalledFiles()
+    {
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var source = package.Versions[0].Platforms[0].Sources[0];
+        source.Type = "git";
+        source.Url = "https://github.com/team/weather.git";
+        source.Ref = "refs/tags/v1";
+        var oldCommit = new string('a', 40);
+        StageGitTag("v1", oldCommit);
+        StageGitTag("v2", new string('b', 40));
+        var service = new AddonService(http, root);
+        await service.InstallAsync(profile, catalog, package.Id, "r1.3.6");
+
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        Assert.False(Assert.Single(vm.CatalogPackages).HasAddonUpdate);
+
+        source.Ref = "refs/tags/v2";
+        await vm.CheckUpdatesCommand.ExecuteAsync(null);
+        var row = Assert.Single(vm.CatalogPackages);
+        Assert.True(row.HasAddonUpdate);
+        Assert.True(row.CanUpdateFromGit);
+        Assert.Contains("1", vm.GitUpdateStatus.Russian);
+        Assert.Equal(oldCommit, Assert.Single(service.GetInstalled(profile)).GitCommit);
+    }
+
+    [Fact]
+    public async Task ManuallyAddedGitRepositoryIsCheckedFromAnotherProfile()
+    {
+        var store = new ProfileStore(root);
+        var other = new GameProfile { Id = "cs", Name = "Clear Sky", GameId = "cs" };
+        store.Save([profile, other]);
+        var commit = new string('e', 40);
+        StageGitTag("v1", commit);
+        var vm = new MainWindowViewModel(store, http, http);
+        vm.SelectedProfile = Assert.Single(vm.Profiles, item => item.Id == other.Id);
+
+        await vm.ImportGitAddonCommand.ExecuteAsync(new GitAddonImportRequest("https://github.com/team/weather", "refs/tags/v1"));
+        var imported = Assert.Single(vm.CatalogPackages);
+        Assert.True(imported.ShowGitUpdate);
+        Assert.True(imported.CanUpdateFromGit);
+        Assert.False(imported.IsAddonEnabled);
+        Assert.Contains("refs/tags/v1", imported.Details.Russian);
+
+        vm.SelectedProfile = Assert.Single(vm.Profiles, item => item.Id == profile.Id);
+        await vm.CheckUpdatesCommand.ExecuteAsync(null);
+        Assert.Equal("Проверено Git-источников · 1", vm.GitUpdateStatus.Russian);
+        var stored = Assert.Single(new AddonService(http, root).GetInstalled(other));
+        Assert.Equal(commit, stored.GitCommit);
+        Assert.False(stored.IsEnabled);
+    }
+
     private void StageGitTag(string tag, string commit)
         => StageGitSnapshot("refs/tags/" + tag, commit, ("addon.init", "cached"));
 
@@ -446,21 +500,29 @@ public sealed class AddonCatalogTests : IDisposable
         var store = new ProfileStore(root);
         store.Save([profile, other]);
         var service = new AddonService(http, root);
+        const string gitBranch = "refs/heads/main";
+        var archiveVersion = package.Versions[0];
+        package.Versions[0] = new()
+        {
+            Version = archiveVersion.Version,
+            Platforms = [new() { GameId = "cop", Sources = [new() { Type = "git", Url = "https://github.com/team/weather.git", Ref = gitBranch }] }]
+        };
+        StageGitSnapshot(gitBranch, new string('a', 40), ("addon.init", "installed"));
         await service.InstallAsync(profile, catalog, package.Id, "r1.3.6");
-        package.Versions.Add(new() { Version = "1.1", Platforms = package.Versions[0].Platforms });
+        StageGitSnapshot(gitBranch, new string('b', 40), ("addon.init", "updated"));
         catalog.Add(new()
         {
             Id = "unsupported", Name = "Unsupported", SupportedGameIds = ["cop"],
             EngineSupport = new() { Min = "9.0" }, Versions = [package.Versions[0]]
         });
-        catalog.Add(new() { Id = "new", Name = "New", SupportedGameIds = ["cop"], Versions = [package.Versions[0]] });
+        catalog.Add(new() { Id = "new", Name = "New", SupportedGameIds = ["cop"], Versions = [archiveVersion] });
 
         var vm = new MainWindowViewModel(store, http, http);
         await vm.RefreshCatalogCommand.ExecuteAsync(null);
         Assert.Equal(3, vm.VisibleCatalog.Count());
 
         vm.SelectedPackageFilter = CatalogPackageFilter.Updates;
-        Assert.Empty(vm.VisibleCatalog);
+        Assert.Equal(package.Id, Assert.Single(vm.VisibleCatalog).PackageId);
         vm.SelectedPackageFilter = CatalogPackageFilter.Unsupported;
         Assert.Equal("unsupported", Assert.Single(vm.VisibleCatalog).PackageId);
         vm.SelectedPackageFilter = CatalogPackageFilter.NotDownloaded;
