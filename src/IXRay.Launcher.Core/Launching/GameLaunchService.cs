@@ -11,7 +11,8 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
 {
     public async Task<GameSession> StartAsync(GameProfile profile, EngineRelease? release, LocalEngineBuild? localBuild,
         IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
-        IReadOnlyList<PackageInfo>? packages = null, ProfileSaveFile? save = null)
+        IReadOnlyList<PackageInfo>? packages = null, ProfileSaveFile? save = null,
+        IReadOnlyList<AddonCompatibilityPatch>? compatibilityPatches = null)
     {
         if (!ProfileEnvironmentService.SupportsGame(profile.GameId)) throw L("LaunchingThisGameIsNotSupportedYet").AsException(message => new InvalidDataException(message));
         var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
@@ -43,7 +44,10 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
                 Log($"Release {release.Tag}; {release.DownloadUrl}");
                 engineRoot = await new EnginePackageService(http, dataDirectory).PrepareAsync(release, progress, cancellationToken);
             }
-            var runtime = await new ProfileEnvironmentService(dataDirectory).PrepareAsync(profile, engineRoot,
+            var patches = await new AddonCompatibilityService(http, dataDirectory)
+                .PrepareAsync(profile, compatibilityPatches ?? [], progress, cancellationToken);
+            foreach (var patch in patches) Log($"Compatibility patch: {patch.Name}");
+            var runtime = await new ProfileEnvironmentService(dataDirectory).PrepareAsync(profile, engineRoot, patches,
                 localBuild is not null, gameFiles?.FsConfigPath, progress, cancellationToken, gameFiles?.GamedataPath,
                 preferBuildGamedata: localBuild?.GameFiles is not null, activeAddons: activeAddons);
             cancellationToken.ThrowIfCancellationRequested();

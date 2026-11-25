@@ -98,7 +98,7 @@ public sealed class ProfileEnvironmentTests : IDisposable
     }
 
     [Fact]
-    public async Task SharedAddonIsMountedFromTheCache()
+    public async Task SharedAddonIsMountedFromTheCacheWithItsCompatibilityOverride()
     {
         if (!OperatingSystem.IsWindows()) return;
         Populate();
@@ -111,18 +111,75 @@ public sealed class ProfileEnvironmentTests : IDisposable
         addons.SetEnabled(profile, [package], package.Id, true, "r1.4");
         var active = Assert.Single(addons.ValidateForLaunch(profile, "r1.4", [package]));
         var original = Path.Combine(active.ContentDirectory, "scripts", "base.script");
+        var patch = Path.Combine(Data, "patch.script");
+        Write(patch, "patched");
 
         var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine,
+            [new PreparedAddonPatch("test", new Dictionary<string, string> { [original] = patch })],
             activeAddons: [active]);
         try
         {
             var mounted = Path.Combine(runtime, "ixr_addons", active.FolderName);
-            Assert.Equal("original", File.ReadAllText(Path.Combine(mounted, "scripts", "base.script")));
+            Assert.Equal("patched", File.ReadAllText(Path.Combine(mounted, "scripts", "base.script")));
             Assert.Equal("original", File.ReadAllText(original));
             Assert.Equal("texture", File.ReadAllText(Path.Combine(mounted, "textures", "item.dds")));
             Assert.False(File.Exists(Path.Combine(active.Directory, "addon.init")));
         }
         finally { new ManagedFiles(Data).DeleteTree(runtime); }
+    }
+
+    [Fact]
+    public async Task CompatibilityPatchReplacesOnlyRuntimeFilesWhenBothAddonsAreEnabled()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Populate();
+        var profile = Profile;
+        var environment = new ProfileEnvironmentService(Data);
+        var active = Path.Combine(environment.GetProfileDirectory(profile), "addons");
+        var archive = AddonCacheTests.Zip(("patch/addon.init", ""), ("patch/scripts/xr_conditions.script", "patched"));
+        var downloads = 0;
+        using var http = AddonCacheTests.Client(_ => { downloads++; return archive; });
+        var service = new AddonCompatibilityService(http, Data);
+        var rule = new AddonCompatibilityPatch
+        {
+            Id = "stcop-af3", Name = "STCoP + AtmosFear", GameId = "cop",
+            Requires = [new() { PackageId = "community.st-cop-wp", Version = "1.0" }, new() { PackageId = "atmosfear", Version = "1.0" }],
+            Source = new()
+            {
+                Type = "archive", Url = "https://example.test/patch.zip",
+                Sha256 = Convert.ToHexString(SHA256.HashData(archive))
+            }
+        };
+
+        Write(Path.Combine(active, "stcop", AddonService.ReceiptName),
+            JsonSerializer.Serialize(new InstalledAddon { PackageId = "community.st-cop-3.7", FolderName = "stcop", Version = "1.0", GameId = "cop" }));
+        Write(Path.Combine(active, "stcop", "weapons-cop", "addon.init"), "");
+        Write(Path.Combine(active, "stcop", "weapons-cop", "scripts", "xr_conditions.script"), "original");
+        Assert.Empty(await service.PrepareAsync(profile, [rule]));
+        Assert.Equal(0, downloads);
+
+        Write(Path.Combine(active, "af3", AddonService.ReceiptName),
+            JsonSerializer.Serialize(new InstalledAddon { PackageId = "atmosfear", FolderName = "af3", Version = "1.0", GameId = "cop" }));
+        Write(Path.Combine(active, "af3", "addon.init"), "name: AtmosFear");
+        Write(Path.Combine(active, "af3", "scripts", "xr_conditions.script"), "original weather script");
+        var patches = await service.PrepareAsync(profile, [rule]);
+        Assert.Single(patches);
+        var runtime = await environment.PrepareAsync(profile, Engine, patches);
+        var runtimeStcop = Path.Combine(runtime, "ixr_addons", "stcop", "weapons-cop", "scripts", "xr_conditions.script");
+        var runtimeAf3 = Path.Combine(runtime, "ixr_addons", "af3", "scripts", "xr_conditions.script");
+        Assert.Equal("patched", File.ReadAllText(runtimeStcop));
+        Assert.Equal("patched", File.ReadAllText(runtimeAf3));
+        Assert.Equal("original weather script", File.ReadAllText(Path.Combine(active, "af3", "scripts", "xr_conditions.script")));
+        Assert.Equal("original", File.ReadAllText(Path.Combine(active, "stcop", "weapons-cop", "scripts", "xr_conditions.script")));
+        Assert.Equal(2, new AddonService(http, Data).GetInstalled(profile).Count);
+        Assert.Single(await service.PrepareAsync(profile, [rule]));
+        Assert.Equal(1, downloads);
+
+        new AddonService(http, Data).SetEnabled(profile, [], "atmosfear", false, "r1.4");
+        Assert.Empty(await service.PrepareAsync(profile, [rule]));
+        await environment.PrepareAsync(profile, Engine);
+        Assert.False(File.Exists(runtimeAf3));
+        Assert.Equal("original", File.ReadAllText(runtimeStcop));
     }
 
     [Fact]

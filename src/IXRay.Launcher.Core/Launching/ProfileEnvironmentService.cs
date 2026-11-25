@@ -33,7 +33,12 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         return true;
     }
 
-    public async Task<string> PrepareAsync(GameProfile profile, string engineRoot,
+    public Task<string> PrepareAsync(GameProfile profile, string engineRoot, bool localBuild = false,
+        string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
+        string? buildGamedataPath = null, bool preferBuildGamedata = false)
+        => PrepareAsync(profile, engineRoot, [], localBuild, fsConfigPath, progress, cancellationToken, buildGamedataPath, preferBuildGamedata);
+
+    internal async Task<string> PrepareAsync(GameProfile profile, string engineRoot, IReadOnlyList<PreparedAddonPatch> patches,
         bool localBuild = false, string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null,
         CancellationToken cancellationToken = default, string? buildGamedataPath = null, bool preferBuildGamedata = false,
         IReadOnlyList<InstalledAddon>? activeAddons = null)
@@ -96,7 +101,8 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
             if (File.Exists(Path.Combine(original, "steam_appid.txt")))
                 await files.CopyFileAsync(Path.Combine(original, "steam_appid.txt"), Path.Combine(staging, "steam_appid.txt"), cancellationToken);
             DirectoryJunction.Create(Path.Combine(staging, "_appdata_ixray_"), userdata);
-            AddonCompatibilityService.Mount(files, addons, Path.Combine(staging, "ixr_addons"), activeAddons, cancellationToken);
+            await AddonCompatibilityService.MountAsync(files, addons, Path.Combine(staging, "ixr_addons"),
+                patches, progress, cancellationToken, activeAddons);
             cancellationToken.ThrowIfCancellationRequested();
             files.PublishDirectory(staging, runtime);
             return runtime;

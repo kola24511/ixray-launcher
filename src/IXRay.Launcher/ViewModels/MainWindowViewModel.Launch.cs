@@ -156,7 +156,8 @@ public partial class MainWindowViewModel
                 return;
             }
             var session = await Task.Run(() => new GameLaunchService(launchHttp, store.DirectoryPath)
-                .StartAsync(profile, release, local, progress, cancellationToken, repository?.Packages.Official, save), cancellationToken);
+                .StartAsync(profile, release, local, progress, cancellationToken, repository?.Packages.Official, save,
+                    repository?.Packages.CompatibilityPatches), cancellationToken);
             runningGame = session;
             IsGameRunning = true;
             Status = save is null

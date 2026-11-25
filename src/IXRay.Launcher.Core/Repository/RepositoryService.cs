@@ -108,6 +108,8 @@ public sealed class RepositoryService
                 || build.Versions is null || build.Versions.Any(version => version is null || version.Packages is null || version.Packages.Any(package => package is null))))
             throw L("InvalidCatalogStructure").AsException(message => new InvalidDataException(message));
 
+        ValidatePatches(snapshot.Packages.CompatibilityPatches);
+
         foreach (var package in snapshot.Packages.Official)
         {
             package.Id = AddonNames.CanonicalPackageId(package.Id);
@@ -119,6 +121,8 @@ public sealed class RepositoryService
         }
         foreach (var reference in snapshot.Builds.Builds.SelectMany(build => build.Versions).SelectMany(version => version.Packages))
             reference.Id = AddonNames.CanonicalPackageId(reference.Id);
+        foreach (var requirement in snapshot.Packages.CompatibilityPatches.SelectMany(patch => patch.Requires))
+            requirement.PackageId = AddonNames.CanonicalPackageId(requirement.PackageId);
     }
 
     private static void NormalizeSource(PackageInfo package)
@@ -139,4 +143,19 @@ public sealed class RepositoryService
         package.Source = null;
     }
 
+    private static void ValidatePatches(List<AddonCompatibilityPatch> patches)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (patches is null || patches.Any(patch => patch is null
+            || string.IsNullOrWhiteSpace(patch.Id) || !ids.Add(patch.Id)
+            || string.IsNullOrWhiteSpace(patch.Name) || string.IsNullOrWhiteSpace(patch.GameId)
+            || patch.Requires is not { Count: >= 2 }
+            || patch.Requires.Any(requirement => requirement is null || string.IsNullOrWhiteSpace(requirement.PackageId)
+                || string.IsNullOrWhiteSpace(requirement.Version))
+            || patch.Requires.Select(requirement => AddonNames.CanonicalPackageId(requirement.PackageId))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() != patch.Requires.Count
+            || patch.Source is not { Type: "archive", Sha256.Length: 64, Mirrors.Count: 0 } source
+            || !source.Sha256.All(Uri.IsHexDigit) || !Uri.TryCreate(source.Url, UriKind.Absolute, out var uri) || uri.Scheme != "https"))
+            throw L("InvalidAddOnCompatibilityPatchRule").AsException(message => new InvalidDataException(message));
+    }
 }
