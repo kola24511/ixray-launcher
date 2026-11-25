@@ -50,12 +50,12 @@ public partial class MainWindowViewModel
         {
             var addon = new AddonService(addonHttp, store.DirectoryPath).GetInstalled(profile)
                 .FirstOrDefault(item => item.PackageId.Equals(row.PackageId, StringComparison.OrdinalIgnoreCase));
-            if (addon is null || !Directory.Exists(addon.Directory))
+            if (addon is null || !Directory.Exists(addon.ContentDirectory))
             {
                 Status = L("AddOnFolderNotFound");
                 return;
             }
-            OpenDirectory(addon.Directory);
+            OpenDirectory(addon.ContentDirectory);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -127,7 +127,7 @@ public partial class MainWindowViewModel
                 }
                 if (installed is null)
                 {
-                    await service.InstallAsync(profile, catalog, row.PackageId, engine, progress, cancellationToken);
+                    await service.InstallAsync(profile, catalog, row.PackageId, engine, progress, cancellationToken, sharedPayload: true);
                     return L("AddOnDownloadedEnableHint");
                 }
                 cancellationToken.ThrowIfCancellationRequested();

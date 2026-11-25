@@ -26,7 +26,8 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
                 localBuild = CachedActionsEngine.Resolve(build, dataDirectory);
                 Log($"GitHub Actions #{build.RunNumber}; commit {build.Commit}");
             }
-            new AddonService(http, dataDirectory).ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages);
+            var activeAddons = new AddonService(http, dataDirectory)
+                .ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages);
             string engineRoot;
             LocalEngineGameFiles? gameFiles = null;
             if (localBuild is not null)
@@ -44,7 +45,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             }
             var runtime = await new ProfileEnvironmentService(dataDirectory).PrepareAsync(profile, engineRoot,
                 localBuild is not null, gameFiles?.FsConfigPath, progress, cancellationToken, gameFiles?.GamedataPath,
-                preferBuildGamedata: localBuild?.GameFiles is not null);
+                preferBuildGamedata: localBuild?.GameFiles is not null, activeAddons: activeAddons);
             cancellationToken.ThrowIfCancellationRequested();
             var binaries = Path.Combine(runtime, "bin");
             var executable = Path.Combine(binaries, LocalBuildImportService.ExecutableName(binaries, profile.GameId));

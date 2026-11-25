@@ -33,9 +33,10 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         return true;
     }
 
-    public async Task<string> PrepareAsync(GameProfile profile, string engineRoot, bool localBuild = false,
-        string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
-        string? buildGamedataPath = null, bool preferBuildGamedata = false)
+    public async Task<string> PrepareAsync(GameProfile profile, string engineRoot,
+        bool localBuild = false, string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null,
+        CancellationToken cancellationToken = default, string? buildGamedataPath = null, bool preferBuildGamedata = false,
+        IReadOnlyList<InstalledAddon>? activeAddons = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!SupportsGame(profile.GameId)) throw L("LaunchingThisGameIsNotSupportedYet").AsException(message => new InvalidDataException(message));
@@ -95,7 +96,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
             if (File.Exists(Path.Combine(original, "steam_appid.txt")))
                 await files.CopyFileAsync(Path.Combine(original, "steam_appid.txt"), Path.Combine(staging, "steam_appid.txt"), cancellationToken);
             DirectoryJunction.Create(Path.Combine(staging, "_appdata_ixray_"), userdata);
-            DirectoryJunction.Create(Path.Combine(staging, "ixr_addons"), addons);
+            AddonCompatibilityService.Mount(files, addons, Path.Combine(staging, "ixr_addons"), activeAddons, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             files.PublishDirectory(staging, runtime);
             return runtime;

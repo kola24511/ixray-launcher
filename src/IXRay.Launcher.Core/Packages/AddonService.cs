@@ -58,6 +58,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
                 result.Add(addon with
                 {
                     PackageId = packageId, StoredPackageId = addon.PackageId, Directory = directory, IsEnabled = enabled,
+                    SharedPayloadDirectory = addon.SharedPayload is { } reference ? ResolveSharedPayload(reference) : null,
                     Dependencies = addon.Dependencies?.Select(AddonNames.CanonicalPackageId).ToList() ?? [],
                     Conflicts = addon.Conflicts?.Select(AddonNames.CanonicalPackageId).ToList() ?? []
                 });
@@ -67,10 +68,99 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
     }
 
     public async Task<InstalledAddon> InstallAsync(GameProfile profile, IReadOnlyList<PackageInfo> catalog, string packageId, string engineVersion,
-        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
+        bool sharedPayload = false, bool cachedOnly = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
+        var (package, version, platform) = ResolveSource(profile, catalog, packageId, engineVersion);
+        var installed = GetInstalled(profile);
+        var existing = installed.FirstOrDefault(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) return existing;
+
+        var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(package, version, platform, progress, cancellationToken,
+            cachedOnly: cachedOnly);
+        var addon = Describe(profile, package, version, platform, catalog, payload.FolderName, "manual") with
+        {
+            ComponentFolders = payload.GetComponentFolders(), GitCommit = payload.GitCommit
+        };
+        if (sharedPayload) addon = ReferencePayload(addon, payload);
+        return await PublishDisabledAsync(profile, payload, addon, package.Name, progress, cancellationToken);
+    }
+
+    private async Task<InstalledAddon> PublishDisabledAsync(GameProfile profile, AddonPayload payload, InstalledAddon addon,
+        string displayName, IProgress<LaunchProgress>? progress, CancellationToken cancellationToken)
+    {
+        var paths = Paths(profile);
+        Directory.CreateDirectory(paths.Inactive);
+        var destination = Path.Combine(paths.Inactive, AddonNames.Hash(addon.PackageId));
+        files.RequireOwned(Path.Combine(destination, ".check"));
+        if (Directory.Exists(destination) || File.Exists(destination)) throw L("AddOnInstallationFolderInUse").AsException(message => new IOException(message));
+        var staging = destination + ".preparing";
+        files.DeleteTree(staging);
+        try
+        {
+            await StagePayloadAsync(addon, payload, staging, progress, cancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(staging, ReceiptName), JsonSerializer.Serialize(addon), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            Directory.Move(staging, destination);
+            progress?.Report(new(L("AddOnDownloadedAndInstalled") + displayName, 100));
+            return addon with { Directory = destination };
+        }
+        catch (SharpCompressException exception)
+        {
+            throw L("CouldNotExtractThe7zArchive", LocalizedText.Describe(exception)).AsException(message => new IOException(message, exception));
+        }
+        finally { files.DeleteTree(staging); }
+    }
+
+    private Task StagePayloadAsync(InstalledAddon addon, AddonPayload payload, string destination,
+        IProgress<LaunchProgress>? progress, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (addon.SharedPayload is not null)
+        {
+            files.RequireOwned(Path.Combine(destination, ".check"));
+            Directory.CreateDirectory(destination);
+            return Task.CompletedTask;
+        }
+
+        progress?.Report(new(L("PreparingProfileAddOn")));
+        return files.CopyPreparedTreeAsync(payload.Directory, destination,
+            progress is null ? null : percent => progress.Report(new(L("CopyingAddOnFiles", percent), percent)),
+            cancellationToken);
+    }
+
+    private InstalledAddon ReferencePayload(InstalledAddon addon, AddonPayload payload)
+    {
+        var reference = Path.GetRelativePath(dataDirectory, payload.Directory).Replace('\\', '/');
+        return addon with { SharedPayload = reference, SharedPayloadDirectory = ResolveSharedPayload(reference) };
+    }
+
+    private string ResolveSharedPayload(string reference)
+    {
+        var parts = reference.Split('/', '\\');
+        foreach (var part in parts) AddonNames.RequireSegment(part);
+        var valid = parts switch
+        {
+            ["addon-cache", var archive, "payload"] => IsHash(archive, 64),
+            ["addon-git", "repositories", var repository, "snapshots", var revision, ..] =>
+                IsHash(repository, 64) && IsRevision(revision),
+            ["addon-git", var gitReference, var revision, ..] => IsHash(gitReference, 64) && IsRevision(revision),
+            _ => false
+        };
+        if (!valid) throw L("InvalidAddOnCacheReference").AsException(message => new IOException(message));
+        var directory = Path.GetFullPath(Path.Combine(dataDirectory, Path.Combine(parts)));
+        files.RequireOwned(Path.Combine(directory, ".check"));
+        return directory;
+
+        static bool IsHash(string value, int length) => value.Length == length && value.All(Uri.IsHexDigit);
+        static bool IsRevision(string value) => IsHash(value, 40) || IsHash(value, 64);
+    }
+
+    private static (PackageInfo Package, PackageVersion Version, PackagePlatform Platform) ResolveSource(
+        GameProfile profile, IReadOnlyList<PackageInfo> catalog, string packageId, string engineVersion)
+    {
         var package = catalog.FirstOrDefault(p => p.Id.Equals(packageId, StringComparison.OrdinalIgnoreCase))
             ?? throw L("TheAddOnIsMissingFromTheCatalog").AsException(message => new IOException(message));
         if (string.IsNullOrWhiteSpace(engineVersion)) throw L("SelectEngineBeforeInstallingAddOns").AsException(message => new IOException(message));
@@ -79,35 +169,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             ?? throw L("NoCompatibleAddOnVersion").AsException(message => new IOException(message));
         var platform = PackagePlatformResolver.ResolveForGame(package, version, profile.GameId)
             ?? throw L("NoAddOnSourceIsConfiguredForThisGame").AsException(message => new IOException(message));
-        var existing = GetInstalled(profile).FirstOrDefault(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null) return existing;
-        var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(package, version, platform, progress, cancellationToken);
-        var paths = Paths(profile);
-        Directory.CreateDirectory(paths.Inactive);
-        var destination = Path.Combine(paths.Inactive, AddonNames.Hash(package.Id));
-        files.RequireOwned(Path.Combine(destination, ".check"));
-        if (Directory.Exists(destination) || File.Exists(destination)) throw L("AddOnInstallationFolderInUse").AsException(message => new IOException(message));
-        var staging = destination + ".preparing";
-        files.DeleteTree(staging);
-        try
-        {
-            progress?.Report(new(L("PreparingProfileAddOn")));
-            await files.CopyTreeAsync(payload.Directory, staging, cancellationToken);
-            var addon = Describe(profile, package, version, platform, catalog, payload.FolderName) with
-            {
-                ComponentFolders = payload.GetComponentFolders(), GitCommit = payload.GitCommit
-            };
-            await File.WriteAllTextAsync(Path.Combine(staging, ReceiptName), JsonSerializer.Serialize(addon), cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            Directory.Move(staging, destination);
-            progress?.Report(new(L("AddOnDownloadedAndInstalled") + package.Name, 100));
-            return addon with { Directory = destination };
-        }
-        catch (SharpCompressException exception)
-        {
-            throw L("CouldNotExtractThe7zArchive", LocalizedText.Describe(exception)).AsException(message => new IOException(message, exception));
-        }
-        finally { files.DeleteTree(staging); }
+        return (package, version, platform);
     }
 
     public static bool IsSupportedArchive(string path)
@@ -245,11 +307,12 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         }
     }
 
-    public void ValidateForLaunch(GameProfile profile, string engineVersion, IReadOnlyList<PackageInfo>? catalog = null)
+    public IReadOnlyList<InstalledAddon> ValidateForLaunch(GameProfile profile, string engineVersion, IReadOnlyList<PackageInfo>? catalog = null)
     {
         var paths = Paths(profile);
         var active = GetInstalled(profile).Where(a => a.IsEnabled).ToList();
         foreach (var addon in active) Validate(addon, profile, engineVersion, active, paths.Active, catalog ?? []);
+        return active;
     }
 
     public static IReadOnlySet<string> GetDeclaredConflictIds(string packageId, IReadOnlyList<PackageInfo> catalog,
@@ -281,6 +344,8 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
     internal static void Validate(InstalledAddon addon, GameProfile profile, string engineVersion, IReadOnlyList<InstalledAddon> active,
         string activeRoot, IReadOnlyList<PackageInfo> catalog)
     {
+        if (addon.SharedPayload is not null && !Directory.Exists(addon.ContentDirectory))
+            throw (L("SharedAddOnFilesMissing") + addon.PackageId).AsException(message => new IOException(message));
         if (!addon.GameId.Equals(profile.GameId, StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(engineVersion) || !EngineCompatibilityService.SupportsEngine(addon.EngineSupport, engineVersion))
             throw (L("AddOnGameOrEngineMismatch") + addon.PackageId).AsException(message => new IOException(message));

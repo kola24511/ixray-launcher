@@ -11,6 +11,8 @@ public sealed record InstalledAddon
     public string Version { get; init; } = "";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GitCommit { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SharedPayload { get; init; }
     public string GameId { get; init; } = "";
     public string FolderName { get; init; } = "";
     public string Origin { get; init; } = "manual";
@@ -22,4 +24,6 @@ public sealed record InstalledAddon
     [JsonIgnore] public bool IsEnabled { get; init; }
     [JsonIgnore] public string Directory { get; init; } = "";
     internal string? StoredPackageId { get; init; }
+    [JsonIgnore] internal string? SharedPayloadDirectory { get; init; }
+    [JsonIgnore] public string ContentDirectory => SharedPayloadDirectory ?? Directory;
 }

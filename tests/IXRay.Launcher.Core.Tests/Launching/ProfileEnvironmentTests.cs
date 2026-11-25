@@ -1,5 +1,10 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Packages;
+using IXRay.Launcher.Core.Tests.Packages;
 using Xunit;
 
 namespace IXRay.Launcher.Core.Tests.Launching;
@@ -90,6 +95,34 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Assert.Equal("addon", File.ReadAllText(Path.Combine(runtime, "ixr_addons", "weather", "addon.init")));
         Assert.Equal("steam-data", File.ReadAllText(Path.Combine(Game, "resources", "base.db0")));
         Assert.Equal("new-engine", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
+    }
+
+    [Fact]
+    public async Task SharedAddonIsMountedFromTheCache()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Populate();
+        var profile = Profile;
+        var package = AddonCacheTests.Package();
+        using var http = AddonCacheTests.Client(_ => AddonCacheTests.Zip(
+            ("addon.init", "addon"), ("scripts/base.script", "original"), ("textures/item.dds", "texture")));
+        var addons = new AddonService(http, Data);
+        await addons.InstallAsync(profile, [package], package.Id, "r1.4", sharedPayload: true);
+        addons.SetEnabled(profile, [package], package.Id, true, "r1.4");
+        var active = Assert.Single(addons.ValidateForLaunch(profile, "r1.4", [package]));
+        var original = Path.Combine(active.ContentDirectory, "scripts", "base.script");
+
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine,
+            activeAddons: [active]);
+        try
+        {
+            var mounted = Path.Combine(runtime, "ixr_addons", active.FolderName);
+            Assert.Equal("original", File.ReadAllText(Path.Combine(mounted, "scripts", "base.script")));
+            Assert.Equal("original", File.ReadAllText(original));
+            Assert.Equal("texture", File.ReadAllText(Path.Combine(mounted, "textures", "item.dds")));
+            Assert.False(File.Exists(Path.Combine(active.Directory, "addon.init")));
+        }
+        finally { new ManagedFiles(Data).DeleteTree(runtime); }
     }
 
     [Fact]

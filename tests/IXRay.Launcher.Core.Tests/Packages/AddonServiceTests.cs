@@ -227,6 +227,19 @@ public sealed class AddonServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task InstalledAddonReferenceMustPointInsideAnAddonCache()
+    {
+        var package = Add();
+        var installed = await Service.InstallAsync(Profile(), catalog, package.Id, "r1.3.6", sharedPayload: true);
+        var receipt = Path.Combine(installed.Directory, AddonService.ReceiptName);
+        File.WriteAllText(receipt, System.Text.Json.JsonSerializer.Serialize(
+            installed with { SharedPayload = "profiles/other/addons/weather" }));
+
+        var error = Assert.Throws<IOException>(() => Service.GetInstalled(Profile()));
+        Assert.Contains("кэш аддона", error.Message);
+    }
+
+    [Fact]
     public async Task ActiveProfileLeaseBlocksInstallationBeforeDownload()
     {
         Add(); using var lease = ProfileLaunchLease.Acquire(root, Profile());
