@@ -23,6 +23,150 @@ public sealed class AddonCatalogTests : IDisposable
     public AddonCatalogTests() { catalog.Add(package); http = new HttpClient(new Handler(this)); }
 
     [Theory]
+    [InlineData("cop")]
+    [InlineData("cs")]
+    [InlineData("soc")]
+    public async Task DownloadedAddonCanBeEnabledInAnotherCompatibleProfile(string gameId)
+    {
+        package.SupportedGameIds = ["cop", "cs", "soc"];
+        package.Versions[0].Platforms[0].GameId = "";
+        var store = new ProfileStore(root);
+        var other = new GameProfile { Id = "secondary", Name = "Second profile", GameId = gameId };
+        store.Save([profile, other]);
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        vm.SelectedProfile = vm.Profiles.First(item => item.Id == profile.Id);
+        await vm.ManageAddonCommand.ExecuteAsync(Assert.Single(vm.CatalogPackages));
+        var service = new AddonService(http, root);
+        var first = Assert.Single(service.GetInstalled(profile));
+        Assert.False(first.IsEnabled);
+        Assert.NotEqual(first.Directory, first.ContentDirectory);
+
+        vm.SelectedProfile = vm.Profiles.First(item => item.Id == other.Id);
+        var available = Assert.Single(vm.CatalogPackages);
+        Assert.Equal("Включить", available.ActionText.Russian);
+        Assert.Contains("Скачан", available.InstalledState.Russian);
+        Assert.Equal("Enable", available.ActionText.English);
+        Assert.Contains("Downloaded", available.InstalledState.English);
+        Assert.Empty(service.GetInstalled(other));
+        await vm.ManageAddonCommand.ExecuteAsync(available);
+
+        var second = Assert.Single(service.GetInstalled(other));
+        Assert.True(second.IsEnabled);
+        Assert.False(Assert.Single(service.GetInstalled(profile)).IsEnabled);
+        Assert.Equal(first.ContentDirectory, second.ContentDirectory);
+        Assert.False(File.Exists(Path.Combine(second.Directory, "addon.init")));
+        service.Remove(profile, package.Id);
+        Assert.True(File.Exists(Path.Combine(second.ContentDirectory, "addon.init")));
+        Assert.True(Assert.Single(service.GetInstalled(other)).IsEnabled);
+    }
+
+    [Fact]
+    public async Task VersionPickerShowsNewerStcopWhenTheEngineCannotRunIt()
+    {
+        package.Versions[0].DisplayVersion = "3.7";
+        package.Versions.Add(new()
+        {
+            Version = "3.8",
+            EngineSupport = new() { Min = "r1.4" },
+            Platforms = [new() { GameId = "cop", Sources = [new() { Url = "https://example.test/stcop38.zip" }] }]
+        });
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+
+        var row = Assert.Single(vm.CatalogPackages);
+        Assert.True(row.ShowAddonVersionPicker);
+        Assert.Equal("3.7", row.Version);
+        vm.OpenCatalogDetailsCommand.Execute(row);
+        Assert.Equal("3.7", vm.SelectedAddonVersion?.Label);
+        Assert.True(vm.CanApplyAddonVersion);
+
+        vm.SelectedAddonVersion = Assert.Single(row.AvailableVersions, choice => choice.Version == "3.8");
+        Assert.Equal("3.8 · IX-Ray r1.4+", vm.SelectedAddonVersion.MenuLabel);
+        Assert.False(vm.CanApplyAddonVersion);
+        await vm.ApplyAddonVersionCommand.ExecuteAsync(null);
+        Assert.Empty(new AddonService(http, root).GetInstalled(profile));
+    }
+
+    [Fact]
+    public async Task VersionPickerReplacesContentAndKeepsOneEnabledAddon()
+    {
+        package.Versions[0].DisplayVersion = "3.7";
+        package.Versions[0].Platforms[0].Sources[0].Url = "https://example.test/stcop37.zip";
+        const string branch = "refs/heads/v3.8";
+        var branchCommit = new string('c', 40);
+        StageGitSnapshot(branch, branchCommit,
+            ("common/addon.init", "name: shared"),
+            ("cop/campaign/addon.init", "name: cop"),
+            ("cs/campaign/addon.init", "name: cs"));
+        package.Versions.Add(new()
+        {
+            Version = "3.8",
+            Platforms = [new() { GameId = "cop", Sources =
+                [new() { Type = "git", Url = "https://github.com/team/weather.git", Ref = branch }] }]
+        });
+        package.Versions.Add(new()
+        {
+            Version = "3.9",
+            SupportedGameIds = ["cs"],
+            Platforms = [new() { Sources = [new() { Url = "https://example.test/stcop39.zip" }] }]
+        });
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+
+        var row = Assert.Single(vm.CatalogPackages);
+        Assert.Equal(new[] { "3.8", "3.7" }, row.AvailableVersions.Select(version => version.Label));
+        vm.OpenCatalogDetailsCommand.Execute(row);
+        vm.SelectedAddonVersion = row.AvailableVersions[1];
+        await vm.ApplyAddonVersionCommand.ExecuteAsync(null);
+        Assert.Equal("3.7", Assert.Single(vm.CatalogPackages).Version);
+
+        await vm.ManageAddonCommand.ExecuteAsync(Assert.Single(vm.CatalogPackages));
+        var service = new AddonService(http, root);
+        var installed = Assert.Single(service.GetInstalled(profile));
+        Assert.Equal("1.0", installed.Version);
+        Assert.True(installed.IsEnabled);
+        Assert.True(File.Exists(Path.Combine(installed.ContentDirectory, "scripts", "stcop37.script")));
+
+        row = Assert.Single(vm.CatalogPackages);
+        Assert.Contains(row.AvailableVersions, version => version.Version == "3.8" && version.IsCompatible);
+        Assert.False(row.HasAddonUpdate);
+
+        vm.SelectedAddonVersion = vm.SelectedCatalogEntry!.AvailableVersions[0];
+        await vm.ApplyAddonVersionCommand.ExecuteAsync(null);
+        installed = Assert.Single(service.GetInstalled(profile));
+        Assert.Equal("3.8", installed.Version);
+        Assert.True(installed.IsEnabled);
+        Assert.False(File.Exists(Path.Combine(installed.ContentDirectory, "scripts", "stcop37.script")));
+        Assert.Equal(branchCommit, installed.GitCommit);
+        Assert.True(File.Exists(Path.Combine(installed.ContentDirectory, "cop", "campaign", "addon.init")));
+        Assert.True(File.Exists(Path.Combine(installed.ContentDirectory, "common", "addon.init")));
+        Assert.Equal("3.8", Assert.Single(vm.CatalogPackages).Version);
+        Assert.False(vm.ShowApplyAddonVersion);
+    }
+
+    private void StageGitTag(string tag, string commit)
+        => StageGitSnapshot("refs/tags/" + tag, commit, ("addon.init", "cached"));
+
+    private void StageGitSnapshot(string reference, string commit, params (string Path, string Content)[] files)
+    {
+        var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("team/weather|" + reference)));
+        var cache = Path.Combine(root, "addon-git", key);
+        var snapshot = Directory.CreateDirectory(Path.Combine(cache, commit)).FullName;
+        foreach (var file in files)
+        {
+            var destination = Path.Combine(snapshot, file.Path);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.WriteAllText(destination, file.Content);
+        }
+        File.WriteAllText(Path.Combine(cache, "current"), commit);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task InstalledAddonRemainsManageableAfterCatalogRemovalOrWithdrawnSupport(bool withdrawSupport)
@@ -316,7 +460,7 @@ public sealed class AddonCatalogTests : IDisposable
         Assert.Equal(3, vm.VisibleCatalog.Count());
 
         vm.SelectedPackageFilter = CatalogPackageFilter.Updates;
-        Assert.Equal(package.Id, Assert.Single(vm.VisibleCatalog).PackageId);
+        Assert.Empty(vm.VisibleCatalog);
         vm.SelectedPackageFilter = CatalogPackageFilter.Unsupported;
         Assert.Equal("unsupported", Assert.Single(vm.VisibleCatalog).PackageId);
         vm.SelectedPackageFilter = CatalogPackageFilter.NotDownloaded;
@@ -407,7 +551,9 @@ public sealed class AddonCatalogTests : IDisposable
                 if (owner.releaseArchive is not null) await owner.releaseArchive.Task.WaitAsync(token);
                 var archive = request.RequestUri.AbsolutePath == "/old.zip"
                     ? Archive(("bin/xrEngine.exe", "engine"), ("fsgame.ltx", "config"), ("gamedata/test.ltx", "data"))
-                    : Archive(("addon.init", "addon"));
+                    : request.RequestUri.AbsolutePath == "/stcop37.zip"
+                        ? Archive(("addon.init", "addon"), ("scripts/stcop37.script", "payload"))
+                        : Archive(("addon.init", "addon"));
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) };
             }
             var fileName = request.RequestUri.AbsolutePath.Split('/').Last();
@@ -421,7 +567,7 @@ public sealed class AddonCatalogTests : IDisposable
                     {"tag_name":"r1.3.6","assets":[{"name":"ixray-1.6-r1.3.6-engine-x64-game-cop.zip","browser_download_url":"https://example.test/engine.zip"}]},
                     {"tag_name":"r1.3.1","assets":[{"name":"ixray-1.6-r1.3.1-engine-x64-game.zip","browser_download_url":"https://example.test/old.zip"}]},
                     {"tag_name":"r1.2.9","assets":[{"name":"ixray-1.6-r1.2.9-engine-x64-game-cop.zip","browser_download_url":"https://example.test/unsupported.zip"}]},
-                    {"tag_name":"r1.4","assets":[{"name":"ixray-1.6-r1.4-engine-x64-game-cs.zip","browser_download_url":"https://example.test/cs.zip"}]}
+                    {"tag_name":"r1.4","assets":[{"name":"ixray-1.6-r1.4-engine-x64-game-cs.zip","browser_download_url":"https://example.test/cs.zip"},{"name":"ixray-1.6-r1.4-engine-x64-game-soc.zip","browser_download_url":"https://example.test/soc.zip"}]}
                 ]
                 """
             };

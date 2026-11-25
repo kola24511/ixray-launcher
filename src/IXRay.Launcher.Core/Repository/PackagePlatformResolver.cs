@@ -28,6 +28,9 @@ public static class PackagePlatformResolver
     /// </summary>
     public static PackagePlatform? ResolveForGame(PackageInfo package, PackageVersion version, string gameId)
     {
+        if (version.SupportedGameIds.Count > 0 && !Repository.CatalogQuery.SupportsGame(version.SupportedGameIds, gameId))
+            return null;
+
         var exact = version.Platforms
             .FirstOrDefault(platform => string.Equals(platform.GameId, gameId, StringComparison.OrdinalIgnoreCase));
         if (exact is not null)

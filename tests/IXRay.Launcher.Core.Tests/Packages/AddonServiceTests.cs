@@ -255,6 +255,40 @@ public sealed class AddonServiceTests : IDisposable
             new CancelAtCopy(cancellation), cancellation.Token));
         Assert.Empty(Service.GetInstalled(Profile()));
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VersionSwitchReportsCopyProgressAndKeepsTheOldVersionIfCancelled(bool cancel)
+    {
+        var package = Add();
+        var installed = await Install();
+        Service.SetEnabled(Profile(), catalog, installed.PackageId, true, "r1.3.6");
+        package.Versions.Add(new() { Version = "2.0", Platforms = package.Versions[0].Platforms });
+        using var cancellation = new CancellationTokenSource();
+        var progress = new ImportProgress(update =>
+        {
+            if (cancel && IsCopy(update) && update.Percent > 0) cancellation.Cancel();
+        });
+
+        var operation = Service.InstallAsync(Profile(), catalog, package.Id, "r1.3.6", progress,
+            cancellation.Token, requestedVersion: "2.0");
+
+        if (cancel)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation);
+        else
+            await operation;
+
+        var copies = progress.Updates.Where(IsCopy).ToArray();
+        Assert.NotEmpty(copies);
+        if (!cancel) Assert.Equal(100, copies[^1].Percent);
+        var active = Assert.Single(Service.GetInstalled(Profile()));
+        Assert.True(active.IsEnabled);
+        Assert.Equal(cancel ? "1.0" : "2.0", active.Version);
+
+        static bool IsCopy(LaunchProgress update)
+            => update.Message.StartsWith("Копирование файлов аддона", StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task LegacyManualAliasIsNotDuplicatedUnderAnotherFolderName()
     {
@@ -285,10 +319,14 @@ public sealed class AddonServiceTests : IDisposable
         Service.Remove(Profile(), installed.PackageId);
         Assert.Empty(Service.GetInstalled(Profile()));
     }
-    private sealed class ImportProgress : IProgress<LaunchProgress>
+    private sealed class ImportProgress(Action<LaunchProgress>? onReport = null) : IProgress<LaunchProgress>
     {
         public List<LaunchProgress> Updates { get; } = [];
-        public void Report(LaunchProgress value) => Updates.Add(value);
+        public void Report(LaunchProgress value)
+        {
+            Updates.Add(value);
+            onReport?.Invoke(value);
+        }
     }
 
     private sealed class CancelAtCopy(CancellationTokenSource cancellation) : IProgress<LaunchProgress>

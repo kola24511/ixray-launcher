@@ -68,24 +68,28 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
     }
 
     public async Task<InstalledAddon> InstallAsync(GameProfile profile, IReadOnlyList<PackageInfo> catalog, string packageId, string engineVersion,
-        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
+        IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default, string? requestedVersion = null,
         bool sharedPayload = false, bool cachedOnly = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
-        var (package, version, platform) = ResolveSource(profile, catalog, packageId, engineVersion);
+        var (package, version, platform) = ResolveSource(profile, catalog, packageId, engineVersion, requestedVersion);
         var installed = GetInstalled(profile);
         var existing = installed.FirstOrDefault(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null) return existing;
+        if (existing is not null && (requestedVersion is null || existing.Version == version.Version)) return existing;
 
+        var previousIdentity = existing is null ? null : CollectionSourceIdentity.Capture(existing.Directory);
         var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(package, version, platform, progress, cancellationToken,
             cachedOnly: cachedOnly);
-        var addon = Describe(profile, package, version, platform, catalog, payload.FolderName, "manual") with
+        var addon = Describe(profile, package, version, platform, catalog, payload.FolderName, existing?.Origin ?? "manual") with
         {
             ComponentFolders = payload.GetComponentFolders(), GitCommit = payload.GitCommit
         };
         if (sharedPayload) addon = ReferencePayload(addon, payload);
-        return await PublishDisabledAsync(profile, payload, addon, package.Name, progress, cancellationToken);
+        return existing is null
+            ? await PublishDisabledAsync(profile, payload, addon, package.Name, progress, cancellationToken)
+            : await ReplaceInstalledAsync(profile, catalog, installed, existing, addon, payload, previousIdentity!,
+                engineVersion, progress, cancellationToken);
     }
 
     private async Task<InstalledAddon> PublishDisabledAsync(GameProfile profile, AddonPayload payload, InstalledAddon addon,
@@ -112,6 +116,37 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             throw L("CouldNotExtractThe7zArchive", LocalizedText.Describe(exception)).AsException(message => new IOException(message, exception));
         }
         finally { files.DeleteTree(staging); }
+    }
+
+    private async Task<InstalledAddon> ReplaceInstalledAsync(GameProfile profile, IReadOnlyList<PackageInfo> catalog,
+        IReadOnlyList<InstalledAddon> installed, InstalledAddon existing, InstalledAddon update, AddonPayload payload,
+        string previousIdentity, string engineVersion, IProgress<LaunchProgress>? progress, CancellationToken cancellationToken)
+    {
+        var paths = Paths(profile);
+        var updated = update with { IsEnabled = existing.IsEnabled, Directory = existing.Directory };
+        if (existing.IsEnabled)
+            Validate(updated, profile, engineVersion, installed.Where(addon => addon.IsEnabled).ToList(), paths.Active, catalog);
+
+        var profileRoot = new ProfileEnvironmentService(dataDirectory).GetProfileDirectory(profile);
+        var stageRelative = "collection-staging/" + Guid.NewGuid().ToString("N");
+        var stage = Path.Combine(profileRoot, stageRelative);
+        var transaction = new CollectionTransaction(dataDirectory, profileRoot);
+        var destination = existing.IsEnabled ? Path.Combine(paths.Active, updated.FolderName)
+            : Path.Combine(paths.Inactive, AddonNames.Hash(updated.PackageId));
+        try
+        {
+            var ready = Path.Combine(stage, "updated");
+            await StagePayloadAsync(updated, payload, ready, progress, cancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(ready, ReceiptName), JsonSerializer.Serialize(updated), cancellationToken);
+            progress?.Report(new(L("ApplyingTheAddOnVersion")));
+            transaction.Apply(stageRelative,
+                [
+                    new(Path.GetRelativePath(profileRoot, existing.Directory), stageRelative + "/previous", Identity: previousIdentity),
+                    new(stageRelative + "/updated", Path.GetRelativePath(profileRoot, destination))
+                ], progress: null, cancellationToken);
+            return updated with { Directory = destination };
+        }
+        finally { if (!transaction.IsPending) files.DeleteTree(stage); }
     }
 
     private Task StagePayloadAsync(InstalledAddon addon, AddonPayload payload, string destination,
@@ -159,13 +194,14 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
     }
 
     private static (PackageInfo Package, PackageVersion Version, PackagePlatform Platform) ResolveSource(
-        GameProfile profile, IReadOnlyList<PackageInfo> catalog, string packageId, string engineVersion)
+        GameProfile profile, IReadOnlyList<PackageInfo> catalog, string packageId, string engineVersion, string? requestedVersion = null)
     {
         var package = catalog.FirstOrDefault(p => p.Id.Equals(packageId, StringComparison.OrdinalIgnoreCase))
             ?? throw L("TheAddOnIsMissingFromTheCatalog").AsException(message => new IOException(message));
         if (string.IsNullOrWhiteSpace(engineVersion)) throw L("SelectEngineBeforeInstallingAddOns").AsException(message => new IOException(message));
         if (!CatalogQuery.PackageSupportsGame(package, profile.GameId)) throw L("AddOnGameMismatch").AsException(message => new IOException(message));
-        var version = CatalogQuery.LatestPackageVersion(package, profile.GameId, engineVersion)
+        var version = CatalogQuery.CompatiblePackageVersions(package, profile.GameId, engineVersion)
+            .FirstOrDefault(candidate => requestedVersion is null || candidate.Version == requestedVersion)
             ?? throw L("NoCompatibleAddOnVersion").AsException(message => new IOException(message));
         var platform = PackagePlatformResolver.ResolveForGame(package, version, profile.GameId)
             ?? throw L("NoAddOnSourceIsConfiguredForThisGame").AsException(message => new IOException(message));

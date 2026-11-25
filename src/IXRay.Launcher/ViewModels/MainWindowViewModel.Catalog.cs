@@ -56,10 +56,10 @@ public partial class MainWindowViewModel
     private bool MatchesPackageFilter(CatalogEntryViewModel row) => SelectedPackageFilter switch
     {
         CatalogPackageFilter.Enabled => row.IsAddonEnabled,
-        CatalogPackageFilter.Downloaded => row.IsAddonInstalled && !row.IsAddonEnabled,
+        CatalogPackageFilter.Downloaded => (row.IsAddonInstalled || row.IsAddonCached) && !row.IsAddonEnabled,
         CatalogPackageFilter.Updates => row.HasAddonUpdate,
         CatalogPackageFilter.Unsupported => row.IsAddonUnsupported,
-        CatalogPackageFilter.NotDownloaded => !row.IsAddonInstalled && !row.IsAddonUnsupported,
+        CatalogPackageFilter.NotDownloaded => !row.IsAddonInstalled && !row.IsAddonCached && !row.IsAddonUnsupported,
         _ => true
     };
 
@@ -70,9 +70,33 @@ public partial class MainWindowViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCatalogDetails))]
+    [NotifyPropertyChangedFor(nameof(HasCatalogDetails), nameof(ShowApplyAddonVersion), nameof(CanApplyAddonVersion))]
     private CatalogEntryViewModel? selectedCatalogEntry;
     public bool HasCatalogDetails => SelectedCatalogEntry is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowApplyAddonVersion), nameof(CanApplyAddonVersion), nameof(SelectedAddonDownloadActionText))]
+    private AddonVersionChoice? selectedAddonVersion;
+    public LocalizedText SelectedAddonDownloadActionText => SelectedAddonVersion?.IsDownloaded == true ? L("Enable") : L("Download");
+
+    public bool ShowApplyAddonVersion => SelectedCatalogEntry is { ShowAddonVersionPicker: true } row
+        && SelectedAddonVersion is { } choice && choice.Version != row.InstalledVersion;
+
+    public bool CanApplyAddonVersion => ShowApplyAddonVersion
+        && SelectedCatalogEntry is { CanSelectAddonVersion: true } row
+        && SelectedAddonVersion is { IsCompatible: true } choice && row.AvailableVersions.Contains(choice);
+
+    partial void OnSelectedCatalogEntryChanged(CatalogEntryViewModel? oldValue, CatalogEntryViewModel? newValue)
+    {
+        var sameAddon = oldValue is not null && newValue is not null
+            && oldValue.PackageId == newValue.PackageId && oldValue.ProfileId == newValue.ProfileId
+            && oldValue.InstalledVersion == newValue.InstalledVersion;
+        var preferredVersion = (sameAddon ? SelectedAddonVersion?.Version : null)
+            ?? newValue?.InstalledVersion ?? newValue?.PreferredAddonVersion;
+        SelectedAddonVersion = newValue?.AvailableVersions.FirstOrDefault(choice => choice.Version == preferredVersion)
+            ?? newValue?.AvailableVersions.FirstOrDefault(choice => choice.IsCompatible)
+            ?? newValue?.AvailableVersions.FirstOrDefault();
+    }
 
     [RelayCommand]
     private void OpenCatalogDetails(CatalogEntryViewModel entry) => SelectedCatalogEntry = entry;
@@ -199,6 +223,7 @@ public partial class MainWindowViewModel
                 Status = L("CouldNotReadProfileCollections") + Describe(exception);
             }
             var catalog = repository?.Packages.Official ?? [];
+            var addonCache = new AddonCacheService(addonHttp, store.DirectoryPath);
             var definitions = catalog.Concat(installedAddons
                 .Where(addon => !catalog.Any(p => p.Id.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)))
                 .Select(addon => new PackageInfo
@@ -214,19 +239,44 @@ public partial class MainWindowViewModel
                          .Where(package => CatalogQuery.PackageSupportsGame(package, gameId)
                              || installedAddons.Any(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase))))
             {
-                var version = CatalogQuery.LatestPackageVersion(package, gameId, engine);
-                var platform = version is null ? null : PackagePlatformResolver.ResolveForGame(package, version, gameId);
+                var versions = CatalogQuery.PackageVersionsForGame(package, gameId)
+                    .Select(version =>
+                    {
+                        var platform = PackagePlatformResolver.ResolveForGame(package, version, gameId)!;
+                        var support = version.EngineSupport ?? package.EngineSupport;
+                        var compatible = EngineCompatibilityService.SupportsEngine(support, engine);
+                        var choice = new AddonVersionChoice(version.Version, version.DisplayVersion ?? version.Version,
+                            DescribeSources(platform), compatible, DescribeVersionEngineRequirement(support))
+                        {
+                            IsDownloaded = compatible && IsPrepared(addonCache, package, version, platform)
+                        };
+                        return (Version: version, Platform: platform, Choice: choice);
+                    }).ToArray();
+                var latest = versions.FirstOrDefault(candidate => candidate.Choice.IsCompatible);
+                var latestVersion = latest.Version;
+                var cached = versions.FirstOrDefault(candidate => candidate.Choice.IsDownloaded);
+                var preferred = cached.Version is not null ? cached : latest;
+                var preferredVersion = preferred.Version;
                 var installed = installedAddons.FirstOrDefault(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase));
-                var idle = profileIdle && !addonReadFailed;
+                var installedPlatform = versions.FirstOrDefault(candidate =>
+                    candidate.Choice.IsCompatible && candidate.Version.Version == installed?.Version).Platform;
+                var platform = installedPlatform ?? preferred.Platform ?? versions.FirstOrDefault().Platform;
                 var isLocal = installed?.Origin == InstalledAddon.LocalOrigin;
+                var installedVersionLabel = package.Versions.FirstOrDefault(version => version.Version == installed?.Version)?.DisplayVersion
+                    ?? installed?.Version;
+                var idle = profileIdle && !addonReadFailed;
+                LocalizedText? installedLabel = isLocal ? L("LocalVersion") : installedVersionLabel;
                 var conflicts = AddonService.GetDeclaredConflictIds(package.Id, catalog, installedAddons);
                 var activeConflicts = installedAddons.Where(addon => addon.IsEnabled && conflicts.Contains(addon.PackageId))
                     .Select(addon => new CatalogConflictLink(addon.PackageId, PackageName(addon.PackageId))).ToArray();
-                var activationBlocked = installed is { IsEnabled: false } && activeConflicts.Length > 0;
-                CatalogPackages.Add(new(package.Name, version?.Version ?? installed?.Version ?? "—", catalog.Contains(package) ? package.Author : L("InstalledInProfile"),
+                var activationBlocked = activeConflicts.Length > 0
+                    && (installed is { IsEnabled: false } || installed is null && cached.Version is not null);
+                var supported = installed is null ? latestVersion is not null : installedPlatform is not null;
+                CatalogPackages.Add(new(package.Name, installedVersionLabel ?? preferredVersion?.DisplayVersion ?? preferredVersion?.Version ?? "—",
+                    catalog.Contains(package) ? package.Author : L("InstalledInProfile"),
                     isLocal ? L("LocalCategory") : package.Category,
-                    isLocal ? (engine.Length == 0 ? L("NoEngineSelected") : L("LocalAddOn")) : CompatibilityText(version is not null, engine),
-                    platform is null ? "" : string.Join("\n", platform.Sources.Select(source => source.Url)))
+                    isLocal ? (engine.Length == 0 ? L("NoEngineSelected") : L("LocalAddOn")) : CompatibilityText(supported, engine),
+                    DescribeSources(platform))
                 {
                     IsPackage = true, PackageId = package.Id, ProfileId = profile.Id,
                     IsVerified = package.Status.Equals("verified", StringComparison.OrdinalIgnoreCase),
@@ -234,20 +284,27 @@ public partial class MainWindowViewModel
                     Conflicts = DescribePackageLinks(conflicts.Select(PackageName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()),
                     ActiveConflicts = activeConflicts,
                     IsAddonInstalled = installed is not null,
+                    IsAddonCached = cached.Version is not null,
+                    IsSharedAddon = installed?.SharedPayload is not null,
+                    IsLocalAddon = isLocal,
+                    PreferredAddonVersion = preferredVersion?.Version,
+                    InstalledVersion = installed?.Version,
+                    AvailableVersions = versions.Select(candidate => candidate.Choice).ToArray(),
+                    CanSelectAddonVersion = idle && engine.Length > 0,
                     IsAddonEnabled = installed?.IsEnabled == true,
-                    HasAddonUpdate = installed is not null && version is not null && CatalogQuery.IsNewerVersion(version.Version, installed.Version),
-                    IsAddonUnsupported = !isLocal && version is null,
+                    IsAddonUnsupported = !isLocal && !supported,
                     InstalledState = installed switch
                     {
+                        null when cached.Version is not null => L("DownloadedVersionPrefix") + (cached.Version.DisplayVersion ?? cached.Version.Version),
                         null => L("NotInstalled"),
-                        { IsEnabled: true } => L("EnabledVersionPrefix") + installed.Version,
-                        { Origin: InstalledAddon.LocalOrigin } => L("DisabledVersionPrefix") + L("LocalVersion"),
-                        _ => L("InstalledVersionPrefix") + installed.Version
+                        { IsEnabled: true } => L("EnabledVersionPrefix") + installedLabel,
+                        { Origin: InstalledAddon.LocalOrigin } => L("DisabledVersionPrefix") + installedLabel,
+                        _ => L("InstalledVersionPrefix") + installedLabel
                     },
-                    ActionText = installed is null ? L("Download") : installed.IsEnabled ? L("Disable")
-                        : activationBlocked ? L("Conflict") : L("Enable"),
+                    ActionText = installed?.IsEnabled == true ? L("Disable") : activationBlocked ? L("Conflict")
+                        : installed is not null || cached.Version is not null ? L("Enable") : L("Download"),
                     CanManage = idle && !activationBlocked
-                        && (installed?.IsEnabled == true || ((isLocal || version is not null) && engine.Length > 0)),
+                        && (installed?.IsEnabled == true || ((isLocal || supported) && engine.Length > 0)),
                     ShowRemove = installed is { IsEnabled: false },
                     CanRemove = idle && installed is { IsEnabled: false },
                     ActionCommand = ManageAddonCommand, RemoveCommand = RemoveAddonCommand
@@ -319,6 +376,25 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(CanImportAddon));
         OnPropertyChanged(nameof(EmptyTitle));
     }
+
+    private static bool IsPrepared(AddonCacheService cache, PackageInfo package, PackageVersion version, PackagePlatform platform)
+    {
+        try { return cache.IsPrepared(package, version, platform); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException) { return false; }
+    }
+
+    private static string DescribeVersionEngineRequirement(EngineSupport? support)
+    {
+        var min = support?.Min?.Trim() ?? "";
+        var max = support?.Max?.Trim() ?? "";
+        if (min.Length == 0 && max.Length == 0) return "";
+        if (min.Length == 0) return $"IX-Ray ≤ {max}";
+        return max.Length == 0 ? $"IX-Ray {min}+" : $"IX-Ray {min}–{max}";
+    }
+
+    private static string DescribeSources(PackagePlatform? platform)
+        => platform is null ? "" : string.Join("\n", platform.Sources.Select(source =>
+            source.IsGit ? source.Url + " · " + source.Ref : source.Url));
 
     private static LocalizedText DescribePackageLinks(IReadOnlyList<string>? ids)
         => ids is null ? "—" : ids.Count == 0 ? L("None") : string.Join(", ", ids);

@@ -456,11 +456,20 @@
                                 <StackPanel Margin="14,6,14,14" Spacing="14">
                                     <StackPanel Spacing="3">
                                         <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{loc:L Path=Version}" Classes="detailsLabel"/>
+                                        <TextBlock Text="{loc:L Path=VersionLabel}" Classes="detailsLabel"
+                                                   IsVisible="{Binding !ShowAddonVersionPicker}"/>
+                                    </StackPanel>
+                                    <StackPanel Spacing="6" IsVisible="{Binding ShowAddonVersionPicker}">
+                                        <TextBlock Text="{loc:L Key=AddonVersion}" Classes="detailsLabel"/>
+                                        <ComboBox ItemsSource="{Binding AvailableVersions}" DisplayMemberBinding="{Binding MenuLabel}"
+                                                  HorizontalAlignment="Stretch" IsEnabled="{Binding CanSelectAddonVersion}"
+                                                  AutomationProperties.Name="{loc:L Key=AddonVersion}"
+                                                  SelectedItem="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).SelectedAddonVersion, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="{loc:L Path=InstalledState}" FontSize="12" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{loc:L Path=Compatibility}" Classes="detailsLabel" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{loc:L Path=Compatibility}" Classes="detailsLabel" TextWrapping="Wrap"
+                                                   IsVisible="{Binding !ShowAddonVersionPicker}"/>
                                     </StackPanel>
 
                                     <Border IsVisible="{Binding HasActiveConflict}" Background="#261B1A"
@@ -482,7 +491,10 @@
 
                                     <StackPanel Spacing="6" IsVisible="{Binding HasDetailsText}">
                                         <TextBlock Text="{loc:L Path=DetailsTextLabel}" Classes="columnLabel"/>
-                                        <SelectableTextBlock Text="{Binding Details}" FontSize="12" TextWrapping="Wrap"/>
+                                        <SelectableTextBlock Text="{loc:L Path=Details}" FontSize="12" TextWrapping="Wrap"
+                                                             IsVisible="{Binding !ShowAddonVersionPicker}"/>
+                                        <SelectableTextBlock FontSize="12" TextWrapping="Wrap" IsVisible="{Binding ShowAddonVersionPicker}"
+                                                             Text="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).SelectedAddonVersion.Sources}"/>
                                     </StackPanel>
                                 </StackPanel>
                             </ScrollViewer>
@@ -492,7 +504,19 @@
                                     <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Path=OpenAddonFolderText}"
                                             IsVisible="{Binding IsAddonInstalled}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenAddonFolderCommand}"/>
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <StackPanel IsVisible="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).ShowApplyAddonVersion}">
+                                        <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Key=ChangeAddonVersion}"
+                                                IsVisible="{Binding IsAddonInstalled}"
+                                                IsEnabled="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).CanApplyAddonVersion}"
+                                                Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).ApplyAddonVersionCommand}"/>
+                                        <Border IsVisible="{Binding !IsAddonInstalled}">
+                                            <Button Classes="catalogButton" HorizontalAlignment="Stretch"
+                                                    DataContext="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext)}"
+                                                    x:DataType="vm:MainWindowViewModel" Content="{loc:L Path=SelectedAddonDownloadActionText}"
+                                                    IsEnabled="{Binding CanApplyAddonVersion}" Command="{Binding ApplyAddonVersionCommand}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding ShowDefaultDetailsAction}">
                                         <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Path=ActionText}"
                                                 Command="{Binding ActionCommand}" CommandParameter="{Binding}" IsEnabled="{Binding CanManage}"/>
                                         <Button Grid.Column="1" Classes="catalogButton" Content="{loc:L Key=Delete}" Foreground="#E59A89"

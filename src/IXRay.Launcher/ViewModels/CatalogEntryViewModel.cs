@@ -7,6 +7,12 @@ using static IXRay.Launcher.Core.Localization.LocalizedText;
 namespace IXRay.Launcher.ViewModels;
 
 public sealed record CatalogConflictLink(string PackageId, string Name);
+public sealed record AddonVersionChoice(string Version, string Label, string Sources, bool IsCompatible, string EngineRequirement)
+{
+    public bool IsDownloaded { get; init; }
+    public string MenuLabel => !IsCompatible && EngineRequirement.Length > 0 ? $"{Label} · {EngineRequirement}"
+        : IsDownloaded ? $"{Label} ✓" : Label;
+}
 
 public sealed record CatalogEntryViewModel(
     string Name, string Version, LocalizedText Subtitle, LocalizedText Category, LocalizedText Compatibility, LocalizedText Details)
@@ -20,8 +26,18 @@ public sealed record CatalogEntryViewModel(
     public bool ShowActions => IsPackage || IsCollection;
     public bool IsVerified { get; init; }
     public bool IsAddonInstalled { get; init; }
-    public LocalizedText VersionLabel => Version;
-    public LocalizedText OpenAddonFolderText => L("OpenFolder");
+    public bool IsAddonCached { get; init; }
+    public bool IsSharedAddon { get; init; }
+    public bool IsLocalAddon { get; init; }
+    public LocalizedText VersionLabel => IsLocalAddon ? L("LocalVersion") : Version;
+    public LocalizedText OpenAddonFolderText => IsSharedAddon ? L("OpenSharedFolder") : L("OpenFolder");
+    public string? PreferredAddonVersion { get; init; }
+    public string? InstalledVersion { get; init; }
+    public IReadOnlyList<AddonVersionChoice> AvailableVersions { get; init; } = [];
+    public bool ShowAddonVersionPicker => AvailableVersions.Count > 1
+        || IsAddonInstalled && AvailableVersions.Count == 1 && AvailableVersions[0].Version != InstalledVersion;
+    public bool CanSelectAddonVersion { get; init; }
+    public bool ShowDefaultDetailsAction => IsAddonInstalled || !ShowAddonVersionPicker;
     public bool IsAddonEnabled { get; init; }
     public bool HasAddonUpdate { get; init; }
     public bool IsAddonUnsupported { get; init; }

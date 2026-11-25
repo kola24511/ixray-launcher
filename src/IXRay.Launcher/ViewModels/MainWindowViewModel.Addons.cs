@@ -37,6 +37,12 @@ public partial class MainWindowViewModel
         => RunAddonOperationAsync(row, false, cancellationToken);
 
     [RelayCommand]
+    private Task ApplyAddonVersionAsync(CancellationToken cancellationToken)
+        => CanApplyAddonVersion && SelectedCatalogEntry is { } row && SelectedAddonVersion is { } version
+            ? RunAddonOperationAsync(row, false, cancellationToken, version: version)
+            : Task.CompletedTask;
+
+    [RelayCommand]
     private Task RemoveAddonAsync(CatalogEntryViewModel row)
         => RunAddonOperationAsync(row, true, CancellationToken.None);
 
@@ -99,7 +105,8 @@ public partial class MainWindowViewModel
         IsAddonIndeterminate = !update.Percent.HasValue;
     }
 
-    private async Task RunAddonOperationAsync(CatalogEntryViewModel row, bool remove, CancellationToken cancellationToken)
+    private async Task RunAddonOperationAsync(CatalogEntryViewModel row, bool remove, CancellationToken cancellationToken,
+        AddonVersionChoice? version = null)
     {
         var profile = SelectedProfile;
         if (profile is null || !row.IsPackage || row.ProfileId != profile.Id)
@@ -111,7 +118,9 @@ public partial class MainWindowViewModel
         var catalog = repository?.Packages.Official.ToArray() ?? [];
         var engine = GetEngineVersion(profile);
         IsAddonBusy = true;
-        AddonMessage = Compose($"{UiLanguage.ProfileName(profile)} · {row.Name}");
+        var profileName = UiLanguage.ProfileName(profile);
+        AddonMessage = version is null ? Compose($"{profileName} · {row.Name}")
+            : Compose($"{profileName} · {row.Name} · {version.Label}");
         IsAddonIndeterminate = true;
         var progress = new Progress<LaunchProgress>(update => ReportAddonProgress(UiLanguage.ProfileName(profile), update));
         try
@@ -125,10 +134,20 @@ public partial class MainWindowViewModel
                     service.Remove(profile, row.PackageId);
                     return L("AddOnRemovedFromTheProfile");
                 }
-                if (installed is null)
+                if (installed is null || version is not null)
                 {
-                    await service.InstallAsync(profile, catalog, row.PackageId, engine, progress, cancellationToken, sharedPayload: true);
-                    return L("AddOnDownloadedEnableHint");
+                    var enableFromCache = installed is null && (version?.IsDownloaded ?? row.IsAddonCached);
+                    await service.InstallAsync(profile, catalog, row.PackageId, engine, progress, cancellationToken,
+                        version?.Version ?? (enableFromCache ? row.PreferredAddonVersion : null),
+                        sharedPayload: true, cachedOnly: enableFromCache);
+                    if (enableFromCache)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        service.SetEnabled(profile, catalog, row.PackageId, true, engine);
+                        return L("AddOnEnabled");
+                    }
+                    return installed is null ? L("AddOnDownloadedEnableHint")
+                        : L("AddOnVersionChanged") + version!.Label;
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 service.SetEnabled(profile, catalog, row.PackageId, !installed.IsEnabled, engine);

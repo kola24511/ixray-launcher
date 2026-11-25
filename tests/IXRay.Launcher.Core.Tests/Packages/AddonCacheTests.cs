@@ -61,6 +61,15 @@ public sealed class AddonCacheTests : IDisposable
         Assert.True(collection.IsComplete(service.GetInstalled(profile)));
         service.SetEnabled(profile, [package], newId, false, "r1.4");
         Assert.Equal(directory, Assert.Single(service.GetInstalled(profile)).Directory);
+
+        package.Versions.Add(new() { Version = "3.8", Platforms = package.Versions[0].Platforms });
+        await service.InstallAsync(profile, [package], newId, "r1.4", requestedVersion: "3.8");
+        var updated = Assert.Single(service.GetInstalled(profile));
+        Assert.Equal(newId, updated.PackageId);
+        Assert.Equal("3.8", updated.Version);
+        Assert.False(updated.IsEnabled);
+        Assert.False(Directory.Exists(directory));
+        Assert.Equal("new", File.ReadAllText(Path.Combine(updated.Directory, "addon.init")));
     }
 
     [Fact]

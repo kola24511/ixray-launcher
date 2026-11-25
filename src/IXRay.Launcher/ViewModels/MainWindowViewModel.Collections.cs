@@ -58,6 +58,7 @@ public partial class MainWindowViewModel
     private void CancelPackageOperation()
     {
         ManageAddonCommand.Cancel();
+        ApplyAddonVersionCommand.Cancel();
         ImportAddonCommand.Cancel();
         ImportDetectedAddonsCommand.Cancel();
         InstallCollectionCommand.Cancel();

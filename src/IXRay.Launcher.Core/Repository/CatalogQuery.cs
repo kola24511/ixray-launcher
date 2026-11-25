@@ -16,10 +16,16 @@ public static class CatalogQuery
             : package.Versions.Any(version => PackagePlatformResolver.VersionSupportsGame(package, version, gameId));
 
     public static PackageVersion? LatestPackageVersion(PackageInfo package, string gameId, string engineVersion)
+        => CompatiblePackageVersions(package, gameId, engineVersion).FirstOrDefault();
+
+    public static IEnumerable<PackageVersion> CompatiblePackageVersions(PackageInfo package, string gameId, string engineVersion)
+        => PackageVersionsForGame(package, gameId)
+            .Where(version => EngineCompatibilityService.SupportsEngine(version.EngineSupport ?? package.EngineSupport, engineVersion));
+
+    public static IEnumerable<PackageVersion> PackageVersionsForGame(PackageInfo package, string gameId)
         => package.Versions
             .Where(version => PackagePlatformResolver.VersionSupportsGame(package, version, gameId))
-            .Where(version => EngineCompatibilityService.SupportsEngine(version.EngineSupport ?? package.EngineSupport, engineVersion))
-            .OrderBy(version => version.Version, VersionComparer.Instance).LastOrDefault();
+            .OrderByDescending(version => version.Version, VersionComparer.Instance);
 
     public static BuildVersion? LatestBuildVersion(BuildInfo build, string engineVersion)
         => build.Versions
