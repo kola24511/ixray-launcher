@@ -5,6 +5,8 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using IXRay.Launcher.Localization;
 using IXRay.Launcher.ViewModels;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Views;
 
@@ -70,7 +72,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            viewModel.CatalogStatus = $"Ошибка загрузки каталога — {exception.Message}";
+            viewModel.CatalogStatus = L("CouldNotLoadTheCatalog", Describe(exception));
         }
     }
 
@@ -95,14 +97,14 @@ public partial class MainWindow : Window
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = UiLanguage.Current.Translate(field switch
+                Title = UiLanguage.Current.Render(field switch
                 {
-                    "GamePath" => "Папка установленной игры",
-                    "GameFilesGamedata" => "Папка геймдаты",
-                    "BinariesPath" or "ImportBuildBinariesPath" => "Папка бинарников движка",
-                    "ImportBuildSource" => "Папка локальной сборки",
-                    "GameFilesLtx" => "Папка LTX",
-                    _ => "Выберите папку"
+                    "GamePath" => L("GameInstallationFolder"),
+                    "GameFilesGamedata" => L("GameDataFolder"),
+                    "BinariesPath" or "ImportBuildBinariesPath" => L("EngineBinariesFolder"),
+                    "ImportBuildSource" => L("LocalBuildFolder"),
+                    "GameFilesLtx" => L("LtxFolder"),
+                    _ => L("ChooseAFolder")
                 }),
                 AllowMultiple = false
             });
@@ -119,7 +121,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            var message = $"Не удалось выбрать папку — {exception.Message}";
+            var message = L("CouldNotSelectAFolder", Describe(exception));
             if (viewModel.IsLocalBuildImportOpen) viewModel.LocalBuildImportMessage = message;
             else viewModel.Status = message;
         }
@@ -133,11 +135,11 @@ public partial class MainWindow : Window
         {
             var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = UiLanguage.Current.Translate(archive ? "Архив локальной сборки" : "Файл LTX сборки"),
+                Title = UiLanguage.Current.Render(archive ? L("LocalBuildArchive") : L("BuildLtxFile")),
                 AllowMultiple = false,
                 FileTypeFilter = archive
-                    ? [new(UiLanguage.Current.Translate("Архивы ZIP и 7z")) { Patterns = ["*.zip", "*.7z"] }]
-                    : [new(UiLanguage.Current.Translate("Файлы LTX")) { Patterns = ["*.ltx"] }]
+                    ? [new(UiLanguage.Current.Render(L("ZipAnd7zArchives"))) { Patterns = ["*.zip", "*.7z"] }]
+                    : [new(UiLanguage.Current.Render(L("LtxFiles"))) { Patterns = ["*.ltx"] }]
             });
             if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } path) return;
 
@@ -146,7 +148,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            var message = $"Не удалось выбрать файл — {exception.Message}";
+            var message = L("CouldNotSelectAFile", Describe(exception));
             if (viewModel.IsLocalBuildImportOpen) viewModel.LocalBuildImportMessage = message;
             else viewModel.Status = message;
         }

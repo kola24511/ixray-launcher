@@ -5,6 +5,9 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core.Collections;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Localization;
+using IXRay.Launcher.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -15,20 +18,20 @@ public partial class MainWindowViewModel
     {
         var profile = SelectedProfile;
         if (profile is null || repository is null || !row.IsCollection || row.ProfileId != profile.Id)
-        { Status = "Выберите профиль этой игры"; return; }
+        { Status = L("SelectAProfileForThisGame"); return; }
         if (IsAddonBusy || IsPreparingGame || IsGameRunning || IsCatalogLoading) return;
         var build = repository.Builds.Builds.FirstOrDefault(b => b.Id == row.BuildId);
-        if (build is null) { Status = "Сборка больше не доступна в каталоге"; return; }
+        if (build is null) { Status = L("CollectionRemovedFromCatalog"); return; }
         var packages = repository.Packages.Official.ToArray();
         var engine = GetEngineVersion(profile);
         var version = row.Version;
         IsAddonBusy = true;
-        AddonMessage = $"{profile.Name} · Подготовка сборки «{build.Name}»";
+        AddonMessage = L("PreparingCollection", UiLanguage.ProfileName(profile), build.Name);
         IsAddonIndeterminate = true;
         var progress = new Progress<LaunchProgress>(update =>
         {
             if (!IsAddonBusy) return;
-            AddonMessage = $"{profile.Name} · {build.Name} · {update.Message}";
+            AddonMessage = Compose($"{UiLanguage.ProfileName(profile)} · {build.Name} · {update.Text}");
             Status = AddonMessage;
             AddonPercent = update.Percent ?? 0;
             IsAddonIndeterminate = !update.Percent.HasValue;
@@ -39,15 +42,15 @@ public partial class MainWindowViewModel
             if (row.RequiresDownload)
             {
                 await Task.Run(() => service.DownloadAsync(profile, build, version, packages, engine, progress, cancellationToken), cancellationToken);
-                Status = $"{profile.Name} · {build.Name} {version} · Сборка скачана";
+                Status = L("CollectionDownloaded", UiLanguage.ProfileName(profile), build.Name, version);
                 return;
             }
             var receipt = await Task.Run(() => service.InstallAsync(profile, build, version, packages, engine,
                 progress, cancellationToken, cachedOnly: true), cancellationToken);
-            Status = $"{profile.Name} · {build.Name} {receipt.Version} · Сборка установлена. Ручные аддоны сохранены.";
+            Status = L("CollectionInstalledStatus", UiLanguage.ProfileName(profile), build.Name, receipt.Version);
         }
-        catch (OperationCanceledException) { Status = $"{profile.Name} · {(row.RequiresDownload ? "Загрузка сборки отменена" : "Установка сборки отменена")}"; }
-        catch (Exception exception) { Status = $"{profile.Name} · {build.Name} · {exception.Message}"; }
+        catch (OperationCanceledException) { Status = Compose($"{UiLanguage.ProfileName(profile)} · {(row.RequiresDownload ? L("CollectionDownloadCanceled") : L("CollectionInstallationCanceled"))}"); }
+        catch (Exception exception) { Status = Compose($"{UiLanguage.ProfileName(profile)} · {build.Name} · {Describe(exception)}"); }
         finally { IsAddonBusy = false; }
     }
 

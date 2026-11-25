@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -9,11 +11,11 @@ internal static class DirectoryJunction
 {
     public static void Create(string link, string target)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Запуск через junction поддерживается в Windows");
+        if (!OperatingSystem.IsWindows()) throw L("JunctionRequiresWindows").AsException(message => new PlatformNotSupportedException(message));
         var fullTarget = Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar);
         if (!Directory.Exists(fullTarget) || fullTarget.StartsWith(@"\\", StringComparison.Ordinal))
-            throw new IOException("Для junction нужна папка на локальном диске");
-        if (Path.Exists(link)) throw new IOException("Путь ссылки уже существует: " + link);
+            throw L("JunctionRequiresLocalDrive").AsException(message => new IOException(message));
+        if (Path.Exists(link)) throw (L("TheLinkPathAlreadyExists") + link).AsException(message => new IOException(message));
         var substitute = Encoding.Unicode.GetBytes(@"\??\" + fullTarget);
         var print = Encoding.Unicode.GetBytes(fullTarget);
         var buffer = new byte[16 + substitute.Length + 2 + print.Length + 2];
@@ -29,7 +31,7 @@ internal static class DirectoryJunction
         {
             using var handle = CreateFile(link, 0x40000000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
             if (handle.IsInvalid || !DeviceIoControl(handle, 0x000900A4, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось создать junction " + link);
+                throw (L("CouldNotCreateDirectoryJunction") + link).AsException(message => new Win32Exception(Marshal.GetLastWin32Error(), message));
         }
         catch { Directory.Delete(link); throw; }
     }

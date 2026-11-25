@@ -2,6 +2,8 @@ using System.Diagnostics;
 using IXRay.Launcher.Core.Engine;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Packages;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -11,7 +13,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
         IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
         IReadOnlyList<PackageInfo>? packages = null, ProfileSaveFile? save = null)
     {
-        if (!ProfileEnvironmentService.SupportsGame(profile.GameId)) throw new InvalidDataException("Лаунчер пока не поддерживает запуск этой игры");
+        if (!ProfileEnvironmentService.SupportsGame(profile.GameId)) throw L("LaunchingThisGameIsNotSupportedYet").AsException(message => new InvalidDataException(message));
         var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
         var profileDirectory = new ProfileEnvironmentService(dataDirectory).GetProfileDirectory(profile);
         var log = Path.Combine(profileDirectory, "launch.log");
@@ -30,13 +32,13 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             if (localBuild is not null)
             {
                 gameFiles = localBuild.GetGameFiles(profile.GameId)
-                    ?? throw new InvalidDataException("Локальная сборка предназначена для другой игры");
+                    ?? throw L("TheLocalBuildIsForADifferentGame").AsException(message => new InvalidDataException(message));
                 engineRoot = localBuild.BinariesPath;
                 Log($"Local engine {localBuild.Name} {localBuild.Version}; binaries {engineRoot}; gamedata {gameFiles.GamedataPath}; LTX {gameFiles.FsConfigPath}");
             }
             else
             {
-                if (release is null || release.GameId != profile.GameId) throw new InvalidDataException("Не найден подходящий релиз движка для этой игры");
+                if (release is null || release.GameId != profile.GameId) throw L("CompatibleEngineReleaseMissing").AsException(message => new InvalidDataException(message));
                 Log($"Release {release.Tag}; {release.DownloadUrl}");
                 engineRoot = await new EnginePackageService(http, dataDirectory).PrepareAsync(release, progress, cancellationToken);
             }
@@ -61,8 +63,8 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             }
 
             Log($"Starting {executable}; working directory {runtime}");
-            progress?.Report(new("Запуск игры", 100));
-            var process = Process.Start(startInfo) ?? throw new IOException("Windows не вернула процесс запущенной игры");
+            progress?.Report(new(L("LaunchingGame"), 100));
+            var process = Process.Start(startInfo) ?? throw L("WindowsDidNotReturnAGameProcess").AsException(message => new IOException(message));
             try
             {
                 lease.MarkStarted(process);

@@ -8,6 +8,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -24,15 +26,15 @@ public partial class MainWindowViewModel
     public IReadOnlyList<LocalBuildGameEditor> BuildGames { get; } = LocalBuildGameEditor.CreateAll();
     [ObservableProperty] private string profileBuildId = "";
     [ObservableProperty] private bool isBuildDeletePending;
-    [ObservableProperty] private string buildDeleteError = "";
+    [ObservableProperty] private LocalizedText buildDeleteError = "";
 
     partial void OnIsBuildDeletePendingChanged(bool value) => BuildDeleteError = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBuildListVisible), nameof(BuildEditorTitle))]
     private bool isBuildEditorOpen;
     public bool IsBuildListVisible => !IsBuildEditorOpen && !IsLocalBuildImportOpen;
-    public string BuildEditorTitle => SelectedEngineBuild is null ? "Новая локальная сборка" : "Настройки сборки";
-    public bool IsBuildSettings => DeveloperMode && SelectedSettingsSection == "Движки";
+    public LocalizedText BuildEditorTitle => SelectedEngineBuild is null ? L("NewLocalBuild") : L("BuildSettings");
+    public bool IsBuildSettings => DeveloperMode && SelectedSettingsSection == "engines";
 
     private void LoadBuilds()
     {
@@ -43,7 +45,7 @@ public partial class MainWindowViewModel
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {
             buildsLoadFailed = true;
-            Status = $"Ошибка чтения сборок — {exception.Message}";
+            Status = L("CouldNotReadBuilds", Describe(exception));
         }
     }
 
@@ -62,7 +64,7 @@ public partial class MainWindowViewModel
     private void NewBuild()
     {
         if (!DeveloperMode) return;
-        SelectedSettingsSection = "Движки";
+        SelectedSettingsSection = "engines";
         CloseLocalBuildImport();
         CloseBuildEditor();
         IsBuildEditorOpen = true;
@@ -73,7 +75,7 @@ public partial class MainWindowViewModel
     private void EditBuild(LocalEngineBuild build)
     {
         if (!DeveloperMode) return;
-        SelectedSettingsSection = "Движки";
+        SelectedSettingsSection = "engines";
         CloseLocalBuildImport();
         SelectedEngineBuild = build;
         IsBuildEditorOpen = true;
@@ -99,10 +101,10 @@ public partial class MainWindowViewModel
     private void SaveBuild()
     {
         if (!IsBuildEditorOpen) return;
-        if (buildsLoadFailed) { Status = "Сначала устраните ошибку чтения сборок"; return; }
+        if (buildsLoadFailed) { Status = L("ResolveTheBuildLoadingErrorFirst"); return; }
         if (string.IsNullOrWhiteSpace(BuildName) || string.IsNullOrWhiteSpace(BuildVersion))
         {
-            Status = "Укажите название и версию сборки";
+            Status = L("EnterABuildNameAndVersion");
             return;
         }
         var binaries = BinariesPath.Trim();
@@ -117,11 +119,11 @@ public partial class MainWindowViewModel
         {
             PersistBuild(build);
             CloseBuildEditor();
-            Status = "Сборка сохранена";
+            Status = L("BuildSaved");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status = $"Не удалось сохранить сборку — {exception.Message}";
+            Status = L("CouldNotSaveBuild", Describe(exception));
         }
     }
 
@@ -136,8 +138,8 @@ public partial class MainWindowViewModel
     {
         if (SelectedEngineBuild is not { } target || !IsBuildDeletePending) return;
         BuildDeleteError = "";
-        if (buildsLoadFailed) { BuildDeleteError = "Сначала устраните ошибку чтения сборок"; return; }
-        if (loadFailed) { BuildDeleteError = "Сначала устраните ошибку чтения профилей"; return; }
+        if (buildsLoadFailed) { BuildDeleteError = L("ResolveTheBuildLoadingErrorFirst"); return; }
+        if (loadFailed) { BuildDeleteError = L("ResolveTheProfileLoadingErrorFirst"); return; }
         try
         {
             // Persist the detachments first, so a failed build write cannot leave dangling references.
@@ -160,11 +162,11 @@ public partial class MainWindowViewModel
             Builds.Remove(target);
             CloseBuildEditor();
             NotifyBuildsChanged();
-            Status = "Запись сборки удалена. Исходные файлы сохранены.";
+            Status = L("LocalBuildRemoved");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            BuildDeleteError = $"Не удалось удалить сборку — {exception.Message}";
+            BuildDeleteError = L("CouldNotDeleteBuild", Describe(exception));
         }
     }
 
@@ -178,20 +180,20 @@ public partial class MainWindowViewModel
         }
     }
 
-    private static string? ValidateBuildPaths(string binaries, IEnumerable<LocalBuildGameEditor> editors)
+    private static LocalizedText? ValidateBuildPaths(string binaries, IEnumerable<LocalBuildGameEditor> editors)
     {
         var executable = LocalBuildImportService.UniversalExecutable;
         if (binaries.Length == 0 || LocalBuildImportService.FindUniversalBinaries(binaries) is null)
-            return $"Укажите папку, где находится {executable}";
+            return L("SelectTheFolderContaining", executable);
         foreach (var editor in editors)
         {
             var gamedata = editor.GamedataPath.Trim();
             var config = editor.FsConfigPath.Trim();
             if (gamedata.Length > 0 && !Directory.Exists(gamedata))
-                return $"{editor.Name} · Папка геймдаты не найдена";
+                return L("GameDataFolderNotFound", editor.Name);
             if (config.Length > 0 && !Directory.Exists(config)
                 && !(File.Exists(config) && config.EndsWith(".ltx", StringComparison.OrdinalIgnoreCase)))
-                return $"{editor.Name} · Файл или папка LTX не найдены";
+                return L("LtxFileOrFolderNotFound", editor.Name);
         }
         return null;
     }

@@ -5,6 +5,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Localization;
+using IXRay.Launcher.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -22,7 +25,7 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string profileName = "";
     [ObservableProperty] private string gameId = "cop";
     [ObservableProperty] private string gamePath = "";
-    [ObservableProperty] private string profileEditorError = "";
+    [ObservableProperty] private LocalizedText profileEditorError = "";
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DeleteProfileCommand))]
     private bool isDeletePending;
@@ -32,9 +35,9 @@ public partial class MainWindowViewModel
     public bool HasEditedProfileLogsFolder => HasLogsFolder(EditingProfile);
     public bool IsProfileDeleteVisible => EditingProfile is { } profile && !ManifestProfiles.IsProvided(profile);
     public bool RequiresLocalProfileBuild => IsProfileEditorOpen && EditingProfile is null;
-    public string ProfileEditorTitle => HasEditingProfile ? "Настройки профиля" : "Новый профиль";
+    public LocalizedText ProfileEditorTitle => HasEditingProfile ? L("ProfileSettings") : L("NewProfile");
     public bool IsEditingActionsProfile => EditingProfile?.ActionsEngine is not null;
-    public string EditedActionsEngineLabel => EditingProfile?.ActionsEngine?.DisplayName ?? "";
+    public LocalizedText EditedActionsEngineLabel => EditingProfile?.ActionsEngine?.DisplayName ?? "";
 
     [RelayCommand]
     private void OpenProfileSettings()
@@ -44,7 +47,7 @@ public partial class MainWindowViewModel
         else
         {
             CloseProfileEditor();
-            SelectedSettingsSection = "Профили";
+            SelectedSettingsSection = "profiles";
             IsSettingsOpen = true;
         }
     }
@@ -62,7 +65,7 @@ public partial class MainWindowViewModel
     private void OpenProfileEditor(GameProfile? profile)
     {
         IsProfileEditorOpen = false;
-        SelectedSettingsSection = "Профили";
+        SelectedSettingsSection = "profiles";
         EditingProfile = profile;
         ProfileName = profile?.Name ?? "";
         GameId = profile?.GameId ?? Games.FirstOrDefault()?.Id ?? "";
@@ -112,11 +115,11 @@ public partial class MainWindowViewModel
             if (wasActive) SelectedProfile = Profiles.FirstOrDefault();
             OnPropertyChanged(nameof(HasNoProfiles));
             CloseProfileEditor();
-            Status = $"Профиль «{target.Name}» удалён";
+            Status = L("ProfileDeleted", UiLanguage.ProfileName(target));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ProfileEditorError = $"Не удалось удалить профиль — {exception.Message}";
+            ProfileEditorError = L("CouldNotDeleteTheProfile", Describe(exception));
         }
     }
 
@@ -126,22 +129,22 @@ public partial class MainWindowViewModel
         if (!IsProfileEditorOpen) return;
         ProfileEditorError = "";
         var existing = EditingProfile;
-        if (loadFailed) { ProfileEditorError = "Сначала устраните ошибку чтения профилей"; return; }
-        if (string.IsNullOrWhiteSpace(ProfileName)) { ProfileEditorError = "Укажите имя профиля"; return; }
-        if (!Games.Any(game => game.Id == GameId)) { ProfileEditorError = "Выберите игру"; return; }
+        if (loadFailed) { ProfileEditorError = L("ResolveTheProfileLoadingErrorFirst"); return; }
+        if (string.IsNullOrWhiteSpace(ProfileName)) { ProfileEditorError = L("EnterAProfileName"); return; }
+        if (!Games.Any(game => game.Id == GameId)) { ProfileEditorError = L("ChooseAGame"); return; }
         if (existing?.ActionsEngine is not null && GameId != existing.GameId)
         {
-            ProfileEditorError = "Игра закреплена за сохранённой сборкой";
+            ProfileEditorError = L("TheGameIsTiedToTheSavedBuild");
             return;
         }
         if (RequiresLocalProfileBuild && string.IsNullOrEmpty(ProfileBuildId))
         {
-            ProfileEditorError = "Выберите локальную сборку из раздела «Движки»";
+            ProfileEditorError = L("SelectRegisteredLocalBuild");
             return;
         }
         if (!string.IsNullOrEmpty(ProfileBuildId) && !Builds.Any(build => build.Id == ProfileBuildId && build.GetGameFiles(GameId) is not null))
         {
-            ProfileEditorError = "Выберите сборку для этой игры или сбросьте выбор сборки";
+            ProfileEditorError = L("SelectABuildForThisGameOrClearTheSelection");
             return;
         }
 
@@ -169,11 +172,11 @@ public partial class MainWindowViewModel
             if (updateSelection) SelectedProfile = profile;
             OnPropertyChanged(nameof(HasNoProfiles));
             CloseProfileEditor();
-            Status = "Профиль сохранён";
+            Status = L("ProfileSaved");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            ProfileEditorError = $"Не удалось сохранить профиль — {exception.Message}";
+            ProfileEditorError = L("CouldNotSaveProfile", Describe(exception));
         }
     }
 

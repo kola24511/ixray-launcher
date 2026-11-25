@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -43,7 +45,7 @@ internal static class LzoSavePrefix
                 var offset = ((token & 8) << 11) + (operand >> 2);
                 if (offset == 0)
                 {
-                    if (count != 3 || operand != 0) throw new InvalidDataException("Некорректный конец блока LZO1X");
+                    if (count != 3 || operand != 0) throw L("InvalidEndOfLzo1xBlock").AsException(message => new InvalidDataException(message));
                     return written;
                 }
                 distance = 16384 + offset;
@@ -63,7 +65,7 @@ internal static class LzoSavePrefix
                 trailing = token & 3;
             }
 
-            if (distance > written) throw new InvalidDataException("Ссылка LZO1X выходит за начало блока");
+            if (distance > written) throw L("InvalidLzoBackReference").AsException(message => new InvalidDataException(message));
             var stop = written + Math.Min(count, destination.Length - written);
             while (written < stop)
             {
@@ -101,7 +103,7 @@ internal static class LzoSavePrefix
         while ((next = ReadByte(source)) == 0)
         {
             length += 255;
-            if (length > 64 * 1024 * 1024) throw new InvalidDataException("Слишком длинная команда LZO1X");
+            if (length > 64 * 1024 * 1024) throw L("Lzo1xCommandIsTooLong").AsException(message => new InvalidDataException(message));
         }
         return length + next;
     }

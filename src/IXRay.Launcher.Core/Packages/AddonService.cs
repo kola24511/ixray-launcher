@@ -5,6 +5,8 @@ using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Repository;
 using SharpCompress.Common;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Packages;
 
@@ -42,14 +44,14 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
                 var receipt = Path.Combine(directory, ReceiptName);
                 if (!File.Exists(receipt)) continue;
                 files.RequireOwned(receipt);
-                if (File.GetAttributes(receipt).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Запись аддона не должна быть ссылкой");
+                if (File.GetAttributes(receipt).HasFlag(FileAttributes.ReparsePoint)) throw L("TheAddOnRecordMustBeARegularFile").AsException(message => new IOException(message));
                 InstalledAddon addon;
                 try { addon = JsonSerializer.Deserialize<InstalledAddon>(File.ReadAllText(receipt)) ?? throw new JsonException(); }
-                catch (JsonException exception) { throw new IOException("Повреждена запись аддона: " + receipt, exception); }
+                catch (JsonException exception) { throw (L("TheAddOnRecordIsCorrupt") + receipt).AsException(message => new IOException(message, exception)); }
                 AddonNames.RequireSegment(addon.FolderName);
                 if (string.IsNullOrWhiteSpace(addon.PackageId) || string.IsNullOrWhiteSpace(addon.Version)
                     || !string.Equals(Path.GetFileName(directory), enabled ? addon.FolderName : AddonNames.Hash(addon.PackageId), StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("Запись аддона не соответствует его папке: " + directory);
+                    throw (L("TheAddOnRecordDoesNotMatchItsFolder") + directory).AsException(message => new IOException(message));
                 if (result.Any(item => item.PackageId.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("В профиле найдены две копии аддона: " + addon.PackageId);
                 result.Add(addon with { IsEnabled = enabled, Directory = directory });
@@ -64,13 +66,13 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         cancellationToken.ThrowIfCancellationRequested();
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
         var package = catalog.FirstOrDefault(p => p.Id.Equals(packageId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new IOException("Аддон отсутствует в каталоге");
-        if (string.IsNullOrWhiteSpace(engineVersion)) throw new IOException("Сначала выберите доступный движок и сохраните профиль");
-        if (!CatalogQuery.PackageSupportsGame(package, profile.GameId)) throw new IOException("Аддон не поддерживает игру этого профиля");
+            ?? throw L("TheAddOnIsMissingFromTheCatalog").AsException(message => new IOException(message));
+        if (string.IsNullOrWhiteSpace(engineVersion)) throw L("SelectEngineBeforeInstallingAddOns").AsException(message => new IOException(message));
+        if (!CatalogQuery.PackageSupportsGame(package, profile.GameId)) throw L("AddOnGameMismatch").AsException(message => new IOException(message));
         var version = CatalogQuery.LatestPackageVersion(package, profile.GameId, engineVersion)
-            ?? throw new IOException("Нет версии аддона, совместимой с выбранным движком");
+            ?? throw L("NoCompatibleAddOnVersion").AsException(message => new IOException(message));
         var platform = PackagePlatformResolver.ResolveForGame(package, version, profile.GameId)
-            ?? throw new IOException("Для этой игры не указан источник аддона");
+            ?? throw L("NoAddOnSourceIsConfiguredForThisGame").AsException(message => new IOException(message));
         var existing = GetInstalled(profile).FirstOrDefault(a => a.PackageId.Equals(package.Id, StringComparison.OrdinalIgnoreCase));
         if (existing is not null) return existing;
         var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(package, version, platform, progress, cancellationToken);
@@ -78,12 +80,12 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         Directory.CreateDirectory(paths.Inactive);
         var destination = Path.Combine(paths.Inactive, AddonNames.Hash(package.Id));
         files.RequireOwned(Path.Combine(destination, ".check"));
-        if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("Папка установки аддона уже занята");
+        if (Directory.Exists(destination) || File.Exists(destination)) throw L("AddOnInstallationFolderInUse").AsException(message => new IOException(message));
         var staging = destination + ".preparing";
         files.DeleteTree(staging);
         try
         {
-            progress?.Report(new("Подготовка аддона профиля"));
+            progress?.Report(new(L("PreparingProfileAddOn")));
             await files.CopyTreeAsync(payload.Directory, staging, cancellationToken);
             var addon = Describe(profile, package, version, platform, catalog, payload.FolderName) with
             {
@@ -92,12 +94,12 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             await File.WriteAllTextAsync(Path.Combine(staging, ReceiptName), JsonSerializer.Serialize(addon), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(staging, destination);
-            progress?.Report(new("Аддон скачан и установлен · " + package.Name, 100));
+            progress?.Report(new(L("AddOnDownloadedAndInstalled") + package.Name, 100));
             return addon with { Directory = destination };
         }
         catch (SharpCompressException exception)
         {
-            throw new IOException("Не удалось распаковать архив 7z — " + exception.Message, exception);
+            throw L("CouldNotExtractThe7zArchive", LocalizedText.Describe(exception)).AsException(message => new IOException(message, exception));
         }
         finally { files.DeleteTree(staging); }
     }
@@ -119,9 +121,9 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
         var isFolder = Directory.Exists(source);
         if (!isFolder && !IsSupportedArchive(source))
-            throw new IOException("Выберите папку аддона или архив ZIP / 7z");
+            throw L("ChooseAddOnFolderOrArchive").AsException(message => new IOException(message));
         if (File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint))
-            throw new IOException("Выберите исходную папку или архив аддона без ссылки");
+            throw L("ChooseAddOnSourceWithoutLink").AsException(message => new IOException(message));
 
         var fallbackName = isFolder ? Path.GetFileName(source) : Path.GetFileNameWithoutExtension(source);
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
@@ -139,12 +141,12 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
                     await AddonCacheService.ExtractSevenZipAsync(source, raw, fallbackName, progress, cancellationToken);
                 else
                 {
-                    progress?.Report(new($"Распаковка аддона · {fallbackName}"));
+                    progress?.Report(new(L("ExtractingAddOnFormat", fallbackName)));
                     await AddonCacheService.ExtractZipAsync(source, raw, cancellationToken);
                 }
             }
 
-            progress?.Report(new($"Подготовка аддона · {fallbackName}"));
+            progress?.Report(new(L("PreparingAddOnFormat", fallbackName)));
             var (directory, folderName) = AddonCacheService.DetectPayload(raw, new PackageInfo { Id = fallbackName, FolderName = fallbackName }, expectedMultiplatformRoot);
             if (directory != raw)
             {
@@ -157,7 +159,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             var addon = new InstalledAddon
             {
                 PackageId = "local." + AddonNames.Hash(folderName.ToUpperInvariant()),
-                GameId = profile.GameId, FolderName = folderName, Version = "локально",
+                GameId = profile.GameId, FolderName = folderName, Version = InstalledAddon.LocalOrigin,
                 Origin = InstalledAddon.LocalOrigin, ComponentFolders = payload.GetComponentFolders()
             };
 
@@ -170,7 +172,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             var destination = Path.Combine(inactive, AddonNames.Hash(addon.PackageId));
             files.RequireOwned(Path.Combine(destination, ".check"));
             if (Directory.Exists(destination) || File.Exists(destination))
-                throw new IOException("Папка установки аддона уже занята");
+                throw L("AddOnInstallationFolderInUse").AsException(message => new IOException(message));
             await File.WriteAllTextAsync(Path.Combine(directory, ReceiptName), JsonSerializer.Serialize(addon), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(directory, destination);
@@ -178,7 +180,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         }
         catch (SharpCompressException exception)
         {
-            throw new IOException("Не удалось распаковать архив 7z — " + exception.Message, exception);
+            throw L("CouldNotExtractThe7zArchive", LocalizedText.Describe(exception)).AsException(message => new IOException(message, exception));
         }
         finally { files.DeleteTree(staging); }
     }
@@ -188,7 +190,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
         var all = GetInstalled(profile);
         var addon = all.FirstOrDefault(a => a.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new IOException("Сначала скачайте аддон");
+            ?? throw L("DownloadTheAddOnFirst").AsException(message => new IOException(message));
         if (addon.IsEnabled == enabled) return;
         var paths = Paths(profile);
         if (enabled)
@@ -198,19 +200,19 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             var aliases = (definition is null ? new[] { addon.FolderName, addon.PackageId } : AddonNames.Aliases(definition).Append(addon.FolderName))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (Directory.Exists(paths.Active) && Directory.EnumerateDirectories(paths.Active).Any(dir => aliases.Contains(Path.GetFileName(dir))))
-                throw new IOException("Этот аддон уже присутствует в профиле вручную. Его файлы сохранены.");
+                throw L("AddOnAlreadyManuallyInstalled").AsException(message => new IOException(message));
             Directory.CreateDirectory(paths.Active);
         }
         else
         {
             var dependent = all.FirstOrDefault(a => a.IsEnabled && a.Dependencies.Contains(addon.PackageId, StringComparer.OrdinalIgnoreCase));
-            if (dependent is not null) throw new IOException("Сначала выключите зависимый аддон: " + dependent.PackageId);
+            if (dependent is not null) throw (L("DisableTheDependentAddOnFirst") + dependent.PackageId).AsException(message => new IOException(message));
             Directory.CreateDirectory(paths.Inactive);
         }
         var destination = enabled ? Path.Combine(paths.Active, addon.FolderName) : Path.Combine(paths.Inactive, AddonNames.Hash(addon.PackageId));
         files.RequireOwned(Path.Combine(destination, ".check"));
         if (Directory.Exists(destination) || File.Exists(destination))
-            throw new IOException("Папка уже занята. Ручные файлы сохранены: " + destination);
+            throw (L("ManualAddOnFolderInUse") + destination).AsException(message => new IOException(message));
         Directory.Move(addon.Directory, destination);
     }
 
@@ -218,8 +220,8 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
     {
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
         var addon = GetInstalled(profile).FirstOrDefault(a => a.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new IOException("Аддон не установлен в этом профиле");
-        if (addon.IsEnabled) throw new IOException("Перед удалением выключите аддон");
+            ?? throw L("TheAddOnIsNotInstalledInThisProfile").AsException(message => new IOException(message));
+        if (addon.IsEnabled) throw L("DisableTheAddOnBeforeDeletingIt").AsException(message => new IOException(message));
         var trash = Path.Combine(new ProfileEnvironmentService(dataDirectory).GetProfileDirectory(profile), "removed-addons");
         files.RequireOwned(Path.Combine(trash, ".check"));
         Directory.CreateDirectory(trash);
@@ -273,7 +275,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
     {
         if (!addon.GameId.Equals(profile.GameId, StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(engineVersion) || !EngineCompatibilityService.SupportsEngine(addon.EngineSupport, engineVersion))
-            throw new IOException("Аддон несовместим с игрой или движком профиля: " + addon.PackageId);
+            throw (L("AddOnGameOrEngineMismatch") + addon.PackageId).AsException(message => new IOException(message));
         var current = catalog.FirstOrDefault(p => p.Id.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase));
         if (current is not null)
         {
@@ -281,19 +283,19 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             if (!CatalogQuery.PackageSupportsGame(current, profile.GameId) || version is null
                 || !PackagePlatformResolver.VersionSupportsGame(current, version, profile.GameId)
                 || !EngineCompatibilityService.SupportsEngine(version.EngineSupport ?? current.EngineSupport, engineVersion))
-                throw new IOException("Установленная версия аддона больше не поддерживается каталогом: " + addon.PackageId);
+                throw (L("InstalledAddOnVersionUnsupported") + addon.PackageId).AsException(message => new IOException(message));
         }
         foreach (var dependency in addon.Dependencies)
             if (!active.Any(a => a.PackageId.Equals(dependency, StringComparison.OrdinalIgnoreCase)))
-                throw new IOException("Для «" + addon.PackageId + "» сначала установите и включите: " + dependency);
+                throw L("EnableAddOnDependenciesFirst", addon.PackageId, dependency).AsException(message => new IOException(message));
         var conflictIds = GetDeclaredConflictIds(addon.PackageId, catalog, active.Append(addon));
         var addonFolders = addon.ComponentFolders.Append(addon.FolderName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var other in active.Where(a => !a.PackageId.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)))
         {
             if (other.ComponentFolders.Append(other.FolderName).Any(addonFolders.Contains))
-                throw new IOException($"Пакеты используют одну папку аддона: {addon.PackageId} и {other.PackageId}");
+                throw L("PackagesUseTheSameAddOnFolderAnd", addon.PackageId, other.PackageId).AsException(message => new IOException(message));
             if (conflictIds.Contains(other.PackageId))
-                throw new IOException("Конфликт аддонов: " + addon.PackageId + " и " + other.PackageId);
+                throw L("AddOnConflictAnd", addon.PackageId, other.PackageId).AsException(message => new IOException(message));
         }
         if (!Directory.Exists(activeRoot)) return;
         var conflictingNames = addon.ConflictFolderNames.Concat(ConflictFolders(catalog, conflictIds))
@@ -305,7 +307,7 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
                 if (string.Equals(directory, addon.Directory, StringComparison.OrdinalIgnoreCase)) continue;
                 var name = Path.GetFileName(directory);
                 if (conflictingNames.Contains(name) || addon.ComponentFolders.Contains(name, StringComparer.OrdinalIgnoreCase))
-                    throw new IOException("Конфликт с аддоном в папке: " + directory);
+                    throw (L("ConflictWithTheAddOnInFolder") + directory).AsException(message => new IOException(message));
             }
         }
     }

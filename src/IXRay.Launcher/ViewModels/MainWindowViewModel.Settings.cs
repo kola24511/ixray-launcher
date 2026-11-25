@@ -4,6 +4,8 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Localization;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -22,7 +24,7 @@ public partial class MainWindowViewModel
         try { store.SaveSettings(updated); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status = $"Не удалось сохранить настройки — {exception.Message}";
+            Status = L("CouldNotSaveSettings", Describe(exception));
             return;
         }
 
@@ -30,6 +32,7 @@ public partial class MainWindowViewModel
         UiLanguage.Current.IsEnglish = IsEnglish;
         OnPropertyChanged(nameof(IsEnglish));
         OnPropertyChanged(nameof(IsRussian));
+        OnPropertyChanged(nameof(ActiveProfileName));
     }
 
     public bool DeveloperMode
@@ -45,19 +48,19 @@ public partial class MainWindowViewModel
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                Status = $"Не удалось сохранить настройки — {exception.Message}";
+                Status = L("CouldNotSaveSettings", Describe(exception));
                 OnPropertyChanged(nameof(DeveloperMode));
                 return;
             }
 
             launcherSettings = updated;
-            if (!value && SelectedSettingsSection == "Движки")
-                SelectedSettingsSection = "Главная";
+            if (!value && SelectedSettingsSection == "engines")
+                SelectedSettingsSection = "general";
 
             RebuildEngineChoices();
             OnPropertyChanged(nameof(DeveloperMode));
             OnPropertyChanged(nameof(IsBuildSettings));
-            Status = value ? "Режим разработчика включён" : "Режим разработчика выключен";
+            Status = value ? L("DeveloperModeEnabled") : L("DeveloperModeDisabled");
         }
     }
 
@@ -70,7 +73,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {
-            Status = $"Ошибка чтения настроек — {exception.Message}";
+            Status = L("CouldNotReadSettings", Describe(exception));
         }
     }
 }

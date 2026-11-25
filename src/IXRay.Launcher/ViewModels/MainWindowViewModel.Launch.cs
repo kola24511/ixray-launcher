@@ -9,6 +9,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Localization;
+using IXRay.Launcher.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -32,24 +35,24 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
     private bool isClearingShaderCache;
-    [ObservableProperty] private string launchMessage = "";
+    [ObservableProperty] private LocalizedText launchMessage = "";
     [ObservableProperty] private double launchPercent;
     [ObservableProperty] private bool isLaunchIndeterminate = true;
 
-    public string LaunchButtonText
+    public LocalizedText LaunchButtonText
     {
         get
         {
-            if (IsPreparingGame) return downloadingEngine ? "СКАЧИВАНИЕ…" : "ПОДГОТОВКА…";
-            if (IsGameRunning) return "ИГРА ЗАПУЩЕНА";
+            if (IsPreparingGame) return downloadingEngine ? L("Downloading") : L("Preparing");
+            if (IsGameRunning) return L("GameRunning");
             if (SelectedProfile is not { } profile || !ProfileEnvironmentService.SupportsGame(profile.GameId))
-                return "▶  ЗАПУСТИТЬ";
+                return L("PlayButton");
             if (ResolveProfileRelease(profile) is { } release && !enginePackages.IsPrepared(release))
-                return "СКАЧАТЬ";
-            if (NeedsEngineRegistration(profile)) return "ДОБАВИТЬ ДВИЖОК";
-            if (FindLocalEngineWithMissingBinaries(profile) is not null) return "НАСТРОИТЬ ДВИЖОК";
-            if (!HasSelectedEngine(profile) || !Directory.Exists(profile.GamePath)) return "НАСТРОИТЬ ПРОФИЛЬ";
-            return "▶  ЗАПУСТИТЬ";
+                return L("DownloadUppercase");
+            if (NeedsEngineRegistration(profile)) return L("AddEngineUppercase");
+            if (FindLocalEngineWithMissingBinaries(profile) is not null) return L("ConfigureEngineUppercase");
+            if (!HasSelectedEngine(profile) || !Directory.Exists(profile.GamePath)) return L("ConfigureProfileUppercase");
+            return L("PlayButton");
         }
     }
 
@@ -78,15 +81,15 @@ public partial class MainWindowViewModel
         if (NeedsEngineRegistration(profile))
         {
             OpenSettings();
-            if (DeveloperMode) SelectSettingsSection("Движки");
-            Status = DeveloperMode ? "Добавьте локальную сборку в разделе «Движки»"
-                : "Включите режим разработчика, чтобы добавить движок";
+            if (DeveloperMode) SelectSettingsSection("engines");
+            Status = DeveloperMode ? L("AddALocalBuildInTheEnginesSection")
+                : L("EnableDeveloperModeToAddAnEngine");
             return;
         }
         if (!HasSelectedEngine(profile))
         {
             OpenProfileSettings();
-            Status = "Укажите папку игры и выберите сборку движка";
+            Status = L("ConfigureGameFolderAndEngine");
             return;
         }
 
@@ -116,9 +119,9 @@ public partial class MainWindowViewModel
             if (DeveloperMode) EditBuild(incompleteBuild);
             else OpenSettings();
             var location = string.IsNullOrWhiteSpace(incompleteBuild.BinariesPath) ? "" : $" · {incompleteBuild.BinariesPath}";
-            var message = DeveloperMode ? "В выбранной сборке отсутствует xrEngine.exe"
-                : "Включите режим разработчика, чтобы отредактировать сборку";
-            Status = $"{incompleteBuild.DisplayName} · {message}{location}";
+            var message = DeveloperMode ? L("BuildMissingEngineExecutable")
+                : L("EnableDeveloperModeToEditTheBuild");
+            Status = Compose($"{incompleteBuild.DisplayName} · {message}{location}");
             return;
         }
         var local = FindLocalEngine(profile);
@@ -126,20 +129,20 @@ public partial class MainWindowViewModel
         var download = save is null && release is not null && !enginePackages.IsPrepared(release) ? release : null;
         if (download is null && (string.IsNullOrWhiteSpace(profile.GamePath) || !Directory.Exists(profile.GamePath)))
         {
-            Status = "Укажите существующую папку установленной игры и сохраните профиль";
+            Status = L("SaveProfileWithGameFolder");
             OpenProfileSettings();
             return;
         }
         downloadingEngine = download is not null;
-        LaunchMessage = download is null ? "Подготовка окружения игры" : $"Скачивание движка {download.Tag}";
+        LaunchMessage = download is null ? L("PreparingTheGameEnvironment") : L("DownloadingEngineFormat", download.Tag);
         LaunchPercent = 0;
         IsLaunchIndeterminate = true;
         IsPreparingGame = true;
         var progress = new Progress<LaunchProgress>(update =>
         {
             if (!IsPreparingGame || cancellationToken.IsCancellationRequested) return;
-            LaunchMessage = update.Message;
-            Status = update.Message;
+            LaunchMessage = update.Text;
+            Status = update.Text;
             IsLaunchIndeterminate = !update.Percent.HasValue;
             LaunchPercent = update.Percent ?? 0;
         });
@@ -148,7 +151,7 @@ public partial class MainWindowViewModel
             if (download is not null)
             {
                 await Task.Run(() => enginePackages.PrepareAsync(download, progress, cancellationToken), cancellationToken);
-                Status = $"Движок {download.Tag} готов к запуску";
+                Status = L("EngineIsReadyToLaunch", download.Tag);
                 return;
             }
             var session = await Task.Run(() => new GameLaunchService(launchHttp, store.DirectoryPath)
@@ -156,20 +159,20 @@ public partial class MainWindowViewModel
             runningGame = session;
             IsGameRunning = true;
             Status = save is null
-                ? $"Запущен профиль «{profile.Name}» · PID {session.Process.Id}"
-                : $"Запущен профиль «{profile.Name}» · Сохранение «{save.Name}»";
+                ? L("ProfileLaunchedPid", UiLanguage.ProfileName(profile), session.Process.Id)
+                : L("ProfileLaunchedSave", UiLanguage.ProfileName(profile), save.Name);
             _ = WatchGameAsync(session, profile);
         }
         catch (OperationCanceledException)
         {
-            Status = download is null ? "Подготовка игры отменена" : "Скачивание движка отменено";
+            Status = download is null ? L("GamePreparationCanceled") : L("EngineDownloadCanceled");
         }
         catch (Exception exception)
         {
             if (exception is FileNotFoundException && save is not null) RefreshSaves();
-            var message = save is not null ? "Не удалось загрузить сохранение"
-                : download is null ? "Не удалось запустить игру" : "Не удалось подготовить движок";
-            Status = $"{message} — {exception.Message}";
+            var message = save is not null ? L("CouldNotLoadTheSave")
+                : download is null ? L("CouldNotLaunchTheGame") : L("CouldNotPrepareTheEngine");
+            Status = Compose($"{message} — {Describe(exception)}");
         }
         finally
         {
@@ -186,16 +189,16 @@ public partial class MainWindowViewModel
             var code = session.Process.ExitCode;
             var earlyExit = DateTime.UtcNow - session.StartedAtUtc < TimeSpan.FromSeconds(5);
             Status = earlyExit
-                ? $"Движок закрылся сразу (код {code}). Лог игры: {session.LogDirectory}"
-                : $"Профиль «{profile.Name}» завершён · код {code}";
+                ? L("EngineExitedImmediately", code, session.LogDirectory)
+                : L("ProfileExitedCode", UiLanguage.ProfileName(profile), code);
             var log = Path.Combine(Directory.GetParent(session.RuntimeDirectory)!.FullName, "launch.log");
             await File.AppendAllTextAsync(log, $"{DateTimeOffset.Now:O} Process exited with code {code}{Environment.NewLine}");
         }
-        catch (Exception exception) { Status = $"Ошибка отслеживания игры — {exception.Message}"; }
+        catch (Exception exception) { Status = L("CouldNotMonitorTheGame", Describe(exception)); }
         finally
         {
             try { session.Dispose(); }
-            catch (Exception exception) { Status = $"Игра завершена. Ошибка освобождения профиля — {exception.Message}"; }
+            catch (Exception exception) { Status = L("ProfileReleaseFailedAfterGameExit", Describe(exception)); }
             runningGame = null;
             IsGameRunning = false;
             if (SelectedProfile?.Id == profile.Id)
@@ -214,23 +217,23 @@ public partial class MainWindowViewModel
     {
         if (!CanClearShaderCache() || SelectedProfile is not { } profile) return;
         IsClearingShaderCache = true;
-        Status = $"Очистка кэша шейдеров · {profile.Name}";
+        Status = L("ClearingShaderCache", UiLanguage.ProfileName(profile));
         try
         {
             var cleared = await Task.Run(() => new ProfileEnvironmentService(store.DirectoryPath).ClearShaderCache(profile));
-            Status = cleared ? $"Кэш шейдеров очищен · {profile.Name}" : $"Кэш шейдеров отсутствует · {profile.Name}";
+            Status = cleared ? L("ShaderCacheCleared", UiLanguage.ProfileName(profile)) : L("NoShaderCache", UiLanguage.ProfileName(profile));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Status = "Не удалось очистить кэш шейдеров — " + exception.Message;
+            Status = L("CouldNotClearTheShaderCache") + Describe(exception);
         }
         finally { IsClearingShaderCache = false; }
     }
 
     private void OpenDirectory(string path)
     {
-        if (!Directory.Exists(path)) { Status = "Папка не найдена"; return; }
+        if (!Directory.Exists(path)) { Status = L("FolderNotFound"); return; }
         try { Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true }); }
-        catch (Exception exception) { Status = "Не удалось открыть папку — " + exception.Message; }
+        catch (Exception exception) { Status = L("CouldNotOpenFolder") + Describe(exception); }
     }
 }

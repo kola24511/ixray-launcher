@@ -2,17 +2,19 @@ using System.Collections.Generic;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using IXRay.Launcher.Core;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
 public sealed partial class LocalBuildGameEditor(string gameId) : ObservableObject
 {
     public string GameId { get; } = gameId;
-    public string Name => GameId switch
+    public LocalizedText Name => GameId switch
     {
-        "cop" => "Зов Припяти",
-        "cs" => "Чистое Небо",
-        "soc" => "Тень Чернобыля",
+        "cop" => L("CallOfPripyat"),
+        "cs" => L("ClearSky"),
+        "soc" => L("ShadowOfChernobyl"),
         _ => GameId
     };
 

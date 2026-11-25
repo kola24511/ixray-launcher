@@ -1,4 +1,5 @@
 using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Localization;
 
 namespace IXRay.Launcher.Core.Repository;
 
@@ -10,4 +11,7 @@ public sealed class RepositorySnapshot
     public BuildsRoot Builds { get; set; } = new();
 }
 
-public sealed record RepositoryResult(RepositorySnapshot? Snapshot, string Message, bool FromCache = false);
+public sealed record RepositoryResult(RepositorySnapshot? Snapshot, LocalizedText Text, bool FromCache = false)
+{
+    public string Message => Text.ToString();
+}

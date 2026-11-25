@@ -1,4 +1,7 @@
 using System.Text.RegularExpressions;
+using IXRay.Launcher.Core.Packages;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -12,7 +15,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
     public string GetProfileDirectory(GameProfile profile)
     {
         if (string.IsNullOrWhiteSpace(profile.Id) || !Regex.IsMatch(profile.Id, @"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"))
-            throw new InvalidDataException("Некорректный идентификатор профиля");
+            throw L("InvalidProfileId").AsException(message => new InvalidDataException(message));
         var path = Path.Combine(dataDirectory, "profiles", profile.Id);
         files.RequireOwned(path);
         files.RequireOwned(Path.Combine(path, ".check"));
@@ -35,26 +38,26 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         string? buildGamedataPath = null, bool preferBuildGamedata = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!SupportsGame(profile.GameId)) throw new InvalidDataException("Лаунчер пока не поддерживает запуск этой игры");
+        if (!SupportsGame(profile.GameId)) throw L("LaunchingThisGameIsNotSupportedYet").AsException(message => new InvalidDataException(message));
         if (string.IsNullOrWhiteSpace(profile.GamePath) || !Directory.Exists(profile.GamePath))
-            throw new DirectoryNotFoundException("Укажите папку установленной игры в настройках профиля");
+            throw L("ProfileGameFolderRequired").AsException(message => new DirectoryNotFoundException(message));
         var original = Path.GetFullPath(profile.GamePath);
         if (ManagedFiles.IsWithin(original, dataDirectory) || ManagedFiles.IsWithin(dataDirectory, original))
-            throw new IOException("Папка оригинальной игры пересекается с каталогом данных лаунчера");
+            throw L("GameFolderOverlapsLauncherData").AsException(message => new IOException(message));
         var profileDirectory = GetProfileDirectory(profile);
         var runtime = Path.Combine(profileDirectory, "game");
         if (Directory.Exists(runtime) && File.GetAttributes(runtime).HasFlag(FileAttributes.ReparsePoint))
-            throw new IOException("Рабочая папка игры не должна быть внешней ссылкой");
+            throw L("GameWorkingFolderIsLink").AsException(message => new IOException(message));
         var bin = LocalBuildImportService.FindBinaries(engineRoot, profile.GameId)
-            ?? throw new InvalidDataException("В выбранной сборке отсутствует xrEngine.exe");
+            ?? throw L("BuildMissingEngineExecutable").AsException(message => new InvalidDataException(message));
         var fs = ResolveFsConfig(engineRoot, fsConfigPath, localBuild, profile.GameId)
-            ?? throw new InvalidDataException("В сборке отсутствует fsgame.ltx. Укажите файл LTX в настройках локальной сборки.");
+            ?? throw L("BuildMissingFsgame").AsException(message => new InvalidDataException(message));
         var gamedata = ResolveGamedata(profile, engineRoot, localBuild, buildGamedataPath, preferBuildGamedata);
-        if (!Directory.Exists(gamedata)) throw new DirectoryNotFoundException("Геймдата не найдена: " + gamedata);
+        if (!Directory.Exists(gamedata)) throw L("GameDataNotFound", gamedata).AsException(message => new DirectoryNotFoundException(message));
         var archiveFolders = ArchiveDirectories.Where(name => Directory.Exists(Path.Combine(original, name))).ToList();
         var looseArchives = Directory.EnumerateFiles(original).Where(IsGameArchive).ToList();
         if (archiveFolders.Count == 0 && looseArchives.Count == 0)
-            throw new InvalidDataException("В выбранной папке не найдены игровые архивы");
+            throw L("GameArchivesMissing").AsException(message => new InvalidDataException(message));
 
         Directory.CreateDirectory(profileDirectory);
         var userdata = Path.Combine(profileDirectory, "userdata");
@@ -68,9 +71,9 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         Directory.CreateDirectory(staging);
         try
         {
-            progress?.Report(new("Подготовка бинарников профиля"));
+            progress?.Report(new(L("PreparingProfileBinaries")));
             await files.CopyTreeAsync(bin, Path.Combine(staging, "bin"), cancellationToken);
-            progress?.Report(new("Подготовка геймдаты профиля"));
+            progress?.Report(new(L("PreparingProfileGameData")));
             await files.CopyTreeAsync(gamedata, Path.Combine(staging, "gamedata"), cancellationToken);
             var runtimeConfig = Path.Combine(staging, "fsgame.ltx");
             foreach (var config in Directory.EnumerateFiles(Path.GetDirectoryName(fs)!).Where(path =>
@@ -79,7 +82,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
                 await files.CopyFileAsync(config, Path.Combine(staging, Path.GetFileName(config)), cancellationToken);
             await files.CopyFileAsync(fs, runtimeConfig, cancellationToken);
             await PrepareFsConfigAsync(runtimeConfig, cancellationToken);
-            progress?.Report(new("Подключение оригинальных архивов"));
+            progress?.Report(new(L("LinkingOriginalArchives")));
             foreach (var name in archiveFolders)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -181,7 +184,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
             }
         }
         if (!found.Contains("$app_data_root$") || !found.Contains("$game_data$"))
-            throw new InvalidDataException("В fsgame.ltx отсутствуют обязательные пути геймдаты или пользовательских данных");
+            throw L("FsgameMissingRequiredPaths").AsException(message => new InvalidDataException(message));
         var missing = replacements.Where(pair => !found.Contains(pair.Key)).Select(pair => pair.Key + " = " + pair.Value);
         await File.WriteAllLinesAsync(path, lines.Concat(missing), cancellationToken);
     }

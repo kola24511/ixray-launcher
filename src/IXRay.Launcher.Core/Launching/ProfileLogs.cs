@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -68,11 +70,11 @@ public sealed partial class ProfileLogs(string dataDirectory)
         if (!IsLogFile(target.Name)
             || !GetLocations(profile).Any(location
                 => string.Equals(Path.GetFullPath(location), target.DirectoryName, StringComparison.OrdinalIgnoreCase)))
-            throw new IOException("Файл находится вне папок логов активного профиля");
+            throw L("LogFileOutsideProfile").AsException(message => new IOException(message));
 
         new ManagedFiles(dataDirectory).RequireOwned(target.FullName);
         if (target.Length != log.SizeBytes || target.LastWriteTime != log.ModifiedLocal)
-            throw new IOException("Файл изменился. Обновите список логов и попробуйте ещё раз.");
+            throw L("LogFileChanged").AsException(message => new IOException(message));
 
         target.Delete();
     }

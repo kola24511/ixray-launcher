@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 using IXRay.Launcher.Core.Launching;
 using SharpSevenZip;
 using SharpSevenZip.Exceptions;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Packages;
 
@@ -42,10 +44,10 @@ internal static class NativeSevenZip
             {
                 token.ThrowIfCancellationRequested();
                 if (!duplicate)
-                    throw new IOException("Не удалось распаковать архив 7z — " + exception.Message, exception);
+                    throw L("CouldNotExtractThe7zArchive", Describe(exception)).AsException(message => new IOException(message, exception));
             }
             token.ThrowIfCancellationRequested();
-            if (duplicate) throw new IOException("Недопустимое пересечение путей в архиве аддона");
+            if (duplicate) throw L("ConflictingPathsInTheAddOnArchive").AsException(message => new IOException(message));
             Report(progress, packageName, totalBytes, 100);
         }
         return true;
@@ -69,7 +71,7 @@ internal static class NativeSevenZip
             if (exception is SharpSevenZipLibraryException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
                 return null;
             if (exception is SharpSevenZipException)
-                throw new IOException("Не удалось прочитать архив 7z — " + exception.Message, exception);
+                throw L("CouldNotReadThe7zArchive", Describe(exception)).AsException(message => new IOException(message, exception));
             throw;
         }
     }
@@ -83,12 +85,12 @@ internal static class NativeSevenZip
             token.ThrowIfCancellationRequested();
             var unixType = (entry.Attributes >> 16) & 0xF000;
             if ((entry.Attributes & (uint)FileAttributes.ReparsePoint) != 0 || unixType is not (0 or 0x4000 or 0x8000))
-                throw new IOException("Недопустимая ссылка или специальный файл в архиве аддона");
-            if (entry.Encrypted) throw new IOException("Архив аддона защищён паролем");
+                throw L("InvalidAddOnArchiveEntryType").AsException(message => new IOException(message));
+            if (entry.Encrypted) throw L("TheAddOnArchiveIsPasswordProtected").AsException(message => new IOException(message));
 
             var path = AddonNames.SevenZipEntryPath(destination, entry.FileName, entry.IsDirectory);
             if (!paths.TryAdd(path, entry.IsDirectory))
-                throw new IOException("Недопустимый повтор пути в архиве аддона: " + entry.FileName);
+                throw (L("DuplicatePathInTheAddOnArchive") + entry.FileName).AsException(message => new IOException(message));
             if (!entry.IsDirectory) totalBytes += entry.Size;
         }
 
@@ -98,13 +100,13 @@ internal static class NativeSevenZip
             for (var parent = Path.GetDirectoryName(path); parent is not null && ManagedFiles.IsWithin(parent, destination);
                  parent = Path.GetDirectoryName(parent))
                 if (paths.TryGetValue(parent, out var isDirectory) && !isDirectory)
-                    throw new IOException("Недопустимое пересечение файла и папки в архиве аддона");
+                    throw L("AddOnArchiveFileDirectoryCollision").AsException(message => new IOException(message));
         }
         return totalBytes;
     }
 
     private static void Report(IProgress<LaunchProgress>? progress, string packageName, double totalBytes, double percent)
-        => progress?.Report(new($"Распаковка аддона · {packageName} · {totalBytes / 1048576 * percent / 100:F1} МиБ", percent));
+        => progress?.Report(new(L("ExtractingAddOnMib", packageName, totalBytes / 1048576 * percent / 100), percent));
 
     private static bool ConfigureLibrary()
     {

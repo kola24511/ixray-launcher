@@ -2,6 +2,8 @@ using IXRay.Launcher.Core.Engine;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.Core.Repository;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Collections;
 
@@ -12,18 +14,18 @@ public static class CollectionPlanner
     {
         if (string.IsNullOrWhiteSpace(build.Id) || string.IsNullOrWhiteSpace(engineVersion)
             || !CatalogQuery.SupportsGame(build.SupportedGameIds, profile.GameId))
-            throw new IOException("Сборка не поддерживает игру профиля или движок не выбран");
+            throw L("CollectionGameOrEngineRequired").AsException(message => new IOException(message));
         var selected = build.Versions.FirstOrDefault(v => v.Version == version)
-            ?? throw new IOException("Версия сборки отсутствует в каталоге: " + version);
+            ?? throw (L("CollectionVersionMissing") + version).AsException(message => new IOException(message));
         if (!EngineCompatibilityService.SupportsEngine(selected.EngineSupport ?? build.EngineSupport, engineVersion))
-            throw new IOException("Сборка несовместима с выбранной версией движка");
-        if (selected.Packages.Count == 0) throw new IOException("В сборке не указаны аддоны");
+            throw L("CollectionEngineMismatch").AsException(message => new IOException(message));
+        if (selected.Packages.Count == 0) throw L("TheCollectionDoesNotListAnyAddOns").AsException(message => new IOException(message));
         var pins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var reference in selected.Packages)
         {
-            if (string.IsNullOrWhiteSpace(reference.Id)) throw new IOException("В сборке указан пустой ID аддона");
+            if (string.IsNullOrWhiteSpace(reference.Id)) throw L("TheCollectionContainsAnEmptyAddOnId").AsException(message => new IOException(message));
             if (pins.TryGetValue(reference.Id, out var prior) && prior != reference.Version)
-                throw new IOException("В сборке указаны разные версии одного аддона: " + reference.Id);
+                throw (L("CollectionConflictingVersionPins") + reference.Id).AsException(message => new IOException(message));
             pins[reference.Id] = reference.Version;
         }
         var states = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -32,14 +34,14 @@ public static class CollectionPlanner
         {
             if (states.TryGetValue(id, out var state))
             {
-                if (state == 1) throw new IOException("Циклическая зависимость аддонов: " + id);
+                if (state == 1) throw (L("CircularAddOnDependency") + id).AsException(message => new IOException(message));
                 return;
             }
             states[id] = 1;
             var package = catalog.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
-                ?? throw new IOException("В каталоге не найден аддон сборки или зависимость: " + id);
+                ?? throw (L("CollectionAddOnMissing") + id).AsException(message => new IOException(message));
             if (!CatalogQuery.PackageSupportsGame(package, profile.GameId))
-                throw new IOException("Аддон сборки не поддерживает игру профиля: " + id);
+                throw (L("CollectionAddOnGameMismatch") + id).AsException(message => new IOException(message));
             var existing = installed.FirstOrDefault(a => a.PackageId.Equals(id, StringComparison.OrdinalIgnoreCase));
             bool Compatible(PackageVersion candidate) => PackagePlatformResolver.VersionSupportsGame(package, candidate, profile.GameId)
                 && EngineCompatibilityService.SupportsEngine(candidate.EngineSupport ?? package.EngineSupport, engineVersion);
@@ -50,9 +52,9 @@ public static class CollectionPlanner
                 payloadVersion = existing is null ? null : package.Versions.FirstOrDefault(v => v.Version == existing.Version && Compatible(v));
             payloadVersion ??= pins.TryGetValue(id, out pinned) && !string.IsNullOrWhiteSpace(pinned) ? null
                 : CatalogQuery.LatestPackageVersion(package, profile.GameId, engineVersion);
-            if (payloadVersion is null) throw new IOException("Нет требуемой совместимой версии аддона: " + id + " " + (pinned ?? ""));
+            if (payloadVersion is null) throw (L("RequiredAddOnVersionUnavailable") + id + " " + (pinned ?? "")).AsException(message => new IOException(message));
             if (existing is not null && ((existing.Version != payloadVersion.Version && existing.Origin != "collection:" + build.Id) || !existing.GameId.Equals(profile.GameId, StringComparison.OrdinalIgnoreCase)))
-                throw new IOException($"Конфликт версий: {id}, в профиле {existing.Version}, сборке требуется {payloadVersion.Version}. Существующие файлы сохранены.");
+                throw L("CollectionVersionConflict", id, existing.Version, payloadVersion.Version).AsException(message => new IOException(message));
             var platform = PackagePlatformResolver.ResolveForGame(package, payloadVersion, profile.GameId)!;
             foreach (var dependency in platform.Dependencies) Visit(dependency);
             result.Add(new(package, payloadVersion, platform, existing));

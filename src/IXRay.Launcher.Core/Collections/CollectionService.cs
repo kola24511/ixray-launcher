@@ -2,6 +2,8 @@ using System.Text.Json;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Core.Packages;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Collections;
 
@@ -26,10 +28,10 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
         var result = new List<InstalledCollection>();
         foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
         {
-            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Запись сборки не должна быть ссылкой");
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw L("ACollectionRecordMustBeARegularFile").AsException(message => new IOException(message));
             InstalledCollection receipt;
             try { receipt = JsonSerializer.Deserialize<InstalledCollection>(File.ReadAllText(path)) ?? throw new JsonException(); }
-            catch (JsonException exception) { throw new IOException("Повреждена запись установленной сборки: " + path, exception); }
+            catch (JsonException exception) { throw (L("CorruptCollectionReceipt") + path).AsException(message => new IOException(message, exception)); }
             if (string.IsNullOrWhiteSpace(receipt.BuildId) || string.IsNullOrWhiteSpace(receipt.Version) || receipt.Packages is null
                 || receipt.Packages.Count == 0 || Path.GetFileName(path) != AddonNames.Hash(receipt.BuildId) + ".json")
                 throw new IOException("Некорректная запись установленной сборки: " + path);
@@ -57,7 +59,7 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
         var cache = new AddonCacheService(http, dataDirectory);
         foreach (var item in GetUndownloadedPackages(plan))
         {
-            progress?.Report(new("Скачивание пакета · " + item.Package.Name));
+            progress?.Report(new(L("DownloadingPackage") + item.Package.Name));
             await cache.DownloadArchivesAsync(item.Package, item.Version, item.Platform, progress, cancellationToken);
         }
     }
@@ -81,7 +83,7 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
             var current = addons.GetInstalled(profile);
             if (current.Count != installed.Count || current.Any(addon => !originalSources.TryGetValue(addon.PackageId, out var expected)
                 || CollectionSourceSnapshot.Capture(addon) != expected))
-                throw new IOException("Профиль изменился другим приложением во время подготовки сборки. Ручные файлы сохранены; повторите установку.");
+                throw L("ProfileChangedDuringCollectionPreparation").AsException(message => new IOException(message));
         }
         var stageRelative = "collection-staging/" + Guid.NewGuid().ToString("N");
         var stage = Path.Combine(root, stageRelative);
@@ -104,7 +106,7 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
                 }
                 else
                 {
-                    progress?.Report(new($"Подготовка аддона {index + 1}/{plan.Packages.Count} · {item.Package.Name}"));
+                    progress?.Report(new(L("PreparingAddOn", index + 1, plan.Packages.Count, item.Package.Name)));
                     var payload = await new AddonCacheService(http, dataDirectory).PrepareAsync(item.Package, item.Version, item.Platform, progress, cancellationToken, cachedOnly);
                     source = Path.Combine(stage, AddonNames.Hash(item.Package.Id));
                     await files.CopyTreeAsync(payload.Directory, source, cancellationToken);
@@ -130,11 +132,11 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
             var destinationReceipt = ReceiptPath(profile, build.Id);
             if (File.Exists(destinationReceipt)) moves.Add(new(Relative(root, destinationReceipt), stageRelative + "/previous-collection.json", true));
             moves.Add(new(Relative(root, stagedReceipt), Relative(root, destinationReceipt), true));
-            progress?.Report(new("Применение сборки"));
+            progress?.Report(new(L("ApplyingCollection")));
             cancellationToken.ThrowIfCancellationRequested();
             VerifySources();
             transaction.Apply(stageRelative, moves, progress, cancellationToken);
-            progress?.Report(new("Сборка установлена · " + build.Name, 100));
+            progress?.Report(new(L("CollectionInstalled") + build.Name, 100));
             return receipt;
         }
         finally
@@ -158,7 +160,7 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
         var desired = installed.Where(a => a.IsEnabled && !ids.Contains(a.PackageId)).Concat(descriptions.Values)
             .Select(a => a with { IsEnabled = true, Directory = Path.Combine(activeRoot, a.FolderName) }).ToList();
         if (desired.GroupBy(a => a.FolderName, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
-            throw new IOException("Аддоны сборки или профиля используют одинаковые имена папок");
+            throw L("CollectionAddOnFolderCollision").AsException(message => new IOException(message));
         foreach (var addon in desired) AddonService.Validate(addon, profile, engineVersion, desired, activeRoot, catalog);
         if (!Directory.Exists(activeRoot)) return;
         var managed = installed.Where(a => a.IsEnabled).Select(a => a.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -167,7 +169,7 @@ public sealed class CollectionService(HttpClient http, string dataDirectory)
         {
             var description = descriptions[item.Package.Id];
             if (AddonNames.Aliases(item.Package).Append(description.FolderName).Concat(description.ComponentFolders).Any(manual.Contains))
-                throw new IOException("Ручной аддон уже занимает имя пакета сборки: " + item.Package.Name + ". Его файлы сохранены.");
+                throw (L("CollectionManualAddOnNameCollision") + item.Package.Name + L("ItsFilesWereKept")).AsException(message => new IOException(message));
         }
     }
 }

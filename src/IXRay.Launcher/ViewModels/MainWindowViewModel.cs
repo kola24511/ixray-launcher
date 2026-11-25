@@ -3,10 +3,13 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using IXRay.Launcher.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -15,22 +18,22 @@ public partial class MainWindowViewModel : ViewModelBase
     private readonly ProfileStore store;
     private bool loadFailed;
     [ObservableProperty] private bool isSettingsOpen;
-    [ObservableProperty] private string selectedTab = "Аддоны";
-    public string ActiveProfileName => SelectedProfile?.Name ?? "Профиль не выбран";
-    public string ActiveProfileDescription => SelectedProfile is null
-        ? "Создайте профиль в настройках"
-        : $"{Games.FirstOrDefault(game => game.Id == SelectedProfile.GameId)?.Name ?? SelectedProfile.GameId} · {SelectedProfile.GamePath}";
+    [ObservableProperty] private string selectedTab = "addons";
+    public string ActiveProfileName => UiLanguage.ProfileName(SelectedProfile).For(IsEnglish);
+    public LocalizedText ActiveProfileDescription => SelectedProfile is null
+        ? L("CreateAProfileInSettings")
+        : Compose($"{UiLanguage.GameName(SelectedProfile.GameId, Games.FirstOrDefault(game => game.Id == SelectedProfile.GameId)?.Name)} · {SelectedProfile.GamePath}");
 
-    public bool IsPackagesTab => SelectedTab == "Аддоны";
-    public bool IsBuildsTab => SelectedTab == "Сборки";
+    public bool IsPackagesTab => SelectedTab == "addons";
+    public bool IsBuildsTab => SelectedTab == "builds";
     public bool IsCatalogTab => IsPackagesTab || IsBuildsTab;
-    public bool IsSavesTab => SelectedTab == "Сохранения";
-    public bool IsLogsTab => SelectedTab == "Логи";
+    public bool IsSavesTab => SelectedTab == "saves";
+    public bool IsLogsTab => SelectedTab == "logs";
     public bool HasNoProfiles => Profiles.Count == 0;
     public string DataDirectory => store.DirectoryPath;
-    [ObservableProperty] private string selectedSettingsSection = "Главная";
-    public bool IsGeneralSettings => SelectedSettingsSection == "Главная";
-    public bool IsProfileSettings => SelectedSettingsSection == "Профили";
+    [ObservableProperty] private string selectedSettingsSection = "general";
+    public bool IsGeneralSettings => SelectedSettingsSection == "general";
+    public bool IsProfileSettings => SelectedSettingsSection == "profiles";
     public bool IsActionsProfile => SelectedProfile?.ActionsEngine is not null;
 
     partial void OnSelectedSettingsSectionChanged(string value)
@@ -63,7 +66,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void SelectSettingsSection(string section)
     {
-        if (section is "Главная" or "Профили" || (section == "Движки" && DeveloperMode))
+        if (section is "general" or "profiles" || (section == "engines" && DeveloperMode))
         {
             if (SelectedSettingsSection == section)
             {
@@ -81,7 +84,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void OpenSettings()
     {
-        SelectedSettingsSection = "Главная";
+        SelectedSettingsSection = "general";
         IsSettingsOpen = true;
     }
 
@@ -99,7 +102,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     [NotifyCanExecuteChangedFor(nameof(ClearShaderCacheCommand))]
     private GameProfile? selectedProfile;
-    [ObservableProperty] private string status = "Загрузка профилей из каталога…";
+    [ObservableProperty] private LocalizedText status = L("LoadingCatalogProfiles");
 
     public MainWindowViewModel() : this(new ProfileStore())
     {
@@ -125,7 +128,7 @@ public partial class MainWindowViewModel : ViewModelBase
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {
             loadFailed = true;
-            Status = $"Ошибка чтения профилей — {exception.Message}";
+            Status = L("CouldNotReadProfiles", Describe(exception));
         }
     }
 

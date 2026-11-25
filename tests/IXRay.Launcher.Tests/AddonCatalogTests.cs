@@ -33,13 +33,13 @@ public sealed class AddonCatalogTests : IDisposable
         service.SetEnabled(profile, catalog, package.Id, true, "r1.3.6");
         var vm = new MainWindowViewModel(store, http, http);
         await vm.RefreshCatalogCommand.ExecuteAsync(null);
-        Assert.Equal("Выключить", Assert.Single(vm.CatalogPackages).ActionText);
+        Assert.Equal("Выключить", Assert.Single(vm.CatalogPackages).ActionText.Russian);
         if (withdrawSupport) { package.SupportedGameIds = ["cs"]; package.Versions[0].Platforms[0].GameId = "cs"; }
         else catalog.Clear();
         await vm.RefreshCatalogCommand.ExecuteAsync(null);
         var row = Assert.Single(vm.CatalogPackages);
         Assert.True(row.CanManage);
-        Assert.Equal("Выключить", row.ActionText);
+        Assert.Equal("Выключить", row.ActionText.Russian);
         await vm.ManageAddonCommand.ExecuteAsync(row);
         Assert.False(Assert.Single(service.GetInstalled(profile)).IsEnabled);
         var disabled = Assert.Single(vm.CatalogPackages);
@@ -74,7 +74,7 @@ public sealed class AddonCatalogTests : IDisposable
 
         await vm.ManageAddonCommand.ExecuteAsync(Row(other.Id));
         Assert.True(Row(package.Id).HasActiveConflict);
-        Assert.Contains(other.Name, vm.SelectedCatalogEntry?.ActiveConflictMessage);
+        Assert.Contains(other.Name, vm.SelectedCatalogEntry?.ActiveConflictMessage.Russian);
         Assert.True(Row(package.Id).CanManage);
 
         vm.CatalogSearch = package.Name;
@@ -116,11 +116,11 @@ public sealed class AddonCatalogTests : IDisposable
         var active = Path.Combine(new ProfileEnvironmentService(root).GetProfileDirectory(profile), "addons");
         Assert.False(addon.IsEnabled);
         Assert.False(Directory.Exists(active));
-        Assert.Contains("импортирован · выключен", vm.Status);
+        Assert.Contains("импортирован · выключен", vm.Status.Russian);
         var row = Assert.Single(vm.CatalogPackages, entry => entry.PackageId == addon.PackageId);
         Assert.False(row.IsAddonEnabled);
-        Assert.Equal("Выключен · локально", row.InstalledState);
-        Assert.Equal("Включить", row.ActionText);
+        Assert.Equal("Выключен · локально", row.InstalledState.Russian);
+        Assert.Equal("Включить", row.ActionText.Russian);
 
         await vm.ManageAddonCommand.ExecuteAsync(row);
 
@@ -146,12 +146,12 @@ public sealed class AddonCatalogTests : IDisposable
         Assert.Equal("auto", Assert.Single(vm.QuickEngineStandaloneChoices).Id);
         Assert.Collection(vm.QuickEngineVersionGroups, group =>
         {
-            Assert.Equal("1.3", group.Title);
+            Assert.Equal("1.3", group.Title.Russian);
             Assert.Equal(new[] { "r1.3.6", "r1.3.1" }, group.Choices.Select(choice => choice.Id));
             Assert.False(group.IsCurrent);
         }, group =>
         {
-            Assert.Equal("Локальные сборки", group.Title);
+            Assert.Equal("Локальные сборки", group.Title.Russian);
             Assert.Equal("local:local-engine", Assert.Single(group.Choices).Id);
             Assert.True(group.IsCurrent);
         });
@@ -170,7 +170,7 @@ public sealed class AddonCatalogTests : IDisposable
         Assert.Equal("r1.3.1", Assert.Single(vm.QuickEngineVersions, item => item.IsCurrent).Id);
 
         vm.SelectProfileReleaseCommand.Execute("auto");
-        Assert.Contains("r1.3.6", vm.ActiveEngineLabel);
+        Assert.Contains("r1.3.6", vm.ActiveEngineLabel.Russian);
     }
 
     [Fact]
@@ -202,14 +202,14 @@ public sealed class AddonCatalogTests : IDisposable
         var vm = new MainWindowViewModel(store, http, http);
         vm.DeveloperMode = true;
 
-        Assert.Equal("ДОБАВИТЬ ДВИЖОК", vm.LaunchButtonText);
+        Assert.Equal("ДОБАВИТЬ ДВИЖОК", vm.LaunchButtonText.Russian);
         await vm.RunPrimaryProfileActionCommand.ExecuteAsync(null);
         Assert.True(vm.IsBuildSettings);
         Assert.False(vm.IsProfileEditorOpen);
 
         store.SaveBuilds([new LocalEngineBuild { Id = "universal", GameFiles = new() { ["soc"] = new("", "") } }]);
         vm = new MainWindowViewModel(store, http, http);
-        Assert.Equal("НАСТРОИТЬ ПРОФИЛЬ", vm.LaunchButtonText);
+        Assert.Equal("НАСТРОИТЬ ПРОФИЛЬ", vm.LaunchButtonText.Russian);
         await vm.RunPrimaryProfileActionCommand.ExecuteAsync(null);
         Assert.True(vm.IsProfileEditorOpen);
         Assert.Equal("soc", vm.EditingProfile?.Id);
@@ -231,15 +231,15 @@ public sealed class AddonCatalogTests : IDisposable
         var vm = new MainWindowViewModel(store, http, http);
         vm.DeveloperMode = true;
 
-        Assert.Equal("НАСТРОИТЬ ДВИЖОК", vm.LaunchButtonText);
+        Assert.Equal("НАСТРОИТЬ ДВИЖОК", vm.LaunchButtonText.Russian);
         await vm.RunPrimaryProfileActionCommand.ExecuteAsync(null);
         Assert.True(vm.IsBuildSettings);
         Assert.Equal("beta", vm.SelectedEngineBuild?.Id);
-        Assert.Contains(missingBin, vm.Status);
+        Assert.Contains(missingBin, vm.Status.Russian);
         Assert.Equal("beta", Assert.Single(store.Load()).BuildId);
 
         File.WriteAllText(Path.Combine(missingBin, "xrEngine.exe"), "");
-        Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText);
+        Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText.Russian);
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public sealed class AddonCatalogTests : IDisposable
         Assert.False(vm.LaunchProfileCommand.CanExecute(null));
         await vm.RefreshCatalogCommand.ExecuteAsync(null);
         Assert.True(vm.LaunchProfileCommand.CanExecute(null));
-        Assert.Equal("СКАЧАТЬ", vm.LaunchButtonText);
+        Assert.Equal("СКАЧАТЬ", vm.LaunchButtonText.Russian);
 
         vm.SelectProfileReleaseCommand.Execute("r1.3.1");
         archiveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -261,7 +261,7 @@ public sealed class AddonCatalogTests : IDisposable
         try
         {
             await archiveStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.Equal("СКАЧИВАНИЕ…", vm.LaunchButtonText);
+            Assert.Equal("СКАЧИВАНИЕ…", vm.LaunchButtonText.Russian);
             Assert.False(vm.LaunchProfileCommand.CanExecute(null));
         }
         finally
@@ -271,15 +271,15 @@ public sealed class AddonCatalogTests : IDisposable
         }
 
         Assert.True(File.Exists(Path.Combine(root, "engines", "r1.3.1-cop", "bin", "xrEngine.exe")));
-        Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText);
+        Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText.Russian);
         Assert.False(vm.IsGameRunning);
         Assert.False(vm.IsSettingsOpen);
         Assert.False(Directory.Exists(new ProfileEnvironmentService(root).GetProfileDirectory(profile)));
 
         vm.SelectProfileReleaseCommand.Execute("auto");
-        Assert.Equal("СКАЧАТЬ", vm.LaunchButtonText);
+        Assert.Equal("СКАЧАТЬ", vm.LaunchButtonText.Russian);
         vm.SelectProfileReleaseCommand.Execute("r1.3.1");
-        Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText);
+        Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText.Russian);
     }
 
     [Fact]
@@ -349,17 +349,17 @@ public sealed class AddonCatalogTests : IDisposable
 
         vm.OpenCatalogDetailsCommand.Execute(Assert.Single(vm.CatalogPackages));
         var available = Assert.IsType<CatalogEntryViewModel>(vm.SelectedCatalogEntry);
-        Assert.Equal("Скачать", available.ActionText);
+        Assert.Equal("Скачать", available.ActionText.Russian);
         await vm.ManageAddonCommand.ExecuteAsync(available);
 
         var installed = Assert.IsType<CatalogEntryViewModel>(vm.SelectedCatalogEntry);
         Assert.Equal(available.PackageId, installed.PackageId);
-        Assert.Equal("Включить", installed.ActionText);
+        Assert.Equal("Включить", installed.ActionText.Russian);
         Assert.True(installed.CanRemove);
         await vm.ManageAddonCommand.ExecuteAsync(installed);
 
         var enabled = Assert.IsType<CatalogEntryViewModel>(vm.SelectedCatalogEntry);
-        Assert.Equal("Выключить", enabled.ActionText);
+        Assert.Equal("Выключить", enabled.ActionText.Russian);
         Assert.False(enabled.ShowRemove);
 
         vm.SelectedProfile = vm.Profiles.Single(p => p.Id == other.Id);

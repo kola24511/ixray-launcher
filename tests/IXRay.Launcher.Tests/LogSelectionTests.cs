@@ -39,8 +39,9 @@ public sealed class LogSelectionTests : IDisposable
         Assert.True(File.Exists(other));
         Assert.True(File.Exists(changed));
         Assert.True(File.Exists(steamLog));
-        Assert.Contains("1 из 2", vm.Status);
-        Assert.Contains("test-two.log", vm.Status);
+        Assert.Contains("1 из 2", vm.Status.Russian);
+        Assert.Contains("Deleted 1 of 2", vm.Status.English);
+        Assert.Contains("test-two.log", vm.Status.Russian);
         Assert.Empty(vm.GetSelectedLogs());
     }
 

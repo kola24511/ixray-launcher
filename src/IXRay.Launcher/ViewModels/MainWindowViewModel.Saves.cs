@@ -3,21 +3,23 @@ using System.Collections.Generic;
 using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
 public partial class MainWindowViewModel
 {
-    private string? savesError;
+    private LocalizedText? savesError;
 
     public IReadOnlyList<ProfileSaveFile> ProfileSaveFiles { get; private set; } = [];
-    public string SavesTabLabel => $"СОХРАНЕНИЯ {ProfileSaveFiles.Count}";
+    public LocalizedText SavesTabLabel => L("SavesTabCount", ProfileSaveFiles.Count);
     public bool HasProfileSaves => ProfileSaveFiles.Count > 0;
-    public string SavesEmptyText => SelectedProfile switch
+    public LocalizedText SavesEmptyText => SelectedProfile switch
     {
-        null => "Выберите профиль для просмотра сохранений",
-        { GameId: not "cop" } => "Загрузка сохранений пока доступна для «Зова Припяти»",
-        _ => savesError ?? "В этом профиле пока нет сохранений"
+        null => L("SelectAProfileToViewSaves"),
+        { } profile when !ProfileEnvironmentService.SupportsGame(profile.GameId) => L("SavesUnavailableForGame"),
+        _ => savesError ?? L("NoSavesInThisProfileYet")
     };
 
     [RelayCommand]
@@ -30,7 +32,7 @@ public partial class MainWindowViewModel
             try { ProfileSaveFiles = new ProfileSaves(store.DirectoryPath).List(profile); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
             {
-                savesError = "Не удалось прочитать список сохранений — " + exception.Message;
+                savesError = L("CouldNotReadTheSaveList") + Describe(exception);
             }
         }
 

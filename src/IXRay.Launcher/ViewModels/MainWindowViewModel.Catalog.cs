@@ -14,6 +14,9 @@ using IXRay.Launcher.Core.Engine;
 using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.Core.Repository;
 using IXRay.Launcher.Core.Collections;
+using IXRay.Launcher.Core.Localization;
+using IXRay.Launcher.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -28,7 +31,7 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine), nameof(ProfileEngineEmptyText))]
     private bool isCatalogLoading;
-    [ObservableProperty] private string catalogStatus = "Каталог ещё не загружен";
+    [ObservableProperty] private LocalizedText catalogStatus = L("CatalogNotLoaded");
     [ObservableProperty] private string catalogSearch = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleCatalog), nameof(HasVisibleCatalog), nameof(ShowEmptyContent), nameof(EmptyTitle))]
@@ -36,18 +39,19 @@ public partial class MainWindowViewModel
 
     public IReadOnlyList<PackageFilterOption> PackageFilters { get; } =
     [
-        new(CatalogPackageFilter.All, "Все"),
-        new(CatalogPackageFilter.Enabled, "Включённые"),
-        new(CatalogPackageFilter.Downloaded, "Загруженные"),
-        new(CatalogPackageFilter.Updates, "Доступны обновления"),
-        new(CatalogPackageFilter.Unsupported, "Не поддерживается"),
-        new(CatalogPackageFilter.NotDownloaded, "Не загруженные")
+        new(CatalogPackageFilter.All, L("AllLabel")),
+        new(CatalogPackageFilter.Enabled, L("Enabled")),
+        new(CatalogPackageFilter.Downloaded, L("Downloaded")),
+        new(CatalogPackageFilter.Updates, L("UpdatesAvailable")),
+        new(CatalogPackageFilter.Unsupported, L("Unsupported")),
+        new(CatalogPackageFilter.NotDownloaded, L("NotDownloaded"))
     ];
 
     public IEnumerable<CatalogEntryViewModel> VisibleCatalog
         => IsPackagesTab ? CatalogPackages.Where(row => MatchesPackageSearch(row) && MatchesPackageFilter(row)) : CatalogBuilds;
 
-    private bool MatchesPackageSearch(CatalogEntryViewModel row) => MatchesSearch(row.Name, row.Subtitle, row.Category);
+    private bool MatchesPackageSearch(CatalogEntryViewModel row)
+        => MatchesSearch(row.Name, row.Subtitle.Russian, row.Subtitle.English, row.Category.Russian, row.Category.English);
 
     private bool MatchesPackageFilter(CatalogEntryViewModel row) => SelectedPackageFilter switch
     {
@@ -85,14 +89,14 @@ public partial class MainWindowViewModel
 
     public bool CanImportAddon => SelectedProfile is not null
         && !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading;
-    public string PackagesTabLabel => $"АДДОНЫ {CatalogPackages.Count(MatchesPackageSearch)}";
+    public LocalizedText PackagesTabLabel => L("AddonsTabCount", CatalogPackages.Count(MatchesPackageSearch));
     public bool HasVisibleCatalog => IsCatalogTab && VisibleCatalog.Any();
     public bool ShowEmptyContent => IsCatalogTab && !HasVisibleCatalog;
-    public string EmptyTitle => IsCatalogLoading ? "Загрузка каталога…"
-        : SelectedProfile is null ? "Выберите профиль для просмотра каталога"
-        : repository is null ? "Каталог недоступен. Нажмите «Обновить»."
-        : IsPackagesTab && SelectedPackageFilter != CatalogPackageFilter.All ? "По этому фильтру ничего не найдено"
-        : "Ничего не найдено";
+    public LocalizedText EmptyTitle => IsCatalogLoading ? L("LoadingCatalog")
+        : SelectedProfile is null ? L("SelectAProfileToViewTheCatalog")
+        : repository is null ? L("CatalogUnavailableSelectRefresh")
+        : IsPackagesTab && SelectedPackageFilter != CatalogPackageFilter.All ? L("NoResultsForThisFilter")
+        : L("NoResults");
 
     [RelayCommand]
     private async Task RefreshCatalogAsync(CancellationToken cancellationToken)
@@ -106,7 +110,7 @@ public partial class MainWindowViewModel
             var engineTask = new EngineReleaseService(catalogHttp, store.DirectoryPath).LoadAsync(cancellationToken);
             var result = await catalogTask;
 
-            CatalogStatus = result.Message;
+            CatalogStatus = result.Text;
             if (result.Snapshot is { } snapshot)
             {
                 repository = snapshot;
@@ -121,7 +125,7 @@ public partial class MainWindowViewModel
             }
             var engines = await engineTask;
             engineReleases = engines.Releases;
-            EngineStatus = engines.Message;
+            EngineStatus = engines.Text;
             RebuildEngineChoices();
         }
         finally
@@ -142,11 +146,11 @@ public partial class MainWindowViewModel
                 store.Save(Profiles.Concat(missing));
                 foreach (var profile in missing) Profiles.Add(profile);
                 OnPropertyChanged(nameof(HasNoProfiles));
-                Status = $"Профили загружены из каталога · {missing.Count}";
+                Status = L("ProfilesLoadedFromTheCatalog", missing.Count);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                Status = $"Не удалось сохранить профили каталога — {exception.Message}";
+                Status = L("CouldNotSaveCatalogProfiles", Describe(exception));
                 return;
             }
         }
@@ -186,13 +190,13 @@ public partial class MainWindowViewModel
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 addonReadFailed = true;
-                Status = "Не удалось прочитать аддоны профиля — " + exception.Message;
+                Status = L("CouldNotReadProfileAddOns") + Describe(exception);
             }
             try { installedCollections = new CollectionService(addonHttp, store.DirectoryPath).GetInstalled(profile); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 collectionReadFailed = true;
-                Status = "Не удалось прочитать сборки профиля — " + exception.Message;
+                Status = L("CouldNotReadProfileCollections") + Describe(exception);
             }
             var catalog = repository?.Packages.Official ?? [];
             var definitions = catalog.Concat(installedAddons
@@ -200,9 +204,7 @@ public partial class MainWindowViewModel
                 .Select(addon => new PackageInfo
                 {
                     Id = addon.PackageId,
-                    Name = addon.Origin == InstalledAddon.LocalOrigin ? addon.FolderName : addon.PackageId,
-                    Author = "Установлено в профиле",
-                    Category = addon.Origin == InstalledAddon.LocalOrigin ? "Локальный" : ""
+                    Name = addon.Origin == InstalledAddon.LocalOrigin ? addon.FolderName : addon.PackageId
                 })).ToArray();
             string PackageName(string id)
                 => definitions.FirstOrDefault(package => package.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
@@ -221,8 +223,9 @@ public partial class MainWindowViewModel
                 var activeConflicts = installedAddons.Where(addon => addon.IsEnabled && conflicts.Contains(addon.PackageId))
                     .Select(addon => new CatalogConflictLink(addon.PackageId, PackageName(addon.PackageId))).ToArray();
                 var activationBlocked = installed is { IsEnabled: false } && activeConflicts.Length > 0;
-                CatalogPackages.Add(new(package.Name, version?.Version ?? installed?.Version ?? "—", package.Author, package.Category,
-                    isLocal ? (engine.Length == 0 ? "Движок не выбран" : "Локальный аддон") : CompatibilityText(version is not null, engine),
+                CatalogPackages.Add(new(package.Name, version?.Version ?? installed?.Version ?? "—", catalog.Contains(package) ? package.Author : L("InstalledInProfile"),
+                    isLocal ? L("LocalCategory") : package.Category,
+                    isLocal ? (engine.Length == 0 ? L("NoEngineSelected") : L("LocalAddOn")) : CompatibilityText(version is not null, engine),
                     platform is null ? "" : string.Join("\n", platform.Sources.Select(source => source.Url)))
                 {
                     IsPackage = true, PackageId = package.Id, ProfileId = profile.Id,
@@ -236,13 +239,13 @@ public partial class MainWindowViewModel
                     IsAddonUnsupported = !isLocal && version is null,
                     InstalledState = installed switch
                     {
-                        null => "Не установлен",
-                        { IsEnabled: true } => "Включён · " + installed.Version,
-                        { Origin: InstalledAddon.LocalOrigin } => "Выключен · " + installed.Version,
-                        _ => "Установлен · " + installed.Version
+                        null => L("NotInstalled"),
+                        { IsEnabled: true } => L("EnabledVersionPrefix") + installed.Version,
+                        { Origin: InstalledAddon.LocalOrigin } => L("DisabledVersionPrefix") + L("LocalVersion"),
+                        _ => L("InstalledVersionPrefix") + installed.Version
                     },
-                    ActionText = installed is null ? "Скачать" : installed.IsEnabled ? "Выключить"
-                        : activationBlocked ? "Конфликт" : "Включить",
+                    ActionText = installed is null ? L("Download") : installed.IsEnabled ? L("Disable")
+                        : activationBlocked ? L("Conflict") : L("Enable"),
                     CanManage = idle && !activationBlocked
                         && (installed?.IsEnabled == true || ((isLocal || version is not null) && engine.Length > 0)),
                     ShowRemove = installed is { IsEnabled: false },
@@ -263,11 +266,11 @@ public partial class MainWindowViewModel
                 var complete = receipt?.IsComplete(installedAddons) == true;
                 var current = complete && (version is null || receipt!.Version == version.Version);
                 var contents = version?.Packages ?? receipt?.Packages ?? [];
-                var details = string.Join("\n", contents.Select(package => $"{package.Id} · {package.Version}"));
+                LocalizedText details = string.Join("\n", contents.Select(package => $"{package.Id} · {package.Version}"));
                 var idle = profileIdle && !addonReadFailed && !collectionReadFailed;
                 var prepared = false;
-                var downloadState = "Не скачана";
-                string? preparationError = null;
+                var downloadState = L("NotDownloadedLabel");
+                LocalizedText? preparationError = null;
                 if (idle && !current && version is not null && engine.Length > 0)
                 {
                     try
@@ -277,25 +280,25 @@ public partial class MainWindowViewModel
                         prepared = pending.Count == 0;
                         if (!prepared)
                         {
-                            downloadState = $"Готово {plan.Packages.Count - pending.Count}/{plan.Packages.Count}";
-                            details = "Осталось скачать: " + string.Join(", ", pending.Select(item => item.Package.Name)) + "\n\n" + details;
+                            downloadState = L("Ready", plan.Packages.Count - pending.Count, plan.Packages.Count);
+                            details = L("StillToDownload") + string.Join(", ", pending.Select(item => item.Package.Name)) + "\n\n" + details;
                         }
                     }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     {
-                        preparationError = exception.Message;
+                        preparationError = Describe(exception);
                         details = preparationError + "\n\n" + details;
                     }
                 }
                 CatalogBuilds.Add(new(build.Name, version?.Version ?? receipt?.Version ?? "—",
-                    $"{contents.Count} аддонов", build.Category, CompatibilityText(version is not null, engine), details)
+                    L("AddOns", contents.Count), build.Category, CompatibilityText(version is not null, engine), details)
                 {
                     IsCollection = true, BuildId = build.Id, ProfileId = profile.Id,
                     RequiresDownload = !prepared && preparationError is null,
-                    InstalledState = receipt is null ? (prepared ? "Скачана" : downloadState)
-                        : complete ? "Установлена · " + receipt.Version : "Требуется восстановление · " + receipt.Version,
-                    ActionText = current ? "Установлена" : preparationError is not null ? "Недоступна" : !prepared ? "Скачать" : receipt is null ? "Установить"
-                        : receipt.Version == version?.Version ? "Восстановить" : "Обновить",
+                    InstalledState = receipt is null ? (prepared ? L("DownloadedLabel") : downloadState)
+                        : complete ? L("Installed") + receipt.Version : L("RepairRequired") + receipt.Version,
+                    ActionText = current ? L("InstalledLabel") : preparationError is not null ? L("Unavailable") : !prepared ? L("Download") : receipt is null ? L("Install")
+                        : receipt.Version == version?.Version ? L("Repair") : L("Refresh"),
                     CanManage = idle && !current && version is not null && engine.Length > 0 && preparationError is null,
                     ActionCommand = InstallCollectionCommand
                 });
@@ -317,16 +320,16 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(EmptyTitle));
     }
 
-    private static string DescribePackageLinks(IReadOnlyList<string>? ids)
-        => ids is null ? "—" : ids.Count == 0 ? "Нет" : string.Join(", ", ids);
+    private static LocalizedText DescribePackageLinks(IReadOnlyList<string>? ids)
+        => ids is null ? "—" : ids.Count == 0 ? L("None") : string.Join(", ", ids);
 
     private bool MatchesSearch(params string[] values)
         => values.Any(value => value?.Contains(CatalogSearch.Trim(), StringComparison.OrdinalIgnoreCase) == true);
 
-    private static string CompatibilityText(bool hasVersion, string engine)
-        => !hasVersion ? "Нет совместимой версии" : engine.Length == 0 ? "Движок не выбран" : "Совместим";
+    private static LocalizedText CompatibilityText(bool hasVersion, string engine)
+        => !hasVersion ? L("NoCompatibleVersion") : engine.Length == 0 ? L("NoEngineSelected") : L("Compatible");
 }
 
 public enum CatalogPackageFilter { All, Enabled, Downloaded, Updates, Unsupported, NotDownloaded }
 
-public sealed record PackageFilterOption(CatalogPackageFilter Value, string Label);
+public sealed record PackageFilterOption(CatalogPackageFilter Value, LocalizedText Label);

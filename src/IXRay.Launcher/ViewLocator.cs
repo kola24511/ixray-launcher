@@ -4,6 +4,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using IXRay.Launcher.ViewModels;
 
+using IXRay.Launcher.Core.Localization;
+using IXRay.Launcher.Localization;
+
 namespace IXRay.Launcher;
 
 /// <summary>
@@ -27,7 +30,7 @@ public class ViewLocator : IDataTemplate
             return (Control)Activator.CreateInstance(type)!;
         }
         
-        return new TextBlock { Text = "Not Found: " + name };
+        return new TextBlock { Text = UiLanguage.Current.Render(LocalizedText.L("ViewNotFound", name)) };
     }
 
     public bool Match(object? data)

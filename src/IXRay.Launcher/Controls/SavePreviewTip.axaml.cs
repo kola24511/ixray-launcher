@@ -11,6 +11,8 @@ using Avalonia.Platform;
 using Avalonia.VisualTree;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Controls;
 
@@ -25,9 +27,9 @@ public partial class SavePreviewTip : UserControl
         var version = ++loadVersion;
         ClearScreenshot();
         SaveName.Text = save.Name;
-        SavedAt.Text = UiLanguage.Current.Translate($"Сохранено {save.ModifiedLocal:dd.MM.yyyy HH:mm}");
+        SavedAt.Text = UiLanguage.Current.Render(L("Saved", save.ModifiedLocal));
         GameplayFields.IsVisible = false;
-        PreviewStatus.Text = UiLanguage.Current.Translate("Чтение сохранения…");
+        PreviewStatus.Text = UiLanguage.Current.Render(L("ReadingSave"));
         PreviewStatus.IsVisible = true;
 
         ProfileSavePreview? preview;
@@ -53,7 +55,7 @@ public partial class SavePreviewTip : UserControl
         HealthLabel.IsVisible = HealthValue.IsVisible = health.HasValue;
         HealthValue.Text = $"{health}%";
         GameplayFields.IsVisible = gameTime.HasValue || health.HasValue;
-        PreviewStatus.Text = UiLanguage.Current.Translate("Сведения о сейве недоступны");
+        PreviewStatus.Text = UiLanguage.Current.Render(L("SaveDetailsAreUnavailable"));
         PreviewStatus.IsVisible = !ScreenshotFrame.IsVisible && !GameplayFields.IsVisible;
     }
 

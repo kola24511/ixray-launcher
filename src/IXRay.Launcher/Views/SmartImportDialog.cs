@@ -7,6 +7,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.Localization;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Views;
 
@@ -16,7 +18,7 @@ public sealed class SmartImportDialog : Window
 {
     public SmartImportDialog(string path, SmartImportPreview preview, string? profileName, string? gameId, bool developerMode)
     {
-        Title = T("Умный импорт");
+        Title = UiLanguage.Current.Render(L("SmartImport"));
         Width = 540;
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -33,10 +35,10 @@ public sealed class SmartImportDialog : Window
         {
             body.Children.Add(new TextBlock
             {
-                Text = T("Найдена сборка движка") + (directory.Length == 0 ? "" : $" · {directory}"),
+                Text = UiLanguage.Current.Render(L("EngineBuildDetected")) + (directory.Length == 0 ? "" : $" · {directory}"),
                 TextWrapping = TextWrapping.Wrap
             });
-            var engine = new Button { Content = T(developerMode ? "Импортировать движок" : "Включить DEV MODE и импортировать движок") };
+            var engine = new Button { Content = UiLanguage.Current.Render(developerMode ? L("ImportEngine") : L("EnableDevModeAndImportEngine")) };
             engine.Click += (_, _) => Close(new SmartImportChoice(true, []));
             body.Children.Add(engine);
         }
@@ -46,8 +48,8 @@ public sealed class SmartImportDialog : Window
         {
             body.Children.Add(new TextBlock
             {
-                Text = profileName is null ? T("Сначала выберите профиль для импорта аддонов")
-                    : $"{T("Выберите компоненты для профиля")} «{profileName}»",
+                Text = profileName is null ? UiLanguage.Current.Render(L("SelectAProfileBeforeImportingAddOns"))
+                    : UiLanguage.Current.Render(L("ChooseComponentsForProfile", profileName)),
                 FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap
             });
             var recommended = preview.RecommendedFor(gameId).ToHashSet();
@@ -68,18 +70,18 @@ public sealed class SmartImportDialog : Window
             if (profileName is not null)
                 body.Children.Add(new TextBlock
                 {
-                    Text = T("Зависимости из архива добавляются автоматически. Компоненты будут выключены."),
+                    Text = UiLanguage.Current.Render(L("ImportDependenciesAndActivationHint")),
                     TextWrapping = TextWrapping.Wrap
                 });
         }
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
-        var cancel = new Button { Content = T("Отмена"), IsCancel = true };
+        var cancel = new Button { Content = UiLanguage.Current.Render(L("Cancel")), IsCancel = true };
         cancel.Click += (_, _) => Close();
         actions.Children.Add(cancel);
         if (checkboxes.Count > 0 && profileName is not null)
         {
-            var apply = new Button { Content = T("Импортировать выбранные"),
+            var apply = new Button { Content = UiLanguage.Current.Render(L("ImportSelected")),
                 IsEnabled = checkboxes.Any(entry => entry.CheckBox.IsChecked == true) };
             foreach (var item in checkboxes)
                 item.CheckBox.IsCheckedChanged += (_, _) => apply.IsEnabled = checkboxes.Any(entry => entry.CheckBox.IsChecked == true);
@@ -94,5 +96,5 @@ public sealed class SmartImportDialog : Window
         Content = body;
     }
 
-    private static string T(string value) => UiLanguage.Current.Translate(value);
+
 }

@@ -2,16 +2,18 @@ using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using IXRay.Launcher.ViewModels;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Views;
 
 public sealed record LogDeletionPrompt(IReadOnlyList<ProfileLogItem> Logs)
 {
     public bool IsSingleLog => Logs.Count == 1;
-    public string Heading => IsSingleLog ? "Удалить лог?" : "Удалить выбранные логи?";
-    public string Summary => IsSingleLog ? Logs[0].Name : $"Выбрано файлов · {Logs.Count}";
+    public LocalizedText Heading => IsSingleLog ? L("DeleteLog") : L("DeleteSelectedLogsLabel");
+    public LocalizedText Summary => IsSingleLog ? Logs[0].Name : L("FilesSelected", Logs.Count);
     public string FilePath => IsSingleLog ? Logs[0].File.FullPath : "";
-    public string Description => IsSingleLog ? "Файл будет удалён с диска." : "Выбранные файлы будут удалены с диска.";
+    public LocalizedText Description => IsSingleLog ? L("TheFileWillBeDeletedFromDisk") : L("DeleteLogFilesWarning");
 }
 
 public partial class DeleteLogDialog : Window

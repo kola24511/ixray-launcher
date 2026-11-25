@@ -1,4 +1,6 @@
 using System.Text.Json;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core;
 
@@ -27,7 +29,7 @@ public sealed class ProfileStore
         var path = Path.Combine(directory, fileName);
         return File.Exists(path)
             ? JsonSerializer.Deserialize<T>(File.ReadAllText(path))
-                ?? throw new InvalidDataException($"Не удалось прочитать {fileName}")
+                ?? throw L("CouldNotRead", fileName).AsException(message => new InvalidDataException(message))
             : fallback;
     }
 

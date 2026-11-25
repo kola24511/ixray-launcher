@@ -8,6 +8,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Packages;
+using IXRay.Launcher.Core.Localization;
+using IXRay.Launcher.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -19,7 +22,7 @@ public partial class MainWindowViewModel
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     private bool isAddonBusy;
-    [ObservableProperty] private string addonMessage = "";
+    [ObservableProperty] private LocalizedText addonMessage = "";
     [ObservableProperty] private double addonPercent;
     [ObservableProperty] private bool isAddonIndeterminate = true;
 
@@ -49,14 +52,14 @@ public partial class MainWindowViewModel
                 .FirstOrDefault(item => item.PackageId.Equals(row.PackageId, StringComparison.OrdinalIgnoreCase));
             if (addon is null || !Directory.Exists(addon.Directory))
             {
-                Status = "Папка аддона не найдена";
+                Status = L("AddOnFolderNotFound");
                 return;
             }
             OpenDirectory(addon.Directory);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status = "Не удалось открыть папку аддона — " + exception.Message;
+            Status = L("CouldNotOpenTheAddOnFolder") + Describe(exception);
         }
     }
 
@@ -65,32 +68,32 @@ public partial class MainWindowViewModel
     {
         if (!CanImportAddon || SelectedProfile is not { } profile) return;
         IsAddonBusy = true;
-        AddonMessage = $"{profile.Name} · Импорт аддона · {Path.GetFileName(path)}";
+        AddonMessage = L("ImportingAddOn", UiLanguage.ProfileName(profile), Path.GetFileName(path));
         AddonPercent = 0;
         IsAddonIndeterminate = true;
         var progress = new Progress<LaunchProgress>(update =>
         {
             if (cancellationToken.IsCancellationRequested) return;
-            ReportAddonProgress(profile.Name, update);
+            ReportAddonProgress(UiLanguage.ProfileName(profile), update);
         });
         try
         {
             var service = new AddonService(addonHttp, store.DirectoryPath);
             var addon = await Task.Run(() => service.ImportAsync(profile, path, cancellationToken, progress), cancellationToken);
-            Status = $"{profile.Name} · {addon.FolderName} · Аддон импортирован · выключен";
+            Status = L("ProfileAddonImportedDisabled", UiLanguage.ProfileName(profile), addon.FolderName);
         }
-        catch (OperationCanceledException) { Status = $"{profile.Name} · Импорт отменён"; }
+        catch (OperationCanceledException) { Status = L("ImportCanceled", UiLanguage.ProfileName(profile)); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Status = $"{profile.Name} · Не удалось импортировать аддон · {exception.Message}";
+            Status = L("ProfileAddonImportFailed", UiLanguage.ProfileName(profile), Describe(exception));
         }
         finally { IsAddonBusy = false; }
     }
 
-    private void ReportAddonProgress(string profileName, LaunchProgress update)
+    private void ReportAddonProgress(LocalizedText profileName, LaunchProgress update)
     {
         if (!IsAddonBusy) return;
-        AddonMessage = $"{profileName} · {update.Message}";
+        AddonMessage = Compose($"{profileName} · {update.Text}");
         Status = AddonMessage;
         AddonPercent = update.Percent ?? 0;
         IsAddonIndeterminate = !update.Percent.HasValue;
@@ -101,16 +104,16 @@ public partial class MainWindowViewModel
         var profile = SelectedProfile;
         if (profile is null || !row.IsPackage || row.ProfileId != profile.Id)
         {
-            Status = "Выберите профиль этой игры";
+            Status = L("SelectAProfileForThisGame");
             return;
         }
         if (IsAddonBusy || IsPreparingGame || IsGameRunning || IsCatalogLoading) return;
         var catalog = repository?.Packages.Official.ToArray() ?? [];
         var engine = GetEngineVersion(profile);
         IsAddonBusy = true;
-        AddonMessage = $"{profile.Name} · {row.Name}";
+        AddonMessage = Compose($"{UiLanguage.ProfileName(profile)} · {row.Name}");
         IsAddonIndeterminate = true;
-        var progress = new Progress<LaunchProgress>(update => ReportAddonProgress(profile.Name, update));
+        var progress = new Progress<LaunchProgress>(update => ReportAddonProgress(UiLanguage.ProfileName(profile), update));
         try
         {
             var outcome = await Task.Run(async () =>
@@ -120,21 +123,21 @@ public partial class MainWindowViewModel
                 if (remove)
                 {
                     service.Remove(profile, row.PackageId);
-                    return "Аддон удалён из профиля";
+                    return L("AddOnRemovedFromTheProfile");
                 }
                 if (installed is null)
                 {
                     await service.InstallAsync(profile, catalog, row.PackageId, engine, progress, cancellationToken);
-                    return "Аддон скачан. Включите переключатель, чтобы подключить его к игре";
+                    return L("AddOnDownloadedEnableHint");
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 service.SetEnabled(profile, catalog, row.PackageId, !installed.IsEnabled, engine);
-                return installed.IsEnabled ? "Аддон выключен" : "Аддон включён";
+                return installed.IsEnabled ? L("AddOnDisabled") : L("AddOnEnabled");
             }, cancellationToken);
-            Status = $"{profile.Name} · {row.Name} · {outcome}";
+            Status = Compose($"{UiLanguage.ProfileName(profile)} · {row.Name} · {outcome}");
         }
-        catch (OperationCanceledException) { Status = $"{profile.Name} · Операция с аддоном отменена"; }
-        catch (Exception exception) { Status = $"{profile.Name} · {row.Name} · {exception.Message}"; }
+        catch (OperationCanceledException) { Status = L("AddOnOperationCanceled", UiLanguage.ProfileName(profile)); }
+        catch (Exception exception) { Status = Compose($"{UiLanguage.ProfileName(profile)} · {row.Name} · {Describe(exception)}"); }
         finally { IsAddonBusy = false; }
     }
 }

@@ -7,6 +7,9 @@ using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.Core.Launching;
 using SharpCompress.Common;
+using IXRay.Launcher.Core.Localization;
+using IXRay.Launcher.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -23,7 +26,7 @@ public partial class MainWindowViewModel
         DeveloperMode = true;
         if (!DeveloperMode) return;
         OpenSettings();
-        SelectSettingsSection("Движки");
+        SelectSettingsSection("engines");
         OpenLocalBuildImport();
         await ImportLocalBuildCommand.ExecuteAsync(request);
     }
@@ -32,27 +35,27 @@ public partial class MainWindowViewModel
     private async Task ImportDetectedAddonsAsync(AddonImportSelection selection, CancellationToken cancellationToken)
     {
         if (!CanImportAddon || SelectedProfile is not { } profile || profile.Id != selection.ProfileId) return;
-        AddonMessage = "Импорт аддонов…";
+        AddonMessage = L("ImportingAddOns");
         AddonPercent = 0;
         IsAddonIndeterminate = true;
         IsAddonBusy = true;
         var progress = new Progress<LaunchProgress>(update =>
         {
-            if (!cancellationToken.IsCancellationRequested) ReportAddonProgress(profile.Name, update);
+            if (!cancellationToken.IsCancellationRequested) ReportAddonProgress(UiLanguage.ProfileName(profile), update);
         });
         try
         {
             var service = new AddonService(addonHttp, DataDirectory);
             var result = await Task.Run(() => new SmartImportService(DataDirectory).ImportAddonsAsync(service, profile,
                 selection.Source, selection.Addons, progress, cancellationToken), cancellationToken);
-            Status = $"Импортировано аддонов · {result.Imported} · выключены";
-            if (result.Errors.Count > 0) Status += " · " + string.Join(" · ", result.Errors);
+            Status = L("AddOnsImportedDisabled", result.Imported);
+            if (result.Errors.Count > 0) Status = Compose($"{Status} · {Join(" · ", result.Errors)}");
         }
-        catch (OperationCanceledException) { Status = "Импорт отменён"; }
+        catch (OperationCanceledException) { Status = L("ImportCanceledLabel"); }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
                                           or ArgumentException or NotSupportedException or SharpCompressException)
         {
-            Status = $"Не удалось импортировать аддон — {exception.Message}";
+            Status = L("CouldNotImportAddOn", Describe(exception));
         }
         finally { IsAddonBusy = false; }
     }

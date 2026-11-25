@@ -8,6 +8,8 @@ using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
 using SharpCompress.Common;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -21,7 +23,7 @@ public partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(IsBuildListVisible))]
     private bool isLocalBuildImportOpen;
     [ObservableProperty] private bool isLocalBuildImportBusy;
-    [ObservableProperty] private string localBuildImportMessage = "";
+    [ObservableProperty] private LocalizedText localBuildImportMessage = "";
     [ObservableProperty] private double localBuildImportPercent;
     [ObservableProperty] private bool isLocalBuildImportIndeterminate = true;
     [ObservableProperty] private string importBuildName = "";
@@ -66,13 +68,13 @@ public partial class MainWindowViewModel
         IsLocalBuildImportBusy = true;
         LocalBuildImportPercent = 0;
         IsLocalBuildImportIndeterminate = true;
-        LocalBuildImportMessage = "Подготовка сборки…";
+        LocalBuildImportMessage = L("PreparingBuild");
         var revision = buildImportRevision;
         var importer = new LocalBuildImportService(DataDirectory);
         var progress = new Progress<LaunchProgress>(update =>
         {
             if (!IsLocalBuildImportBusy || cancellationToken.IsCancellationRequested || revision != buildImportRevision) return;
-            LocalBuildImportMessage = "Распаковка сборки…";
+            LocalBuildImportMessage = L("ExtractingBuildInProgress");
             IsLocalBuildImportIndeterminate = !update.Percent.HasValue;
             LocalBuildImportPercent = update.Percent ?? 0;
         });
@@ -96,13 +98,13 @@ public partial class MainWindowViewModel
         }
         catch (OperationCanceledException)
         {
-            if (revision == buildImportRevision) LocalBuildImportMessage = "Импорт отменён";
+            if (revision == buildImportRevision) LocalBuildImportMessage = L("ImportCanceledLabel");
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
                                           or ArgumentException or NotSupportedException or SharpCompressException)
         {
             if (revision == buildImportRevision)
-                LocalBuildImportMessage = $"Не удалось импортировать сборку — {exception.Message}";
+                LocalBuildImportMessage = L("CouldNotImportBuild", Describe(exception));
         }
         finally
         {
@@ -114,13 +116,13 @@ public partial class MainWindowViewModel
     private void SaveImportedBuild()
     {
         if (!IsBuildSettings || !IsLocalBuildImportOpen || IsLocalBuildImportBusy || localBuildDraft is not { } draft) return;
-        if (buildsLoadFailed) { LocalBuildImportMessage = "Сначала устраните ошибку чтения сборок"; return; }
+        if (buildsLoadFailed) { LocalBuildImportMessage = L("ResolveTheBuildLoadingErrorFirst"); return; }
         var name = ImportBuildName.Trim();
         var version = ImportBuildVersion.Trim();
         var binaries = ImportBuildBinariesPath.Trim();
         if (name.Length == 0 || version.Length == 0)
         {
-            LocalBuildImportMessage = "Укажите название и версию сборки";
+            LocalBuildImportMessage = L("EnterABuildNameAndVersion");
             return;
         }
         if (ValidateBuildPaths(binaries, ImportBuildGames) is { } error)
@@ -140,11 +142,11 @@ public partial class MainWindowViewModel
             localBuildDraft = null;
             OnPropertyChanged(nameof(HasLocalBuildDraft));
             CloseLocalBuildImport();
-            Status = "Сборка сохранена";
+            Status = L("BuildSaved");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            LocalBuildImportMessage = $"Не удалось сохранить сборку — {exception.Message}";
+            LocalBuildImportMessage = L("CouldNotSaveBuild", Describe(exception));
         }
     }
 }

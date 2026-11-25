@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Repository;
 
@@ -39,13 +41,13 @@ public sealed class RepositoryService
             try
             {
                 var cached = JsonSerializer.Deserialize<RepositorySnapshot>(await File.ReadAllTextAsync(cachePath, cancellationToken), JsonOptions)
-                    ?? throw new InvalidDataException("Пустой кэш каталога");
+                    ?? throw L("TheCatalogCacheIsEmpty").AsException(message => new InvalidDataException(message));
                 Validate(cached);
-                return new(cached, $"Каталог из кэша от {cached.FetchedAt.ToLocalTime():dd.MM.yyyy HH:mm}. GitHub недоступен — {exception.Message}", true);
+                return new(cached, L("CatalogCachedOnGithubIsUnavailable", cached.FetchedAt.ToLocalTime(), Describe(exception)), true);
             }
             catch (Exception cacheException) when (cacheException is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
             {
-                return new(null, $"Не удалось загрузить каталог — {exception.Message}. Рабочий кэш отсутствует.");
+                return new(null, L("CatalogUnavailableWithoutCache", Describe(exception)));
             }
         }
 
@@ -58,9 +60,9 @@ public sealed class RepositoryService
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return new(snapshot, $"Каталог загружен с GitHub. Не удалось сохранить кэш — {exception.Message}");
+            return new(snapshot, L("CatalogLoadedCacheWriteFailed", Describe(exception)));
         }
-        return new(snapshot, $"Каталог загружен с GitHub · {snapshot.Packages.Official.Count} пакетов · {snapshot.Builds.Builds.Count} сборок");
+        return new(snapshot, L("CatalogLoadedFromGithubAddOnsBuilds", snapshot.Packages.Official.Count, snapshot.Builds.Builds.Count));
     }
 
     private async Task<T> ReadManifestAsync<T>(string fileName, bool forceRefresh, CancellationToken cancellationToken)
@@ -77,10 +79,10 @@ public sealed class RepositoryService
                 if (body.RootElement.ValueKind != JsonValueKind.Object
                     || !body.RootElement.TryGetProperty("content", out var content)
                     || content.ValueKind != JsonValueKind.String)
-                    throw new JsonException("GitHub API вернул некорректный файл");
+                    throw L("TheGithubApiReturnedAnInvalidFile").AsException(message => new JsonException(message));
                 var encoded = content.GetString();
                 return JsonSerializer.Deserialize<T>(Convert.FromBase64String(encoded ?? ""), JsonOptions)
-                    ?? throw new InvalidDataException($"Пустой {fileName}");
+                    ?? throw L("Empty", fileName).AsException(message => new InvalidDataException(message));
             }
             catch (Exception exception) when (exception is HttpRequestException or JsonException or FormatException or KeyNotFoundException)
             {
@@ -88,7 +90,7 @@ public sealed class RepositoryService
             }
         }
         return await http.GetFromJsonAsync<T>(RawRoot + fileName, JsonOptions, cancellationToken)
-            ?? throw new InvalidDataException($"Пустой {fileName}");
+            ?? throw L("Empty", fileName).AsException(message => new InvalidDataException(message));
     }
 
     private static void Validate(RepositorySnapshot snapshot)
@@ -103,6 +105,6 @@ public sealed class RepositoryService
                     || platform.Sources.Any(source => source is null || source.Mirrors is null))))
             || snapshot.Builds.Builds.Any(build => build is null || string.IsNullOrWhiteSpace(build.Id) || build.SupportedGameIds is null
                 || build.Versions is null || build.Versions.Any(version => version is null || version.Packages is null || version.Packages.Any(package => package is null))))
-            throw new InvalidDataException("Некорректная структура каталога");
+            throw L("InvalidCatalogStructure").AsException(message => new InvalidDataException(message));
     }
 }

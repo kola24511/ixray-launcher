@@ -6,6 +6,8 @@ using System.Text.Json;
 using System.Text;
 using IXRay.Launcher.Core.Packages;
 using Microsoft.Win32.SafeHandles;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Collections;
 
@@ -53,10 +55,10 @@ internal static class CollectionSourceIdentity
     public static string Capture(string path)
     {
         if ((!Directory.Exists(path) && !File.Exists(path)) || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-            throw new IOException("Источник установки исчез или заменён ссылкой: " + path);
+            throw (L("InstallationSourceMissingOrLinked") + path).AsException(message => new IOException(message));
         using var handle = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
         if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var information))
-            throw new IOException("Не удалось проверить источник установки: " + path, new Win32Exception(Marshal.GetLastWin32Error()));
+            throw (L("CouldNotVerifyTheInstallationSource") + path).AsException(message => new IOException(message, new Win32Exception(Marshal.GetLastWin32Error())));
         return $"{information.VolumeSerialNumber:X8}:{information.FileIndexHigh:X8}{information.FileIndexLow:X8}";
     }
 

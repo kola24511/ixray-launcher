@@ -7,6 +7,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -14,7 +16,7 @@ public partial class MainWindowViewModel
 {
     private IReadOnlyList<ProfileLogItem> profileLogs = [];
     private string? logsProfileId;
-    private string? logsError;
+    private LocalizedText? logsError;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleLogs), nameof(HasVisibleLogs), nameof(LogsEmptyText))]
@@ -26,7 +28,7 @@ public partial class MainWindowViewModel
 
     public bool HasOpenLog => LogViewer is not null;
     public bool HasProfileLogsFolder => HasLogsFolder(SelectedProfile);
-    public string LogsTabLabel => $"ЛОГИ {profileLogs.Count}";
+    public LocalizedText LogsTabLabel => L("LogsTabCount", profileLogs.Count);
     public IEnumerable<ProfileLogItem> VisibleLogs
         => profileLogs.Where(log => log.File.Name.Contains(LogSearch.Trim(), StringComparison.OrdinalIgnoreCase));
     public bool HasVisibleLogs => VisibleLogs.Any();
@@ -40,11 +42,11 @@ public partial class MainWindowViewModel
             return count == 0 ? false : count == VisibleLogs.Count() ? true : null;
         }
     }
-    public string DeleteSelectedLogsLabel => $"УДАЛИТЬ ({SelectedLogCount})";
+    public LocalizedText DeleteSelectedLogsLabel => L("DeleteFormat", SelectedLogCount);
 
     public IReadOnlyList<ProfileLogItem> GetSelectedLogs() => VisibleLogs.Where(log => log.IsSelected).ToArray();
-    public string LogsEmptyText => SelectedProfile is null ? "Выберите профиль для просмотра логов"
-        : logsError ?? (profileLogs.Count == 0 ? "Логи игры пока отсутствуют" : "По этому запросу логи не найдены");
+    public LocalizedText LogsEmptyText => SelectedProfile is null ? L("SelectAProfileToViewLogs")
+        : logsError ?? (profileLogs.Count == 0 ? L("NoGameLogsYet") : L("NoLogsMatchYourSearch"));
 
     partial void OnLogSearchChanged(string value)
     {
@@ -96,7 +98,7 @@ public partial class MainWindowViewModel
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
             {
-                logsError = "Не удалось прочитать список логов — " + exception.Message;
+                logsError = L("CouldNotReadTheLogList") + Describe(exception);
             }
         }
 
@@ -131,7 +133,7 @@ public partial class MainWindowViewModel
     {
         if (SelectedProfile is not { } profile)
         {
-            Status = "Выберите профиль";
+            Status = L("SelectAProfile");
             return;
         }
 
@@ -161,12 +163,12 @@ public partial class MainWindowViewModel
         try
         {
             var folder = new ProfileLogs(store.DirectoryPath).GetLogsFolder(profile);
-            if (folder is null) Status = "Папка логов не найдена";
+            if (folder is null) Status = L("LogsFolderNotFound");
             else OpenDirectory(folder);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
-            Status = "Не удалось найти папку логов — " + exception.Message;
+            Status = L("CouldNotFindTheLogsFolder") + Describe(exception);
         }
     }
 
@@ -177,20 +179,20 @@ public partial class MainWindowViewModel
         var targets = logs.Distinct().ToArray();
         if (SelectedProfile is not { } profile || targets.Any(log => !profileLogs.Contains(log)))
         {
-            Status = "Список логов изменился. Выберите файлы заново.";
+            Status = L("LogSelectionChanged");
             return;
         }
 
         var errors = await Task.Run(() =>
         {
             var service = new ProfileLogs(store.DirectoryPath);
-            var failures = new List<string>();
+            var failures = new List<LocalizedText>();
             foreach (var log in targets)
             {
                 try { service.Delete(profile, log.File); }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
                 {
-                    failures.Add($"{log.Name} — {exception.Message}");
+                    failures.Add(Compose($"{log.Name} — {Describe(exception)}"));
                 }
             }
             return failures;
@@ -198,9 +200,9 @@ public partial class MainWindowViewModel
 
         RefreshLogs();
         if (errors.Count == 0)
-            Status = targets.Length == 1 ? $"Лог «{targets[0].Name}» удалён" : $"Удалено файлов логов · {targets.Length}";
+            Status = targets.Length == 1 ? L("LogDeleted", targets[0].Name) : L("LogFilesDeleted", targets.Length);
         else
-            Status = $"Удалено {targets.Length - errors.Count} из {targets.Length} · Не удалось удалить {string.Join(" · ", errors)}";
+            Status = L("DeletedOfCouldNotDelete", targets.Length - errors.Count, targets.Length, Join(" · ", errors));
     }
 
     [RelayCommand]

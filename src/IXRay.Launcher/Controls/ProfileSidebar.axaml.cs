@@ -9,6 +9,8 @@ using Avalonia.Platform;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.ViewModels;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Controls;
 
@@ -31,12 +33,12 @@ public partial class ProfileSidebar : UserControl
     public static FuncValueConverter<GameProfile, bool> HasGameFolder { get; } =
         new(profile => profile is not null && CanLaunch(profile.GameId) && Directory.Exists(profile.GamePath));
 
-    public static FuncValueConverter<GameProfile, string> ProfileStatus { get; } = new(profile =>
+    public static FuncValueConverter<GameProfile, LocalizedText> ProfileStatus { get; } = new(profile =>
     {
         if (profile is null) return "";
-        if (!CanLaunch(profile.GameId)) return "Скоро";
-        if (string.IsNullOrWhiteSpace(profile.GamePath)) return "Укажите папку игры";
-        return Directory.Exists(profile.GamePath) ? "Папка игры найдена" : "Папка игры недоступна";
+        if (!CanLaunch(profile.GameId)) return L("ComingSoon");
+        if (string.IsNullOrWhiteSpace(profile.GamePath)) return L("SelectTheGameFolder");
+        return Directory.Exists(profile.GamePath) ? L("GameFolderFound") : L("GameFolderUnavailable");
     });
 
     public ProfileSidebar() => InitializeComponent();
@@ -66,7 +68,7 @@ public partial class ProfileSidebar : UserControl
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             if (DataContext is MainWindowViewModel viewModel)
-                viewModel.Status = "Не удалось открыть ссылку — " + exception.Message;
+                viewModel.Status = L("CouldNotOpenTheLink") + Describe(exception);
         }
     }
 }

@@ -41,7 +41,7 @@
     </UserControl.Styles>
     <Border Background="#101113" BorderBrush="#232527" BorderThickness="0,0,1,0">
         <Grid RowDefinitions="Auto,*,Auto">
-            <TextBlock Text="{loc:L Path=Profiles.Count, Key=ProfilesOuntUppercase}" FontFamily="Consolas"
+            <TextBlock Text="{loc:L Path=Profiles.Count, Key=ProfileCountHeading}" FontFamily="Consolas"
                        FontSize="11" LetterSpacing="1" Foreground="#8A8F93" Margin="18,20,14,12"/>
             <Panel Grid.Row="1">
                 <ListBox Classes="profileList" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"

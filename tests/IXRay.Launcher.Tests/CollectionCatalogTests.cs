@@ -43,12 +43,12 @@ public sealed class CollectionCatalogTests : IDisposable
         var manual = Path.Combine(root, "profiles", "cop", "addons", "custom"); Directory.CreateDirectory(manual); File.WriteAllText(Path.Combine(manual, "addon.init"), "manual");
         var vm = await ViewModel(); var row = Assert.Single(vm.CatalogBuilds);
         Assert.True(row.CanManage);
-        Assert.Equal("Скачать", row.ActionText);
+        Assert.Equal("Скачать", row.ActionText.Russian);
         await vm.InstallCollectionCommand.ExecuteAsync(row);
         Assert.Empty(Collections.GetInstalled(profile));
         var ready = Assert.Single(vm.CatalogBuilds);
-        Assert.Equal("Установить", ready.ActionText);
-        Assert.Equal("Скачана", ready.InstalledState);
+        Assert.Equal("Установить", ready.ActionText.Russian);
+        Assert.Equal("Скачана", ready.InstalledState.Russian);
         var requestsBeforeInstall = downloads;
         await vm.InstallCollectionCommand.ExecuteAsync(ready);
         Assert.Equal(requestsBeforeInstall, downloads);
@@ -56,10 +56,10 @@ public sealed class CollectionCatalogTests : IDisposable
         Assert.Equal("1.0", installed.Single(a => a.PackageId == "community.a").Version);
         Assert.Equal("manual", installed.Single(a => a.PackageId == "community.extra").Origin);
         Assert.Equal("manual", File.ReadAllText(Path.Combine(manual, "addon.init")));
-        Assert.Contains("Установлена", Assert.Single(vm.CatalogBuilds).InstalledState);
+        Assert.Contains("Установлена", Assert.Single(vm.CatalogBuilds).InstalledState.Russian);
         Assert.False(Assert.Single(vm.CatalogBuilds).CanManage);
         await vm.ManageAddonCommand.ExecuteAsync(vm.CatalogPackages.Single(p => p.PackageId == "community.a"));
-        var restore = Assert.Single(vm.CatalogBuilds); Assert.Equal("Восстановить", restore.ActionText); Assert.True(restore.CanManage);
+        var restore = Assert.Single(vm.CatalogBuilds); Assert.Equal("Восстановить", restore.ActionText.Russian); Assert.True(restore.CanManage);
         await vm.InstallCollectionCommand.ExecuteAsync(restore);
         Assert.True(Assert.Single(Collections.GetInstalled(profile)).IsComplete(Addons.GetInstalled(profile)));
         Assert.Equal(2, downloads);
@@ -71,7 +71,7 @@ public sealed class CollectionCatalogTests : IDisposable
         packages[0].Conflicts.Add("community.extra");
         await Addons.InstallAsync(profile, packages, "community.extra", "r1.3.6"); Addons.SetEnabled(profile, packages, "community.extra", true, "r1.3.6");
         var vm = await ViewModel(); await vm.InstallCollectionCommand.ExecuteAsync(Assert.Single(vm.CatalogBuilds));
-        Assert.Contains("Конфликт", vm.Status); Assert.Single(Addons.GetInstalled(profile)); Assert.Empty(Collections.GetInstalled(profile));
+        Assert.Contains("Конфликт", vm.Status.Russian); Assert.Single(Addons.GetInstalled(profile)); Assert.Empty(Collections.GetInstalled(profile));
         Assert.False(vm.IsAddonBusy); Assert.Equal(1, downloads);
     }
 
@@ -86,7 +86,7 @@ public sealed class CollectionCatalogTests : IDisposable
         vm.SelectedProfile = vm.Profiles.Single(p => p.Id == second.Id); releaseDownload.SetResult(); await operation;
         Assert.Empty(Collections.GetInstalled(profile)); Assert.Empty(Addons.GetInstalled(profile));
         Assert.Empty(Collections.GetInstalled(second)); Assert.Empty(Addons.GetInstalled(second));
-        Assert.Equal("Установить", Assert.Single(vm.CatalogBuilds).ActionText);
+        Assert.Equal("Установить", Assert.Single(vm.CatalogBuilds).ActionText.Russian);
         Assert.True(Assert.Single(vm.CatalogBuilds).CanManage);
     }
 
@@ -97,7 +97,7 @@ public sealed class CollectionCatalogTests : IDisposable
         downloadStarted = new(TaskCreationOptions.RunContinuationsAsynchronously); releaseDownload = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var operation = vm.InstallCollectionCommand.ExecuteAsync(Assert.Single(vm.CatalogBuilds));
         await downloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)); vm.CancelPackageOperationCommand.Execute(null); await operation;
-        Assert.Contains("отмен", vm.Status); Assert.False(vm.IsAddonBusy);
+        Assert.Contains("отмен", vm.Status.Russian); Assert.False(vm.IsAddonBusy);
         Assert.Empty(Addons.GetInstalled(profile)); Assert.Empty(Collections.GetInstalled(profile));
     }
 
@@ -107,7 +107,7 @@ public sealed class CollectionCatalogTests : IDisposable
         var vm = await ViewModel(); await vm.InstallCollectionCommand.ExecuteAsync(Assert.Single(vm.CatalogBuilds));
         await vm.InstallCollectionCommand.ExecuteAsync(Assert.Single(vm.CatalogBuilds));
         builds.Clear(); await vm.RefreshCatalogCommand.ExecuteAsync(null);
-        Assert.Contains("Установлена", Assert.Single(vm.CatalogBuilds).InstalledState);
+        Assert.Contains("Установлена", Assert.Single(vm.CatalogBuilds).InstalledState.Russian);
     }
 
     private byte[] Archive(string contents)

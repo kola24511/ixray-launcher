@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Engine;
 
@@ -16,7 +18,7 @@ public sealed class EngineReleaseService(HttpClient http, string dataDirectory)
     public async Task<EngineReleaseResult> LoadAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<EngineRelease> releases;
-        var source = "GitHub API";
+        LocalizedText source = "GitHub API";
         try
         {
             try
@@ -27,13 +29,13 @@ public sealed class EngineReleaseService(HttpClient http, string dataDirectory)
                 using var response = await http.SendAsync(request, cancellationToken);
                 response.EnsureSuccessStatusCode();
                 releases = Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-                if (releases.Count == 0) throw new InvalidDataException("Нет архивов движка в списке релизов");
+                if (releases.Count == 0) throw L("ReleaseListHasNoEngineArchives").AsException(message => new InvalidDataException(message));
             }
             catch (Exception exception) when (IsSourceFailure(exception, cancellationToken))
             {
                 releases = await ReadWebsiteAsync(cancellationToken);
-                source = "страница релизов GitHub";
-                if (releases.Count == 0) throw new InvalidDataException("На странице релизов нет подходящих движков");
+                source = L("GithubReleasesPage");
+                if (releases.Count == 0) throw L("ReleasesPageHasNoCompatibleEngine").AsException(message => new InvalidDataException(message));
             }
         }
         catch (Exception exception) when (IsSourceFailure(exception, cancellationToken))
@@ -44,13 +46,13 @@ public sealed class EngineReleaseService(HttpClient http, string dataDirectory)
                 var valid = cached.Where(release => release is not null && IsSupportedTag(release.Tag)
                     && Version.TryParse(release.Version, out _)
                     && !string.IsNullOrWhiteSpace(release.GameId) && Uri.IsWellFormedUriString(release.DownloadUrl, UriKind.Absolute)).ToList();
-                if (valid.Count > 0) return new(valid, "Версии движка загружены из кэша");
+                if (valid.Count > 0) return new(valid, L("EngineVersionsLoadedFromCache"));
             }
             catch (Exception cacheException) when (cacheException is IOException or UnauthorizedAccessException or JsonException)
             {
                 // Keep the network error available when the cache cannot be used.
             }
-            return new([], $"Версии движка недоступны — {exception.Message}");
+            return new([], L("EngineVersionsUnavailable", Describe(exception)));
         }
         try
         {
@@ -61,15 +63,15 @@ public sealed class EngineReleaseService(HttpClient http, string dataDirectory)
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return new(releases, $"Версии движка загружены, кэш не сохранён — {exception.Message}");
+            return new(releases, L("EngineVersionsCacheWriteFailed", Describe(exception)));
         }
-        return new(releases, $"Версии движка — {source}");
+        return new(releases, L("EngineVersionsFormat", source));
     }
 
     public static IReadOnlyList<EngineRelease> Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("Ожидался список релизов");
+        if (document.RootElement.ValueKind != JsonValueKind.Array) throw L("ExpectedAListOfReleases").AsException(message => new JsonException(message));
         var releases = new List<EngineRelease>();
         foreach (var release in document.RootElement.EnumerateArray())
         {

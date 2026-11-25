@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Input;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
 public sealed record CatalogConflictLink(string PackageId, string Name);
 
 public sealed record CatalogEntryViewModel(
-    string Name, string Version, string Subtitle, string Category, string Compatibility, string Details)
+    string Name, string Version, LocalizedText Subtitle, LocalizedText Category, LocalizedText Compatibility, LocalizedText Details)
 {
     public string PackageId { get; init; } = "";
     public string ProfileId { get; init; } = "";
@@ -18,22 +20,24 @@ public sealed record CatalogEntryViewModel(
     public bool ShowActions => IsPackage || IsCollection;
     public bool IsVerified { get; init; }
     public bool IsAddonInstalled { get; init; }
+    public LocalizedText VersionLabel => Version;
+    public LocalizedText OpenAddonFolderText => L("OpenFolder");
     public bool IsAddonEnabled { get; init; }
     public bool HasAddonUpdate { get; init; }
     public bool IsAddonUnsupported { get; init; }
     public bool ShowPrimaryAction => ShowActions && !IsAddonInstalled;
-    public string Dependencies { get; init; } = "—";
-    public string Conflicts { get; init; } = "—";
+    public LocalizedText Dependencies { get; init; } = "—";
+    public LocalizedText Conflicts { get; init; } = "—";
     public IReadOnlyList<CatalogConflictLink> ActiveConflicts { get; init; } = [];
     public bool HasActiveConflict => ActiveConflicts.Count > 0;
-    public string ActiveConflictMessage => HasActiveConflict
-        ? "Конфликт с включёнными аддонами — " + string.Join(", ", ActiveConflicts.Select(addon => addon.Name))
+    public LocalizedText ActiveConflictMessage => HasActiveConflict
+        ? L("ConflictWithEnabledAddOns") + string.Join(", ", ActiveConflicts.Select(addon => addon.Name))
         : "";
-    public bool HasDetailsText => !string.IsNullOrWhiteSpace(Details);
-    public string DetailsTitle => IsPackage ? "ДЕТАЛИ АДДОНА" : "ДЕТАЛИ СБОРКИ";
-    public string DetailsTextLabel => IsPackage ? "ИСТОЧНИКИ" : "СОСТАВ СБОРКИ";
-    public string InstalledState { get; init; } = "";
-    public string ActionText { get; init; } = "Скачать";
+    public bool HasDetailsText => Details.HasText;
+    public LocalizedText DetailsTitle => IsPackage ? L("AddOnDetails") : L("BuildDetails");
+    public LocalizedText DetailsTextLabel => IsPackage ? L("Sources") : L("BuildContents");
+    public LocalizedText InstalledState { get; init; } = "";
+    public LocalizedText ActionText { get; init; } = L("Download");
     public bool CanManage { get; init; }
     public bool CanRemove { get; init; }
     public bool ShowRemove { get; init; }

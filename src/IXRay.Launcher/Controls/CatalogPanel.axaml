@@ -156,11 +156,11 @@
             <Grid ColumnDefinitions="Auto,*">
                 <StackPanel Orientation="Horizontal">
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsPackagesTab}"
-                            Content="{loc:L Path=PackagesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Аддоны"/>
+                            Content="{loc:L Path=PackagesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="addons"/>
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsSavesTab}"
-                            Content="{loc:L Path=SavesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Сохранения"/>
+                            Content="{loc:L Path=SavesTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="saves"/>
                     <Button Classes="catalogButton catalogTab" Classes.current="{Binding IsLogsTab}"
-                            Content="{loc:L Path=LogsTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="Логи"/>
+                            Content="{loc:L Path=LogsTabLabel}" Command="{Binding SelectTabCommand}" CommandParameter="logs"/>
                 </StackPanel>
                 <Grid Grid.Column="1" ColumnDefinitions="*,Auto,34" ColumnSpacing="8" Margin="12,0,0,0"
                       IsVisible="{Binding IsCatalogTab}">
@@ -234,7 +234,7 @@
                                                FontFamily="Consolas" FontSize="11" Foreground="#939BA3" VerticalAlignment="Center"/>
                                     <Button Grid.Column="2" Classes="catalogButton importButton" Content="{loc:L Key=LoadUppercase}"
                                             HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                                            AutomationProperties.Name="{loc:L Path=Name, Key=LoadSaveOunt}"
+                                            AutomationProperties.Name="{loc:L Path=Name, Key=LoadSaveByName}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).LaunchProfileCommand}"
                                             CommandParameter="{Binding}"/>
                                 </Grid>
@@ -273,7 +273,7 @@
                                     <CheckBox Classes="logSelect" IsChecked="{Binding IsSelected, Mode=OneWay}"
                                               Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).ToggleLogSelectionCommand}"
                                               CommandParameter="{Binding}"
-                                              AutomationProperties.Name="{loc:L Path=Name, Key=SelectLogOunt}"/>
+                                              AutomationProperties.Name="{loc:L Path=Name, Key=SelectLogByName}"/>
                                     <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"
                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.FullPath}"/>
@@ -346,14 +346,14 @@
                             <Panel>
                                 <Grid Margin="20,0" ColumnDefinitions="*,88,Auto,106" ColumnSpacing="10" IsEnabled="{Binding !HasActiveConflict}">
                                     <Button Classes="entryDetails" ToolTip.Tip="{loc:L Key=Details}"
-                                            AutomationProperties.Name="{loc:L Path=Name, Key=DetailsOunt}"
+                                            AutomationProperties.Name="{loc:L Path=Name, Key=ShowDetailsFor}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenCatalogDetailsCommand}"
                                             CommandParameter="{Binding}">
                                         <StackPanel Spacing="4" VerticalAlignment="Center">
                                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" HorizontalAlignment="Left">
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"
                                                            VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                                                <TextBlock Grid.Column="1" Text="{loc:L Path=Version}" Foreground="#A6ADB4" FontFamily="Consolas"
+                                                <TextBlock Grid.Column="1" Text="{loc:L Path=VersionLabel}" Foreground="#A6ADB4" FontFamily="Consolas"
                                                            FontSize="11" VerticalAlignment="Center"/>
                                                 <Border Grid.Column="2" IsVisible="{Binding IsVerified}" BorderBrush="#835B25" BorderThickness="1"
                                                         Padding="4,0" VerticalAlignment="Center">
@@ -389,7 +389,7 @@
                                 </Grid>
                                 <Panel IsVisible="{Binding HasActiveConflict}">
                                     <Button Classes="conflictOverlay"
-                                            AutomationProperties.Name="{loc:L Path=Name, Key=DetailsOunt}"
+                                            AutomationProperties.Name="{loc:L Path=Name, Key=ShowDetailsFor}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenCatalogDetailsCommand}"
                                             CommandParameter="{Binding}"/>
                                     <WrapPanel Margin="20,8" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
@@ -399,7 +399,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:CatalogConflictLink">
                                                     <Button Classes="conflictLink" ToolTip.Tip="{Binding Name}"
-                                                            AutomationProperties.Name="{loc:L Path=Name, Key=OpenDetailsOunt}"
+                                                            AutomationProperties.Name="{loc:L Path=Name, Key=OpenDetailsFor}"
                                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenConflictingAddonCommand}"
                                                             CommandParameter="{Binding PackageId}">
                                                         <TextBlock Text="{Binding Name}" TextDecorations="Underline" FontSize="13"
@@ -473,7 +473,7 @@
                                         <TextBlock Text="{loc:L Key=Author}" Classes="detailsLabel"/>
                                         <TextBlock Grid.Column="1" Text="{loc:L Path=Subtitle}" FontSize="12" TextWrapping="Wrap"/>
                                         <TextBlock Grid.Row="1" Text="{loc:L Key=Category}" Classes="detailsLabel"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Category, TargetNullValue=—}" FontSize="12" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{loc:L Path=Category}" FontSize="12" TextWrapping="Wrap"/>
                                         <TextBlock Grid.Row="2" Text="{loc:L Key=Dependencies}" Classes="detailsLabel"/>
                                         <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{loc:L Path=Dependencies}" FontSize="12" TextWrapping="Wrap"/>
                                         <TextBlock Grid.Row="3" Text="{loc:L Key=Conflicts}" Classes="detailsLabel"/>
@@ -489,7 +489,7 @@
 
                             <Border Grid.Row="2" BorderBrush="#232527" BorderThickness="0,1,0,0" Padding="14,10">
                                 <StackPanel Spacing="8">
-                                    <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Key=OpenFolder}"
+                                    <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Path=OpenAddonFolderText}"
                                             IsVisible="{Binding IsAddonInstalled}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenAddonFolderCommand}"/>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

@@ -14,13 +14,13 @@ public sealed class DeveloperModeTests : IDisposable
         var store = new ProfileStore(root);
         var viewModel = new MainWindowViewModel(store);
         Assert.False(viewModel.DeveloperMode);
-        viewModel.SelectSettingsSectionCommand.Execute("Движки");
+        viewModel.SelectSettingsSectionCommand.Execute("engines");
         Assert.True(viewModel.IsGeneralSettings);
 
         viewModel.DeveloperMode = true;
         var restarted = new MainWindowViewModel(store);
         Assert.True(restarted.DeveloperMode);
-        restarted.SelectSettingsSectionCommand.Execute("Движки");
+        restarted.SelectSettingsSectionCommand.Execute("engines");
         Assert.True(restarted.IsBuildSettings);
         restarted.SelectSettingsSectionCommand.Execute("GitHub Actions");
         Assert.True(restarted.IsBuildSettings);
@@ -45,7 +45,7 @@ public sealed class DeveloperModeTests : IDisposable
         viewModel.OpenProfileSettingsCommand.Execute(null);
         Assert.Contains(viewModel.EngineChoices, choice => choice.Id == "local:assigned");
         Assert.Contains(viewModel.EngineChoices, choice => choice.Id == "local:other");
-        Assert.Contains("d1.4", viewModel.ActiveEngineLabel);
+        Assert.Contains("d1.4", viewModel.ActiveEngineLabel.Russian);
 
         viewModel.ProfileName = "Renamed";
         viewModel.SaveProfileCommand.Execute(null);

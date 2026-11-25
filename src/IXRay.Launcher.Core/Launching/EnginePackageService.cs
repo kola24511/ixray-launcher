@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using IXRay.Launcher.Core.Engine;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -46,10 +48,10 @@ public sealed class EnginePackageService(HttpClient http, string dataDirectory)
         Directory.CreateDirectory(staging);
         try
         {
-            progress?.Report(new("Распаковка " + release.Tag));
+            progress?.Report(new(L("Extracting") + release.Tag));
             await ExtractAsync(download, staging, cancellationToken);
             if (!HasEngineFiles(staging))
-                throw new InvalidDataException("Архив движка должен содержать bin/xrEngine.exe, fsgame.ltx и gamedata");
+                throw L("InvalidEngineArchiveContents").AsException(message => new InvalidDataException(message));
             await File.WriteAllTextAsync(Path.Combine(staging, ".source.json"), source, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             files.PublishDirectory(staging, package);
@@ -66,7 +68,7 @@ public sealed class EnginePackageService(HttpClient http, string dataDirectory)
     private string GetPackageDirectory(EngineRelease release)
     {
         if (!Regex.IsMatch(release.Tag, @"^r\d+\.\d+(?:\.\d+)?$") || !Regex.IsMatch(release.GameId, @"^[a-z0-9_-]+$"))
-            throw new InvalidDataException("Некорректный идентификатор релиза");
+            throw L("InvalidReleaseId").AsException(message => new InvalidDataException(message));
         var package = Path.Combine(dataDirectory, "engines", release.Tag + "-" + release.GameId);
         files.RequireOwned(package);
         return package;
@@ -141,9 +143,9 @@ public sealed class EnginePackageService(HttpClient http, string dataDirectory)
             cancellationToken.ThrowIfCancellationRequested();
             var name = entry.FullName.Replace('\\', '/');
             if (name.StartsWith('/') || name.Contains(':') || ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
-                throw new InvalidDataException("Недопустимый путь в архиве движка");
+                throw L("InvalidPathInTheEngineArchive").AsException(message => new InvalidDataException(message));
             var target = Path.GetFullPath(Path.Combine(destination, name));
-            if (!ManagedFiles.IsWithin(target, destination)) throw new InvalidDataException("Файл архива выходит за каталог распаковки");
+            if (!ManagedFiles.IsWithin(target, destination)) throw L("ArchiveEntryOutsideDestination").AsException(message => new InvalidDataException(message));
             if (name.EndsWith('/')) { Directory.CreateDirectory(target); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             await using var input = entry.Open();

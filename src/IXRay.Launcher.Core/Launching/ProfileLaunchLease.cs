@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
 using IXRay.Launcher.Core.Collections;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -18,19 +20,19 @@ public sealed class ProfileLaunchLease : IDisposable
         Directory.CreateDirectory(profileDirectory);
         FileStream stream;
         try { stream = new FileStream(Path.Combine(profileDirectory, "launch.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
-        catch (IOException exception) { throw new IOException("Этот профиль уже готовится или запущен в другом окне лаунчера", exception); }
+        catch (IOException exception) { throw L("ProfileInUseByAnotherLauncher").AsException(message => new IOException(message, exception)); }
         var marker = Path.Combine(profileDirectory, "running.json");
         try
         {
             if (File.Exists(marker))
             {
                 var running = JsonSerializer.Deserialize<RunningGame>(File.ReadAllText(marker))
-                    ?? throw new InvalidDataException("Пустая запись запущенной игры");
+                    ?? throw L("EmptyRunningGameRecord").AsException(message => new InvalidDataException(message));
                 try
                 {
                     using var process = Process.GetProcessById(running.ProcessId);
                     if (!process.HasExited && process.StartTime.ToUniversalTime().Ticks == running.StartTimeUtcTicks)
-                        throw new IOException("Игра этого профиля уже запущена. Сначала закройте её.");
+                        throw L("ProfileGameAlreadyRunning").AsException(message => new IOException(message));
                 }
                 catch (ArgumentException) { }
                 catch (InvalidOperationException) { }

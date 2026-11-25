@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -15,7 +17,7 @@ public sealed partial class ProfileSaves(string dataDirectory)
 
     public IReadOnlyList<ProfileSaveFile> List(GameProfile profile)
     {
-        if (profile.GameId != "cop") return [];
+        if (!ProfileEnvironmentService.SupportsGame(profile.GameId)) return [];
 
         var directory = GetDirectory(profile);
         files.RequireOwned(Path.Combine(directory, ".check"));
@@ -34,16 +36,16 @@ public sealed partial class ProfileSaves(string dataDirectory)
     private FileInfo GetProfileSaveFile(GameProfile profile, ProfileSaveFile save)
     {
         var file = new FileInfo(save.FullPath);
-        if (profile.GameId != "cop"
+        if (!ProfileEnvironmentService.SupportsGame(profile.GameId)
             || !string.Equals(file.DirectoryName, Path.GetFullPath(GetDirectory(profile)), StringComparison.OrdinalIgnoreCase)
             || !string.Equals(file.Extension, Extension, StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Сохранение находится вне папки активного профиля или имеет неподдерживаемый формат");
+            throw L("InvalidProfileSave").AsException(message => new IOException(message));
 
         files.RequireOwned(file.FullName);
         if (!File.Exists(file.FullName))
-            throw new FileNotFoundException("Файл сохранения больше не существует", file.FullName);
+            throw L("TheSaveFileNoLongerExists").AsException(message => new FileNotFoundException(message, file.FullName));
         if (!IsSaveFile(file))
-            throw new IOException("Сохранение должно быть файлом внутри папки профиля");
+            throw L("SaveNotInProfile").AsException(message => new IOException(message));
 
         return file;
     }
@@ -58,7 +60,7 @@ public sealed partial class ProfileSaves(string dataDirectory)
         // IX-Ray scans its raw command line and ends the server argument at the first closing parenthesis.
         if (string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl) || name.Contains(')')
             || EngineOption().IsMatch(name))
-            throw new InvalidDataException("Имя сохранения нельзя передать движку. Переименуйте его в игре.");
+            throw L("InvalidSaveName").AsException(message => new InvalidDataException(message));
 
         return $"server({name}/single/alife/load)";
     }

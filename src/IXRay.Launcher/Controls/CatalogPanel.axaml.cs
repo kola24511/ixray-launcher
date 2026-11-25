@@ -15,6 +15,8 @@ using IXRay.Launcher.Core.Packages;
 using IXRay.Launcher.Localization;
 using IXRay.Launcher.ViewModels;
 using IXRay.Launcher.Views;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Controls;
 
@@ -70,18 +72,18 @@ public partial class CatalogPanel : UserControl
             var file = await window.StorageProvider.TryGetFileFromPathAsync(log.File.FullPath);
             if (file is null)
             {
-                viewModel.Status = "Файл лога не найден · " + log.Name;
+                viewModel.Status = L("LogFileNotFound", log.Name);
                 return;
             }
 
             await clipboard.SetFilesAsync([file]);
             await clipboard.FlushAsync();
-            viewModel.Status = $"Файл «{log.Name}» скопирован · вставьте его через Ctrl+V";
+            viewModel.Status = L("FileCopiedPasteItWithCtrlV", log.Name);
         }
         catch (System.Exception exception) when (exception is IOException or System.UnauthorizedAccessException
             or System.Runtime.InteropServices.ExternalException)
         {
-            viewModel.Status = "Не удалось скопировать файл лога — " + exception.Message;
+            viewModel.Status = L("CouldNotCopyTheLogFile") + Describe(exception);
         }
     }
 
@@ -91,8 +93,8 @@ public partial class CatalogPanel : UserControl
             || DataContext is not MainWindowViewModel { CanImportAddon: true } viewModel) return;
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = UiLanguage.Current.Translate("Выберите архив аддона"),
-            FileTypeFilter = [new(UiLanguage.Current.Translate("Архивы ZIP и 7z")) { Patterns = ["*.zip", "*.7z"] }]
+            Title = UiLanguage.Current.Render(L("ChooseAnAddOnArchive")),
+            FileTypeFilter = [new(UiLanguage.Current.Render(L("ZipAnd7zArchives"))) { Patterns = ["*.zip", "*.7z"] }]
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
             await viewModel.ImportAddonCommand.ExecuteAsync(path);
@@ -102,7 +104,7 @@ public partial class CatalogPanel : UserControl
     {
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { CanPickFolder: true } storage
             || DataContext is not MainWindowViewModel { CanImportAddon: true } viewModel) return;
-        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = UiLanguage.Current.Translate("Выберите папку аддона") });
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = UiLanguage.Current.Render(L("ChooseAnAddOnFolder")) });
         if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path)
             await viewModel.ImportAddonCommand.ExecuteAsync(path);
     }
@@ -147,10 +149,10 @@ public partial class CatalogPanel : UserControl
             if (!viewModel.CanInspectDroppedImport || !viewModel.IsPackagesTab) return;
             if (preview.EngineDirectory is null && preview.Addons.Count == 0)
             {
-                viewModel.Status = "Тип импорта не определён. Для старого аддона используйте «Выбрать файл» или «Выбрать папку».";
+                viewModel.Status = L("UnknownImportContent");
                 return;
             }
-            var profileName = profileId == viewModel.SelectedProfile?.Id ? selectedProfile?.Name : null;
+            var profileName = selectedProfile is not null && profileId == viewModel.SelectedProfile?.Id ? UiLanguage.ProfileName(selectedProfile).For(viewModel.IsEnglish) : null;
             var dialog = new SmartImportDialog(path, preview, profileName, selectedProfile?.GameId, viewModel.DeveloperMode);
             var choice = await dialog.ShowDialog<SmartImportChoice?>(owner);
             if (choice is null || !viewModel.CanInspectDroppedImport) return;
@@ -163,7 +165,7 @@ public partial class CatalogPanel : UserControl
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
                                           or ArgumentException or NotSupportedException or SharpCompressException)
         {
-            viewModel.Status = $"Не удалось прочитать содержимое импорта — {exception.Message}";
+            viewModel.Status = L("CouldNotReadTheImportContents", Describe(exception));
         }
         finally { inspectingImport = false; }
     }

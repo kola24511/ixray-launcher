@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -8,6 +7,8 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core.Launching;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
@@ -17,16 +18,15 @@ public sealed partial class ProfileLogItem(ProfileLogFile file) : ObservableObje
 
     public ProfileLogFile File { get; } = file;
     public string Name => File.Name;
-    public string Size => FormatSize(File.SizeBytes);
-    public string Description => $"изменён {File.ModifiedLocal:yyyy-MM-dd HH:mm}";
+    public LocalizedText Size => FormatSize(File.SizeBytes);
+    public LocalizedText Description => L("Modified", File.ModifiedLocal);
 
-    internal static string FormatSize(long bytes)
+    internal static LocalizedText FormatSize(long bytes)
     {
-        if (bytes < 1024) return $"{bytes} Б";
-        var culture = CultureInfo.GetCultureInfo("ru-RU");
+        if (bytes < 1024) return L("Bytes", bytes);
         return bytes < 1024L * 1024
-            ? (bytes / 1024d).ToString("0.#", culture) + " КБ"
-            : (bytes / (1024d * 1024)).ToString("0.#", culture) + " МБ";
+            ? L("LogKilobytes", bytes / 1024d)
+            : L("LogMegabytes", bytes / (1024d * 1024));
     }
 }
 
@@ -36,28 +36,28 @@ public sealed partial class LogViewerViewModel(ProfileLogItem log) : ObservableO
 
     [ObservableProperty] private bool autoScroll = true;
     [ObservableProperty] private bool isReading;
-    [ObservableProperty] private string error = "";
+    [ObservableProperty] private LocalizedText error = "";
     [ObservableProperty] private LogSeverity? severity;
     [ObservableProperty] private IReadOnlyList<ProfileLogLine> visibleLines = [];
 
     public ProfileLogItem Log { get; } = log;
-    public string AllLabel => $"ВСЕ {document?.Lines.Count ?? 0}";
-    public string ErrorLabel => $"ОШИБКИ {Count(LogSeverity.Error)}";
-    public string WarningLabel => $"ПРЕДУПР. {Count(LogSeverity.Warning)}";
-    public string InfoLabel => $"ИНФО {Count(LogSeverity.Info)}";
+    public LocalizedText AllLabel => L("All", document?.Lines.Count ?? 0);
+    public LocalizedText ErrorLabel => L("Errors", Count(LogSeverity.Error));
+    public LocalizedText WarningLabel => L("Warnings", Count(LogSeverity.Warning));
+    public LocalizedText InfoLabel => L("Info", Count(LogSeverity.Info));
     public bool IsAllSelected => Severity is null;
     public bool IsErrorSelected => Severity == LogSeverity.Error;
     public bool IsWarningSelected => Severity == LogSeverity.Warning;
     public bool IsInfoSelected => Severity == LogSeverity.Info;
-    public string ViewerStatus
+    public LocalizedText ViewerStatus
     {
         get
         {
             if (document is null) return "";
             var size = ProfileLogItem.FormatSize(document.SizeBytes);
             return VisibleLines.Count == document.TotalLines
-                ? $"{document.TotalLines} строк · {size}"
-                : $"{VisibleLines.Count} из {document.TotalLines} строк · {size}";
+                ? L("TotalLogLineCount", document.TotalLines, size)
+                : L("FilteredLogLineCount", VisibleLines.Count, document.TotalLines, size);
         }
     }
 
@@ -83,7 +83,7 @@ public sealed partial class LogViewerViewModel(ProfileLogItem log) : ObservableO
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Error = "Не удалось прочитать лог — " + exception.Message;
+            Error = L("CouldNotReadTheLog") + Describe(exception);
         }
         finally { IsReading = false; }
     }

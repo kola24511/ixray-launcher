@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using IXRay.Launcher.Core.Packages;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
@@ -19,7 +21,7 @@ public sealed class LocalBuildImportService(string dataDirectory)
         if (!isFolder)
         {
             if (Path.GetExtension(source).ToLowerInvariant() is not (".zip" or ".7z"))
-                throw new InvalidDataException("Выберите ZIP, 7z или папку сборки");
+                throw L("ChooseAZipOr7zArchiveOrABuildFolder").AsException(message => new InvalidDataException(message));
 
             root = GetImportDirectory(id);
             files.RequireOwned(root);
@@ -30,7 +32,7 @@ public sealed class LocalBuildImportService(string dataDirectory)
         {
             if (!isFolder)
             {
-                progress?.Report(new($"Распаковка сборки · {name}"));
+                progress?.Report(new(L("ExtractingBuild", name)));
                 if (source.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
                     await AddonCacheService.ExtractSevenZipAsync(source, root, name, progress, cancellationToken);
                 else
@@ -47,7 +49,7 @@ public sealed class LocalBuildImportService(string dataDirectory)
             if (engineDirectory is not null && (FindUniversalBinaries(root) is null
                 || !LocalEngineBuild.SupportedGameIds.Any(game => FindConfig(root, game) is { } config
                     && Path.GetFileName(config).StartsWith("fsgame", StringComparison.OrdinalIgnoreCase))))
-                throw new InvalidDataException("Содержимое изменилось. Откройте импорт заново.");
+                throw L("TheContentsChangedReopenTheImport").AsException(message => new InvalidDataException(message));
             var version = Regex.Match(name, @"\d+\.\d+(?:\.\d+){0,2}").Value;
             var build = new LocalEngineBuild
             {
@@ -116,7 +118,7 @@ public sealed class LocalBuildImportService(string dataDirectory)
         try { files.DeleteTree(GetImportDirectory(id)); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            System.Diagnostics.Trace.TraceWarning($"Не удалось удалить временные файлы сборки {id}: {exception.Message}");
+            System.Diagnostics.Trace.TraceWarning(L("CouldNotDeleteTemporaryFilesForBuild", id, Describe(exception)).ToString());
         }
     }
 }

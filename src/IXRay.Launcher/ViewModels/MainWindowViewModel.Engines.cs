@@ -7,34 +7,37 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Engine;
+using IXRay.Launcher.Core.Localization;
+using IXRay.Launcher.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
-public sealed record EngineChoice(string Id, string Label, bool IsCurrent = false);
+public sealed record EngineChoice(string Id, LocalizedText Label, bool IsCurrent = false);
 
-public sealed record EngineVersionGroup(string Title, IReadOnlyList<EngineChoice> Choices, bool InitiallyExpanded)
+public sealed record EngineVersionGroup(LocalizedText Title, IReadOnlyList<EngineChoice> Choices, bool InitiallyExpanded)
 {
     public bool IsCurrent => Choices.Any(choice => choice.IsCurrent);
 }
 
 public partial class MainWindowViewModel
 {
-    private static readonly EngineChoice NoEngineChoice = new("none", "Движок не выбран");
+    private static readonly EngineChoice NoEngineChoice = new("none", L("NoEngineSelected"));
     private IReadOnlyList<EngineRelease> engineReleases = [];
     private bool rebuildingEngineChoices;
     public ObservableCollection<EngineChoice> EngineChoices { get; } = [];
     public bool HasProfileEngineChoices => EngineChoices.Any(choice => choice.Id != "auto");
-    public string ProfileEngineEmptyText => RequiresLocalProfileBuild ? "Добавьте сборку в разделе «Движки»"
-        : IsCatalogLoading ? "Загрузка релизов…"
-        : "Нет подходящих релизов";
+    public LocalizedText ProfileEngineEmptyText => RequiresLocalProfileBuild ? L("AddABuildInTheEnginesSection")
+        : IsCatalogLoading ? L("LoadingReleases")
+        : L("NoCompatibleReleases");
     [ObservableProperty] private string selectedEngineChoice = "auto";
-    [ObservableProperty] private string engineStatus = "Загрузка версий движка…";
-    public string ActiveEngineLabel => SelectedProfile is null ? ""
+    [ObservableProperty] private LocalizedText engineStatus = L("LoadingEngineVersions");
+    public LocalizedText ActiveEngineLabel => SelectedProfile is null ? ""
         : SelectedProfile.ActionsEngine is { } build ? build.DisplayName
         : GetEngineVersion(SelectedProfile) is { Length: > 0 } version
-        ? $"Движок · {version}"
+        ? L("EngineWithVersion", version)
         : SelectedProfile.EngineVersionPreference == NoEngineChoice.Id ? NoEngineChoice.Label
-        : "Для этой игры пока нет подходящего релиза движка";
+        : L("NoCompatibleEngineReleaseForThisGame");
 
     public IReadOnlyList<EngineChoice> QuickEngineVersions
     {
@@ -65,7 +68,7 @@ public partial class MainWindowViewModel
             var choices = QuickEngineVersions.Where(choice => choice.Id is not ("auto" or "none")).ToArray();
             var hasCurrent = choices.Any(choice => choice.IsCurrent);
             return choices.GroupBy(choice => choice.Id.StartsWith("local:", StringComparison.Ordinal)
-                    ? "Локальные сборки" : Version.Parse(choice.Id[1..]).ToString(2))
+                    ? L("LocalBuildsLabel") : Version.Parse(choice.Id[1..]).ToString(2))
                 .Select((group, index) => new EngineVersionGroup(group.Key, group.ToArray(),
                     group.Any(choice => choice.IsCurrent) || (!hasCurrent && index == 0)))
                 .ToArray();
@@ -73,10 +76,10 @@ public partial class MainWindowViewModel
     }
 
     public bool HasQuickEngineVersions => QuickEngineVersions.Count > 0;
-    public string QuickEngineVersionsEmptyText => SelectedProfile is null ? "Выберите профиль"
-        : IsActionsProfile ? "За этим профилем закреплена сохранённая сборка."
-        : IsCatalogLoading ? "Загрузка релизов…"
-        : "Для этой игры нет доступных версий движка.";
+    public LocalizedText QuickEngineVersionsEmptyText => SelectedProfile is null ? L("SelectAProfile")
+        : IsActionsProfile ? L("ThisProfileIsTiedToASavedBuild")
+        : IsCatalogLoading ? L("LoadingReleases")
+        : L("NoEngineVersionsForGame");
 
     public bool CanChangeProfileEngine => !loadFailed && SelectedProfile is { ActionsEngine: null }
         && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsCatalogLoading;
@@ -97,11 +100,11 @@ public partial class MainWindowViewModel
             store.Save(Profiles.Select(item => item == profile ? updated : item));
             Profiles[index] = updated;
             SelectedProfile = updated;
-            Status = $"Движок профиля «{updated.Name}» · {choice.Label}";
+            Status = L("ProfileEngineChanged", UiLanguage.ProfileName(updated), choice.Label);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status = $"Не удалось сохранить версию движка — {exception.Message}";
+            Status = L("CouldNotSaveTheEngineVersion", Describe(exception));
         }
     }
 
@@ -114,8 +117,8 @@ public partial class MainWindowViewModel
         return
         [
             new("auto", releases.Length == 0
-                ? "Без релиза"
-                : $"Автоматически · {releases[0].Tag}"),
+                ? L("NoRelease")
+                : L("AutomaticEngineVersion", releases[0].Tag)),
             .. releases.Select(release => new EngineChoice(release.Tag, release.Tag))
         ];
     }
@@ -158,7 +161,7 @@ public partial class MainWindowViewModel
             if (!EngineChoices.Any(choice => choice.Id == selection))
             {
                 if (RequiresLocalProfileBuild) selection = fallback;
-                else EngineChoices.Add(new(selection, $"{selection} — недоступна для выбранной игры"));
+                else EngineChoices.Add(new(selection, L("UnavailableForTheSelectedGame", selection)));
             }
             SelectedEngineChoice = selection;
             ProfileBuildId = selection.StartsWith("local:", StringComparison.Ordinal) ? selection[6..] : "";
@@ -181,7 +184,7 @@ public partial class MainWindowViewModel
     }
 
     private static EngineChoice GetLocalEngineChoice(LocalEngineBuild build, bool isCurrent = false)
-        => new("local:" + build.Id, $"Локальная · {build.Name} · {build.Version}", isCurrent);
+        => new("local:" + build.Id, L("Local", build.Name, build.Version), isCurrent);
 
     private LocalEngineBuild? FindLocalEngine(GameProfile profile)
         => Builds.FirstOrDefault(build => build.Id == profile.BuildId && build.GetGameFiles(profile.GameId) is not null);

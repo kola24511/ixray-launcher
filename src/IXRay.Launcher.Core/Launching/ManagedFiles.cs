@@ -1,3 +1,6 @@
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
+
 namespace IXRay.Launcher.Core.Launching;
 
 internal sealed class ManagedFiles
@@ -9,11 +12,11 @@ internal sealed class ManagedFiles
     {
         var full = Path.GetFullPath(path);
         if (!IsWithin(full, root) || string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Операция вышла за каталог данных лаунчера");
+            throw L("PathOutsideLauncherData").AsException(message => new IOException(message));
         for (var parent = Directory.GetParent(full); parent is not null; parent = parent.Parent)
         {
             if (parent.Exists && parent.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                throw new IOException($"Рабочий каталог проходит через ссылку: {parent.FullName}");
+                throw L("TheWorkingPathPassesThroughALink", parent.FullName).AsException(message => new IOException(message));
             if (string.Equals(parent.FullName, root, StringComparison.OrdinalIgnoreCase)) break;
         }
     }
@@ -43,14 +46,14 @@ internal sealed class ManagedFiles
     public async Task CopyTreeAsync(string source, string destination, CancellationToken cancellationToken)
     {
         RequireOwned(destination);
-        if (IsWithin(destination, source)) throw new IOException("Источник включает рабочую папку назначения");
+        if (IsWithin(destination, source)) throw L("SourceContainsDestination").AsException(message => new IOException(message));
         Directory.CreateDirectory(destination);
         foreach (var entry in Directory.EnumerateFileSystemEntries(source))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var attributes = File.GetAttributes(entry);
             if (attributes.HasFlag(FileAttributes.ReparsePoint))
-                throw new IOException($"В копируемой папке найдена вложенная ссылка: {entry}");
+                throw L("SourceFolderContainsLink", entry).AsException(message => new IOException(message));
             var target = Path.Combine(destination, Path.GetFileName(entry));
             if (attributes.HasFlag(FileAttributes.Directory)) await CopyTreeAsync(entry, target, cancellationToken);
             else await CopyFileAsync(entry, target, cancellationToken);

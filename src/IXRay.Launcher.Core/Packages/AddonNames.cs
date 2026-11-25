@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Models;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Packages;
 
@@ -14,25 +16,25 @@ internal static class AddonNames
         if (string.IsNullOrWhiteSpace(value) || value is "." or ".." || value.Length > 150
             || value.EndsWith('.') || value.EndsWith(' ') || value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
             || value.Any(char.IsControl) || Regex.IsMatch(value, @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(?: *\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            throw new IOException("Недопустимое имя файла или папки аддона: " + value);
+            throw (L("InvalidAddOnFileOrFolderName") + value).AsException(message => new IOException(message));
         return value;
     }
 
     public static string SevenZipEntryPath(string destination, string? name, bool isDirectory)
     {
-        if (name is null) throw new IOException("Недопустимая запись в архиве аддона");
+        if (name is null) throw L("InvalidAddOnArchiveEntry").AsException(message => new IOException(message));
         var relative = name.Replace('\\', '/');
         if (isDirectory) relative = relative.TrimEnd('/');
         foreach (var segment in relative.Split('/'))
         {
             if (segment.IndexOfAny([':', '<', '>', '"', '|', '?', '*']) >= 0)
-                throw new IOException("Недопустимое имя файла или папки аддона: " + segment);
+                throw (L("InvalidAddOnFileOrFolderName") + segment).AsException(message => new IOException(message));
             RequireSegment(segment);
         }
 
         var target = Path.GetFullPath(Path.Combine(destination, relative));
         if (!ManagedFiles.IsWithin(target, destination))
-            throw new IOException("Файл архива выходит за каталог распаковки");
+            throw L("ArchiveEntryOutsideDestination").AsException(message => new IOException(message));
         return target;
     }
 

@@ -14,7 +14,7 @@ public sealed class ProfileSettingsTests : IDisposable
         var (viewModel, store) = CreateProfiles();
         var active = viewModel.SelectedProfile;
         viewModel.OpenSettingsCommand.Execute(null);
-        viewModel.SelectSettingsSectionCommand.Execute("Профили");
+        viewModel.SelectSettingsSectionCommand.Execute("profiles");
         Assert.False(viewModel.IsProfileEditorOpen);
 
         viewModel.EditProfileCommand.Execute(viewModel.Profiles[1]);
@@ -49,7 +49,7 @@ public sealed class ProfileSettingsTests : IDisposable
         viewModel.ProfileName = "Мой профиль";
         viewModel.SaveProfileCommand.Execute(null);
         Assert.True(viewModel.IsProfileEditorOpen);
-        Assert.Contains("локальную сборку", viewModel.ProfileEditorError);
+        Assert.Contains("локальную сборку", viewModel.ProfileEditorError.Russian);
         Assert.DoesNotContain(viewModel.EngineChoices, choice => choice.Id == "auto");
 
         viewModel.SelectedEngineChoice = "local:beta";
@@ -78,7 +78,7 @@ public sealed class ProfileSettingsTests : IDisposable
         Assert.False(viewModel.IsLocalBuildImportOpen);
 
         viewModel.DeveloperMode = true;
-        viewModel.SelectSettingsSectionCommand.Execute("Движки");
+        viewModel.SelectSettingsSectionCommand.Execute("engines");
         viewModel.OpenLocalBuildImportCommand.Execute(null);
         Assert.True(viewModel.IsLocalBuildImportOpen);
         await viewModel.ImportLocalBuildCommand.ExecuteAsync(new EngineImportRequest(beta));
@@ -102,7 +102,7 @@ public sealed class ProfileSettingsTests : IDisposable
         viewModel.SelectedEngineChoice = $"local:{build.Id}";
         viewModel.SaveProfileCommand.Execute(null);
         Assert.Equal(build.Id, Assert.Single(store.Load()).BuildId);
-        Assert.Contains("d1.4", viewModel.ActiveEngineLabel);
+        Assert.Contains("d1.4", viewModel.ActiveEngineLabel.Russian);
 
         var restarted = new MainWindowViewModel(store);
         restarted.OpenProfileSettingsCommand.Execute(null);
@@ -150,12 +150,12 @@ public sealed class ProfileSettingsTests : IDisposable
         });
         Assert.Equal("auto", profiles.Single(profile => profile.Id == "soc").EngineVersionPreference);
         Assert.Equal("none", vm.SelectedProfile?.EngineVersionPreference);
-        Assert.Equal("Движок не выбран", vm.ActiveEngineLabel);
+        Assert.Equal("Движок не выбран", vm.ActiveEngineLabel.Russian);
         Assert.False(vm.LaunchProfileCommand.CanExecute(null));
 
         vm.OpenProfileSettingsCommand.Execute(null);
         Assert.Equal("none", vm.SelectedEngineChoice);
-        Assert.Contains(vm.EngineChoices, choice => choice.Id == "none" && choice.Label == "Движок не выбран");
+        Assert.Contains(vm.EngineChoices, choice => choice.Id == "none" && choice.Label.Russian == "Движок не выбран");
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public sealed class ProfileSettingsTests : IDisposable
         store.SaveBuilds([new LocalEngineBuild { Id = "beta", Name = "Beta", Version = "b1.4" }]);
         var viewModel = new MainWindowViewModel(store) { DeveloperMode = true };
         viewModel.OpenSettingsCommand.Execute(null);
-        viewModel.SelectSettingsSectionCommand.Execute("Движки");
+        viewModel.SelectSettingsSectionCommand.Execute("engines");
 
         var build = Assert.Single(viewModel.Builds);
         viewModel.EditBuildCommand.Execute(build);
@@ -173,7 +173,7 @@ public sealed class ProfileSettingsTests : IDisposable
         Assert.False(viewModel.IsBuildListVisible);
         viewModel.BuildName = "Unsaved";
 
-        viewModel.SelectSettingsSectionCommand.Execute("Движки");
+        viewModel.SelectSettingsSectionCommand.Execute("engines");
         Assert.Null(viewModel.SelectedEngineBuild);
         Assert.True(viewModel.IsBuildListVisible);
         viewModel.EditBuildCommand.Execute(build);
@@ -228,7 +228,7 @@ public sealed class ProfileSettingsTests : IDisposable
 
         viewModel.OpenProfileSettingsCommand.Execute(null);
         Assert.False(viewModel.HasProfileEngineChoices);
-        Assert.Equal("Нет подходящих релизов", viewModel.ProfileEngineEmptyText);
+        Assert.Equal("Нет подходящих релизов", viewModel.ProfileEngineEmptyText.Russian);
 
         viewModel.OpenLocalBuildImportCommand.Execute(null);
         Assert.False(viewModel.IsLocalBuildImportOpen);

@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using IXRay.Launcher.Core.Launching;
 using SharpCompress.Archives.SevenZip;
+using IXRay.Launcher.Core.Localization;
+using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Packages;
 
@@ -37,7 +39,7 @@ public sealed record SmartImportPreview(string? EngineDirectory, IReadOnlyList<S
         return Addons.Where(result.Contains).ToArray();
     }
 }
-public sealed record SmartAddonImportResult(int Imported, IReadOnlyList<string> Errors);
+public sealed record SmartAddonImportResult(int Imported, IReadOnlyList<LocalizedText> Errors);
 
 public sealed class SmartImportService(string dataDirectory)
 {
@@ -57,7 +59,7 @@ public sealed class SmartImportService(string dataDirectory)
                 return Path.GetFileName(folder).ToLowerInvariant() is "bin" or "bins" ? Parent(folder) : folder;
             })
             .Where(configs.Contains).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (engines.Length > 1) throw new InvalidDataException("В архиве найдено несколько движков");
+        if (engines.Length > 1) throw L("MultipleEngineBuildsInArchive").AsException(message => new InvalidDataException(message));
 
         var roots = files.Where(path => Path.GetFileName(path).Equals("addon.init", StringComparison.OrdinalIgnoreCase))
             .Select(Parent).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -96,14 +98,14 @@ public sealed class SmartImportService(string dataDirectory)
         {
             if (!isFolder)
             {
-                if (!AddonService.IsSupportedArchive(source)) throw new InvalidDataException("Выберите папку аддона или архив ZIP / 7z");
+                if (!AddonService.IsSupportedArchive(source)) throw L("ChooseAddOnFolderOrArchive").AsException(message => new InvalidDataException(message));
                 files.RequireOwned(root);
                 Directory.CreateDirectory(root);
                 if (source.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
                     await AddonCacheService.ExtractSevenZipAsync(source, root, Path.GetFileName(source), progress, cancellationToken);
                 else
                 {
-                    progress?.Report(new($"Распаковка аддона · {Path.GetFileName(source)}"));
+                    progress?.Report(new(L("ExtractingAddOnFormat", Path.GetFileName(source))));
                     await AddonCacheService.ExtractZipAsync(source, root, cancellationToken);
                 }
             }
@@ -111,8 +113,8 @@ public sealed class SmartImportService(string dataDirectory)
             var current = Inspect(root, cancellationToken);
             var found = current.Addons.Where(addon => selectedRoots.Contains(addon.RelativeDirectory)).ToArray();
             if (found.Length != selectedRoots.Count)
-                throw new InvalidDataException("Содержимое изменилось. Откройте импорт заново.");
-            var errors = new List<string>();
+                throw L("TheContentsChangedReopenTheImport").AsException(message => new InvalidDataException(message));
+            var errors = new List<LocalizedText>();
             var imported = 0;
             foreach (var addon in found)
             {
@@ -121,7 +123,7 @@ public sealed class SmartImportService(string dataDirectory)
                 if (current.Addons.Any(other => other != addon
                     && ManagedFiles.IsWithin(Path.Combine(root, other.RelativeDirectory), directory)))
                 {
-                    errors.Add($"{addon.Name} · В папке аддона найден другой компонент");
+                    errors.Add(L("AddOnFolderContainsAnotherComponent", addon.Name));
                     continue;
                 }
                 try
@@ -131,7 +133,7 @@ public sealed class SmartImportService(string dataDirectory)
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
                 {
-                    errors.Add($"{addon.Name} · {exception.Message}");
+                    errors.Add(Compose($"{addon.Name} · {Describe(exception)}"));
                 }
             }
             return new(imported, errors);
@@ -146,7 +148,7 @@ public sealed class SmartImportService(string dataDirectory)
     {
         token.ThrowIfCancellationRequested();
         if (File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint))
-            throw new IOException("Выберите исходную папку или архив аддона без ссылки");
+            throw L("ChooseAddOnSourceWithoutLink").AsException(message => new IOException(message));
 
         var files = new List<string>();
         if (Directory.Exists(source))
@@ -181,7 +183,7 @@ public sealed class SmartImportService(string dataDirectory)
                     AddMetadata(name, entry.Size, entry.OpenEntryStream);
             }
         }
-        else throw new InvalidDataException("Выберите ZIP, 7z или папку сборки");
+        else throw L("ChooseAZipOr7zArchiveOrABuildFolder").AsException(message => new InvalidDataException(message));
         return files;
 
         void AddMetadata(string name, long size, Func<Stream> open)
