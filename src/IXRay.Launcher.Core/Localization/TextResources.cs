@@ -80,6 +80,8 @@ internal static class TextResources
         ["Cancel"] = ("Отмена", "Cancel"),
         ["CancelImport"] = ("Отменить импорт", "Cancel import"),
         ["CatalogCachedOnGithubIsUnavailable"] = ("Каталог из кэша от {0:dd.MM.yyyy HH:mm}. GitHub недоступен — {1}", "Catalog cached on {0:yyyy-MM-dd HH:mm}. GitHub is unavailable — {1}"),
+        ["CatalogLoadedFromCache"] = ("Каталог из кэша от {0:dd.MM.yyyy HH:mm}", "Catalog cached on {0:yyyy-MM-dd HH:mm}"),
+        ["InstalledEngineVersions"] = ("Установленные версии движка", "Installed engine versions"),
         ["CatalogLoadedCacheWriteFailed"] = ("Каталог загружен с GitHub. Не удалось сохранить кэш — {0}", "Catalog loaded from GitHub. Could not save the cache — {0}"),
         ["CatalogLoadedFromGithubAddOnsBuilds"] = ("Каталог загружен с GitHub · {0} пакетов · {1} сборок", "Catalog loaded from GitHub · {0} add-ons · {1} builds"),
         ["CatalogNotLoaded"] = ("Каталог ещё не загружен", "Catalog not loaded"),

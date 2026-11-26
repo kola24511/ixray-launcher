@@ -28,6 +28,42 @@ public sealed class EnginePackageService(HttpClient http, string dataDirectory)
         }
     }
 
+    public IReadOnlyList<EngineRelease> GetPreparedReleases(CancellationToken cancellationToken = default)
+    {
+        var root = Path.Combine(dataDirectory, "engines");
+        var releases = new List<EngineRelease>();
+        try
+        {
+            files.RequireOwned(Path.Combine(root, ".check"));
+            if (!Directory.Exists(root)) return releases;
+            foreach (var package in Directory.EnumerateDirectories(root))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    var receipt = Path.Combine(package, ".source.json");
+                    files.RequireOwned(receipt);
+                    if (!File.Exists(receipt) || File.GetAttributes(receipt).HasFlag(FileAttributes.ReparsePoint)) continue;
+                    var release = JsonSerializer.Deserialize<EngineRelease>(File.ReadAllText(receipt));
+                    if (release is not null && Version.TryParse(release.Version, out _)
+                        && !string.IsNullOrEmpty(release.Tag) && !string.IsNullOrEmpty(release.GameId)
+                        && string.Equals(package, GetPackageDirectory(release), StringComparison.OrdinalIgnoreCase)
+                        && IsPrepared(release))
+                        releases.Add(release);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+                {
+                    // Ignore incomplete packages and receipts that cannot be read.
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The release catalog can still be used if the engine directory is unavailable.
+        }
+        return releases;
+    }
+
     public async Task<string> PrepareAsync(EngineRelease release, IProgress<LaunchProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {

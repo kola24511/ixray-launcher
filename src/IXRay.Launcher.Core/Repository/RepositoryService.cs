@@ -41,9 +41,7 @@ public sealed class RepositoryService
         {
             try
             {
-                var cached = JsonSerializer.Deserialize<RepositorySnapshot>(await File.ReadAllTextAsync(cachePath, cancellationToken), JsonOptions)
-                    ?? throw L("TheCatalogCacheIsEmpty").AsException(message => new InvalidDataException(message));
-                Validate(cached);
+                var cached = await ReadCacheAsync(cancellationToken);
                 return new(cached, L("CatalogCachedOnGithubIsUnavailable", cached.FetchedAt.ToLocalTime(), Describe(exception)), true);
             }
             catch (Exception cacheException) when (cacheException is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
@@ -64,6 +62,27 @@ public sealed class RepositoryService
             return new(snapshot, L("CatalogLoadedCacheWriteFailed", Describe(exception)));
         }
         return new(snapshot, L("CatalogLoadedFromGithubAddOnsBuilds", snapshot.Packages.Official.Count, snapshot.Builds.Builds.Count));
+    }
+
+    public async Task<RepositoryResult?> LoadCachedAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var cached = await ReadCacheAsync(cancellationToken);
+            return new(cached, L("CatalogLoadedFromCache", cached.FetchedAt.ToLocalTime()), true);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<RepositorySnapshot> ReadCacheAsync(CancellationToken cancellationToken)
+    {
+        var cached = JsonSerializer.Deserialize<RepositorySnapshot>(await File.ReadAllTextAsync(cachePath, cancellationToken), JsonOptions)
+            ?? throw L("TheCatalogCacheIsEmpty").AsException(message => new InvalidDataException(message));
+        Validate(cached);
+        return cached;
     }
 
     private async Task<T> ReadManifestAsync<T>(string fileName, bool forceRefresh, CancellationToken cancellationToken)

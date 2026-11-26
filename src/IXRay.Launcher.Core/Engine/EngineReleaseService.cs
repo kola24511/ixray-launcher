@@ -40,19 +40,8 @@ public sealed class EngineReleaseService(HttpClient http, string dataDirectory)
         }
         catch (Exception exception) when (IsSourceFailure(exception, cancellationToken))
         {
-            try
-            {
-                var cached = JsonSerializer.Deserialize<List<EngineRelease>>(await File.ReadAllTextAsync(cachePath, cancellationToken)) ?? [];
-                var valid = cached.Where(release => release is not null && IsSupportedTag(release.Tag)
-                    && Version.TryParse(release.Version, out _)
-                    && !string.IsNullOrWhiteSpace(release.GameId) && Uri.IsWellFormedUriString(release.DownloadUrl, UriKind.Absolute)).ToList();
-                if (valid.Count > 0) return new(valid, L("EngineVersionsLoadedFromCache"));
-            }
-            catch (Exception cacheException) when (cacheException is IOException or UnauthorizedAccessException or JsonException)
-            {
-                // Keep the network error available when the cache cannot be used.
-            }
-            return new([], L("EngineVersionsUnavailable", Describe(exception)));
+            return await LoadCachedAsync(cancellationToken)
+                ?? new([], L("EngineVersionsUnavailable", Describe(exception))) { IsOffline = true };
         }
         try
         {
@@ -66,6 +55,22 @@ public sealed class EngineReleaseService(HttpClient http, string dataDirectory)
             return new(releases, L("EngineVersionsCacheWriteFailed", Describe(exception)));
         }
         return new(releases, L("EngineVersionsFormat", source));
+    }
+
+    public async Task<EngineReleaseResult?> LoadCachedAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var cached = JsonSerializer.Deserialize<List<EngineRelease>>(await File.ReadAllTextAsync(cachePath, cancellationToken)) ?? [];
+            var valid = cached.Where(release => release is not null && IsSupportedTag(release.Tag)
+                && Version.TryParse(release.Version, out _)
+                && !string.IsNullOrWhiteSpace(release.GameId) && Uri.IsWellFormedUriString(release.DownloadUrl, UriKind.Absolute)).ToList();
+            return valid.Count > 0 ? new(valid, L("EngineVersionsLoadedFromCache")) { IsOffline = true } : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
     }
 
     public static IReadOnlyList<EngineRelease> Parse(string json)

@@ -119,7 +119,7 @@ public partial class MainWindowViewModel
     public LocalizedText PackagesTabLabel => L("AddonsTabCount", CatalogPackages.Count(MatchesPackageSearch));
     public bool HasVisibleCatalog => IsCatalogTab && VisibleCatalog.Any();
     public bool ShowEmptyContent => IsCatalogTab && !HasVisibleCatalog;
-    public LocalizedText EmptyTitle => IsCatalogLoading ? L("LoadingCatalog")
+    public LocalizedText EmptyTitle => IsCatalogLoading && repository is null ? L("LoadingCatalog")
         : SelectedProfile is null ? L("SelectAProfileToViewTheCatalog")
         : repository is null ? L("CatalogUnavailableSelectRefresh")
         : IsPackagesTab && SelectedPackageFilter != CatalogPackageFilter.All ? L("NoResultsForThisFilter")
@@ -143,34 +143,47 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(EmptyTitle));
         try
         {
-            var catalogTask = new RepositoryService(catalogHttp, store.DirectoryPath).LoadAsync(true, cancellationToken);
-            var engineTask = new EngineReleaseService(catalogHttp, store.DirectoryPath).LoadAsync(cancellationToken);
-            var result = await catalogTask;
-
-            CatalogStatus = result.Text;
-            if (result.Snapshot is { } snapshot)
+            var catalogs = new RepositoryService(catalogHttp, store.DirectoryPath);
+            var engines = new EngineReleaseService(catalogHttp, store.DirectoryPath);
+            if (!checkGit)
             {
-                repository = snapshot;
-                var profileGame = GameId;
-                Games.Clear();
-                foreach (var platform in snapshot.Platforms.Platforms) Games.Add(platform);
-                AddStoredGames();
-                GameId = profileGame;
-                SynchronizeManifestProfiles(snapshot);
-                OnPropertyChanged(nameof(ActiveProfileDescription));
-                RebuildCatalog();
+                var cachedCatalog = catalogs.LoadCachedAsync(cancellationToken);
+                var cachedEngines = engines.LoadCachedAsync(cancellationToken);
+                var installed = Task.Run(() => enginePackages.GetPreparedReleases(cancellationToken), cancellationToken);
+                await Task.WhenAll(cachedCatalog, cachedEngines, installed);
+                installedEngineReleases = await installed;
+                if (await cachedCatalog is { } cached) ApplyCatalog(cached);
+                ApplyEngineReleases(await cachedEngines
+                    ?? new([], installedEngineReleases.Count > 0 ? L("InstalledEngineVersions") : EngineStatus) { IsOffline = true });
             }
-            var engines = await engineTask;
-            engineReleases = engines.Releases;
-            EngineStatus = engines.Text;
-            RebuildEngineChoices();
+
+            await Task.WhenAll(RefreshManifestAsync(), RefreshEngineReleasesAsync());
             if (checkGit) await CheckGitUpdatesAsync(cancellationToken);
+
+            async Task RefreshManifestAsync() => ApplyCatalog(await catalogs.LoadAsync(true, cancellationToken));
+            async Task RefreshEngineReleasesAsync() => ApplyEngineReleases(await engines.LoadAsync(cancellationToken));
         }
         finally
         {
             IsCatalogLoading = false;
             RebuildCatalog();
         }
+    }
+
+    private void ApplyCatalog(RepositoryResult result)
+    {
+        CatalogStatus = result.Text;
+        if (result.Snapshot is not { } snapshot) return;
+        repository = snapshot;
+        var profileGame = GameId;
+        Games.Clear();
+        foreach (var platform in snapshot.Platforms.Platforms) Games.Add(platform);
+        AddStoredGames();
+        GameId = profileGame;
+        SynchronizeManifestProfiles(snapshot);
+        OnPropertyChanged(nameof(ActiveProfileDescription));
+        RebuildEngineChoices();
+        RebuildCatalog();
     }
 
     private async Task CheckGitUpdatesAsync(CancellationToken cancellationToken)

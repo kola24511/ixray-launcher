@@ -58,7 +58,9 @@ public partial class MainWindowViewModel
     }
 
     private bool CanRunPrimaryProfileAction() => SelectedProfile is { } profile && ProfileEnvironmentService.SupportsGame(profile.GameId)
-        && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading && !IsAddonBusy && !IsClearingShaderCache;
+        && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsClearingShaderCache
+        && (!IsCatalogLoading || profile.ActionsEngine is not null || FindLocalEngine(profile) is not null
+            || ResolveProfileRelease(profile) is { } release && enginePackages.IsPrepared(release));
 
     private bool HasSelectedEngine(GameProfile profile)
         => profile.ActionsEngine is not null || FindLocalEngine(profile) is not null || ResolveProfileRelease(profile) is not null;
@@ -155,9 +157,10 @@ public partial class MainWindowViewModel
                 Status = L("EngineIsReadyToLaunch", download.Tag);
                 return;
             }
+            var packages = repository?.Packages;
             var session = await Task.Run(() => new GameLaunchService(launchHttp, store.DirectoryPath)
-                .StartAsync(profile, release, local, progress, cancellationToken, repository?.Packages.Official, save,
-                    repository?.Packages.CompatibilityPatches), cancellationToken);
+                .StartAsync(profile, release, local, progress, cancellationToken, packages?.Official, save,
+                    packages?.CompatibilityPatches), cancellationToken);
             runningGame = session;
             IsGameRunning = true;
             Status = save is null

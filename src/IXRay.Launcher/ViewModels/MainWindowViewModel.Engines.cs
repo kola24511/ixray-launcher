@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Engine;
 using IXRay.Launcher.Core.Localization;
+using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Localization;
 using static IXRay.Launcher.Core.Localization.LocalizedText;
 
@@ -24,7 +25,22 @@ public partial class MainWindowViewModel
 {
     private static readonly EngineChoice NoEngineChoice = new("none", L("NoEngineSelected"));
     private IReadOnlyList<EngineRelease> engineReleases = [];
+    private IReadOnlyList<EngineRelease> installedEngineReleases = [];
+    private bool engineCatalogOffline;
     private bool rebuildingEngineChoices;
+
+    private void ApplyEngineReleases(EngineReleaseResult result)
+    {
+        engineCatalogOffline = result.IsOffline;
+        var releases = result.IsOffline
+            ? installedEngineReleases.Concat(result.Releases)
+            : result.Releases.Concat(installedEngineReleases);
+        engineReleases = releases.DistinctBy(release => (release.Tag.ToLowerInvariant(), release.GameId.ToLowerInvariant())).ToArray();
+        EngineStatus = result.Releases.Count == 0 && installedEngineReleases.Count > 0
+            ? L("InstalledEngineVersions") : result.Text;
+        RebuildEngineChoices();
+        RebuildCatalog();
+    }
     public ObservableCollection<EngineChoice> EngineChoices { get; } = [];
     public bool HasProfileEngineChoices => EngineChoices.Any(choice => choice.Id != "auto");
     public LocalizedText ProfileEngineEmptyText => RequiresLocalProfileBuild ? L("AddABuildInTheEnginesSection")
@@ -118,7 +134,7 @@ public partial class MainWindowViewModel
         [
             new("auto", releases.Length == 0
                 ? L("NoRelease")
-                : L("AutomaticEngineVersion", releases[0].Tag)),
+                : L("AutomaticEngineVersion", ResolveOfficialRelease("auto", gameId, support)?.Tag ?? releases[0].Tag)),
             .. releases.Select(release => new EngineChoice(release.Tag, release.Tag))
         ];
     }
@@ -193,7 +209,15 @@ public partial class MainWindowViewModel
     {
         if (profile.ActionsEngine is not null || !string.IsNullOrEmpty(profile.BuildId)) return null;
         var support = Games.FirstOrDefault(game => game.Id == profile.GameId)?.EngineSupport;
-        return EngineReleaseService.Resolve(engineReleases, profile.EngineVersionPreference, profile.GameId, support);
+        return ResolveOfficialRelease(profile.EngineVersionPreference, profile.GameId, support);
+    }
+
+    private EngineRelease? ResolveOfficialRelease(string preference, string gameId, EngineSupport? support)
+    {
+        if (preference == "auto" && engineCatalogOffline
+            && EngineReleaseService.Resolve(engineReleases.Where(enginePackages.IsPrepared), preference, gameId, support) is { } installed)
+            return installed;
+        return EngineReleaseService.Resolve(engineReleases, preference, gameId, support);
     }
 
     private string GetEngineVersion(GameProfile profile)
