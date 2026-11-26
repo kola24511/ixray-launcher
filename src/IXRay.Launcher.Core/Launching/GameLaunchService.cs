@@ -168,7 +168,8 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
     public async Task<GameSession> StartAsync(GameProfile profile, EngineRelease? release, LocalEngineBuild? localBuild,
         IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
         IReadOnlyList<PackageInfo>? packages = null, ProfileSaveFile? save = null,
-        IReadOnlyList<AddonCompatibilityPatch>? compatibilityPatches = null)
+        IReadOnlyList<AddonCompatibilityPatch>? compatibilityPatches = null,
+        Func<SaveAddonMismatch, CancellationToken, Task<bool>>? confirmSaveAddons = null)
     {
         if (!ProfileEnvironmentService.SupportsGame(profile.GameId)) throw L("LaunchingThisGameIsNotSupportedYet").AsException(message => new InvalidDataException(message));
         var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
@@ -182,14 +183,24 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             if (profile.ActionsEngine is { } build)
                 Log($"GitHub Actions #{build.RunNumber}; commit {build.Commit}");
             var engineScope = ProfileEngineScope.ForEngine(profile, release, localBuild);
+            var saves = engineScope is null ? null : new ProfileSaves(dataDirectory, engineScope);
+            var addonService = new AddonService(http, dataDirectory);
+            var installed = addonService.GetInstalled(profile);
             string? saveArgument = null;
             if (save is not null)
             {
-                if (engineScope is null) throw L("SaveOutsideSelectedEngine").AsException(message => new IOException(message));
-                saveArgument = new ProfileSaves(dataDirectory, engineScope).GetStartArgument(profile, save);
+                if (saves is null) throw L("SaveOutsideSelectedEngine").AsException(message => new IOException(message));
+                saveArgument = saves.GetStartArgument(profile, save);
+                if (saves.CompareAddons(profile, save, installed, packages) is { } mismatch)
+                {
+                    if (confirmSaveAddons is null)
+                        throw L("SaveAddonConfirmationRequired").AsException(message => new IOException(message));
+                    if (!await confirmSaveAddons(mismatch, cancellationToken))
+                        throw new OperationCanceledException(cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
             }
-            var activeAddons = new AddonService(http, dataDirectory)
-                .ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages);
+            var activeAddons = addonService.ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages, installed);
             string engineRoot;
             LocalEngineGameFiles? gameFiles = null;
             if (localBuild is not null)
@@ -226,6 +237,16 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
                 Log($"Loading save {save.Name}");
             }
 
+            Action? recordSaveAddons = null;
+            if (saves is not null)
+            {
+                try { recordSaveAddons = saves.CaptureAddonHistory(profile, activeAddons, packages); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    Log($"Could not capture save add-on history: {error.Message}");
+                }
+            }
+            cancellationToken.ThrowIfCancellationRequested();
             Log($"Starting {executable}; working directory {runtime}");
             progress?.Report(new(L("LaunchingGame"), 100));
             var process = Process.Start(startInfo) ?? throw L("WindowsDidNotReturnAGameProcess").AsException(message => new IOException(message));
@@ -234,7 +255,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
                 lease.MarkStarted(process);
                 Log($"Started process {process.Id}");
                 var logDirectory = new ProfileLogs(dataDirectory).GetEngineDirectory(profile, engineScope);
-                return new GameSession(process, runtime, logDirectory, lease);
+                return new GameSession(process, runtime, logDirectory, lease, recordSaveAddons);
             }
             catch
             {

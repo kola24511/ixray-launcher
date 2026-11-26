@@ -410,9 +410,13 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
     }
 
     public IReadOnlyList<InstalledAddon> ValidateForLaunch(GameProfile profile, string engineVersion, IReadOnlyList<PackageInfo>? catalog = null)
+        => ValidateForLaunch(profile, engineVersion, catalog, GetInstalled(profile));
+
+    internal IReadOnlyList<InstalledAddon> ValidateForLaunch(GameProfile profile, string engineVersion,
+        IReadOnlyList<PackageInfo>? catalog, IReadOnlyList<InstalledAddon> installed)
     {
         var paths = Paths(profile);
-        var active = GetInstalled(profile).Where(a => a.IsEnabled).ToList();
+        var active = installed.Where(addon => addon.IsEnabled).ToList();
         foreach (var addon in active) Validate(addon, profile, engineVersion, active, paths.Active, catalog ?? []);
         return active;
     }

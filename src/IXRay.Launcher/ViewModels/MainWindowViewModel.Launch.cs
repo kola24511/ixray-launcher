@@ -22,6 +22,7 @@ public partial class MainWindowViewModel
     private readonly EnginePackageService enginePackages;
     private bool downloadingEngine;
     private GameSession? runningGame;
+    internal Func<SaveAddonMismatch, CancellationToken, Task<bool>>? ConfirmSaveAddons { get; set; }
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
@@ -137,7 +138,8 @@ public partial class MainWindowViewModel
             return;
         }
         downloadingEngine = download is not null;
-        LaunchMessage = download is null ? L("PreparingTheGameEnvironment") : L("DownloadingEngineFormat", download.Tag);
+        LaunchMessage = save is not null ? L("CheckingSaveAddons")
+            : download is null ? L("PreparingTheGameEnvironment") : L("DownloadingEngineFormat", download.Tag);
         LaunchPercent = 0;
         IsLaunchIndeterminate = true;
         IsPreparingGame = true;
@@ -160,7 +162,7 @@ public partial class MainWindowViewModel
             var packages = repository?.Packages;
             var session = await Task.Run(() => new GameLaunchService(launchHttp, store.DirectoryPath)
                 .StartAsync(profile, release, local, progress, cancellationToken, packages?.Official, save,
-                    packages?.CompatibilityPatches), cancellationToken);
+                    packages?.CompatibilityPatches, ConfirmSaveAddons), cancellationToken);
             runningGame = session;
             IsGameRunning = true;
             Status = save is null
@@ -202,7 +204,7 @@ public partial class MainWindowViewModel
         catch (Exception exception) { Status = L("CouldNotMonitorTheGame", Describe(exception)); }
         finally
         {
-            try { session.Dispose(); }
+            try { await Task.Run(session.Dispose); }
             catch (Exception exception) { Status = L("ProfileReleaseFailedAfterGameExit", Describe(exception)); }
             runningGame = null;
             IsGameRunning = false;

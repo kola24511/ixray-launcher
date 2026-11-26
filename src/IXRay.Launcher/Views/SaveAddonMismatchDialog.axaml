@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:IXRay.Launcher.Localization"
+        xmlns:views="using:IXRay.Launcher.Views"
+        x:Class="IXRay.Launcher.Views.SaveAddonMismatchDialog" x:DataType="views:SaveAddonMismatchPrompt"
+        Title="{loc:L Key=SaveAddonMismatchTitle}" Width="560" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        WindowDecorations="None" Background="#181A1C" Foreground="#E7E8EA">
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="Background" Value="#24272A"/>
+            <Setter Property="BorderBrush" Value="#383C40"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+    </Window.Styles>
+    <Border BorderBrush="#383C40" BorderThickness="1" Padding="22">
+        <StackPanel Spacing="14">
+            <StackPanel Spacing="5">
+                <TextBlock Text="{loc:L Key=SaveAddonMismatchTitle}" FontSize="20" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding Mismatch.SaveName}" TextTrimming="CharacterEllipsis" FontFamily="Consolas" Foreground="#A6ADB4"/>
+            </StackPanel>
+            <ScrollViewer MaxHeight="330" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
+                <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="views:SaveAddonChangeRow">
+                            <Border Background="#141517" BorderBrush="#2C2F33" BorderThickness="1"
+                                    Padding="10,8" Margin="0,0,0,5">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="1" Text="{loc:L Path=Kind}" Foreground="#E4A247"/>
+                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{loc:L Path=Detail}" TextWrapping="Wrap"
+                                               FontSize="12" Foreground="#A6ADB4"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button x:Name="CancelButton" Content="{loc:L Key=Cancel}" IsCancel="True" Click="OnCancel"/>
+                <Button Content="{loc:L Key=SaveAddonOpenCatalog}" Click="OnOpenAddons"/>
+                <Button Content="{loc:L Key=SaveAddonLoadAnyway}" Click="OnContinue"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

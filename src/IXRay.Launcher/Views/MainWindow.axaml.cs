@@ -1,8 +1,12 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Localization;
 using IXRay.Launcher.ViewModels;
 using IXRay.Launcher.Core.Localization;
@@ -83,6 +87,7 @@ public partial class MainWindow : Window
     {
         base.OnOpened(e);
         if (DataContext is not MainWindowViewModel viewModel) return;
+        viewModel.ConfirmSaveAddons = ConfirmSaveAddonsAsync;
         try
         {
             await viewModel.RefreshCatalogCommand.ExecuteAsync(null);
@@ -97,6 +102,21 @@ public partial class MainWindow : Window
         }
     }
 
+    private Task<bool> ConfirmSaveAddonsAsync(SaveAddonMismatch mismatch, CancellationToken cancellationToken)
+        => Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            if (cancellationToken.IsCancellationRequested || !IsVisible) return false;
+            var dialog = new SaveAddonMismatchDialog { DataContext = new SaveAddonMismatchPrompt(mismatch) };
+            using var registration = cancellationToken.Register(() => Dispatcher.UIThread.Post(() =>
+            {
+                if (dialog.IsVisible) dialog.Close(SaveAddonDecision.Cancel);
+            }));
+            var decision = await dialog.ShowDialog<SaveAddonDecision>(this);
+            if (decision == SaveAddonDecision.OpenAddons && DataContext is MainWindowViewModel viewModel)
+                viewModel.SelectTabCommand.Execute("addons");
+            return decision == SaveAddonDecision.Continue;
+        });
+
     protected override void OnClosed(EventArgs e)
     {
         if (DataContext is MainWindowViewModel viewModel)
@@ -109,6 +129,7 @@ public partial class MainWindow : Window
             viewModel.ImportGitAddonCommand.Cancel();
             viewModel.ImportDetectedAddonsCommand.Cancel();
             viewModel.InstallCollectionCommand.Cancel();
+            viewModel.ConfirmSaveAddons = null;
             viewModel.CloseSettingsCommand.Execute(null);
         }
         base.OnClosed(e);
