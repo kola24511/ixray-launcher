@@ -37,7 +37,6 @@ public partial class MainWindowViewModel
     [ObservableProperty] private LocalizedText catalogStatus = L("CatalogNotLoaded");
     [ObservableProperty] private string catalogSearch = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleCatalog), nameof(HasVisibleCatalog), nameof(ShowEmptyContent), nameof(EmptyTitle))]
     private CatalogPackageFilter selectedPackageFilter;
 
     public IReadOnlyList<PackageFilterOption> PackageFilters { get; } =
@@ -50,8 +49,17 @@ public partial class MainWindowViewModel
         new(CatalogPackageFilter.NotDownloaded, L("NotDownloaded"))
     ];
 
-    public IEnumerable<CatalogEntryViewModel> VisibleCatalog
-        => IsPackagesTab ? CatalogPackages.Where(row => MatchesPackageSearch(row) && MatchesPackageFilter(row)) : CatalogBuilds;
+    public ObservableCollection<CatalogEntryViewModel> VisibleCatalog { get; } = [];
+
+    private void RefreshVisibleCatalog()
+    {
+        var rows = IsPackagesTab ? CatalogPackages.Where(row => MatchesPackageSearch(row) && MatchesPackageFilter(row))
+            : IsBuildsTab ? CatalogBuilds : Enumerable.Empty<CatalogEntryViewModel>();
+        SyncCatalogRows(VisibleCatalog, rows.ToArray());
+        OnPropertyChanged(nameof(HasVisibleCatalog));
+        OnPropertyChanged(nameof(ShowEmptyContent));
+        OnPropertyChanged(nameof(EmptyTitle));
+    }
 
     private bool MatchesPackageSearch(CatalogEntryViewModel row)
         => MatchesSearch(row.Name, row.Subtitle.Russian, row.Subtitle.English, row.Category.Russian, row.Category.English);
@@ -70,6 +78,7 @@ public partial class MainWindowViewModel
     {
         if (SelectedCatalogEntry is { IsPackage: true } row && !MatchesPackageFilter(row))
             CloseCatalogDetails();
+        RefreshVisibleCatalog();
     }
 
     [ObservableProperty]
@@ -125,7 +134,7 @@ public partial class MainWindowViewModel
         : IsPackagesTab && SelectedPackageFilter != CatalogPackageFilter.All ? L("NoResultsForThisFilter")
         : L("NoResults");
 
-    private bool CanCheckUpdates() => !IsCatalogLoading && !IsAddonBusy && !IsPreparingGame;
+    private bool CanCheckUpdates() => !IsCatalogLoading && !ShowAddonProgress && !IsPreparingGame;
 
     [RelayCommand(CanExecute = nameof(CanCheckUpdates))]
     private Task CheckUpdatesAsync(CancellationToken cancellationToken)
@@ -137,7 +146,7 @@ public partial class MainWindowViewModel
 
     private async Task RefreshCatalogCoreAsync(bool checkGit, CancellationToken cancellationToken)
     {
-        if (IsCatalogLoading || checkGit && !CanCheckUpdates()) return;
+        if (IsCatalogLoading || checkGit && (IsAddonBusy || !CanCheckUpdates())) return;
         IsCatalogLoading = true;
         OnPropertyChanged(nameof(CanImportAddon));
         OnPropertyChanged(nameof(EmptyTitle));
@@ -157,11 +166,19 @@ public partial class MainWindowViewModel
                     ?? new([], installedEngineReleases.Count > 0 ? L("InstalledEngineVersions") : EngineStatus) { IsOffline = true });
             }
 
-            await Task.WhenAll(RefreshManifestAsync(), RefreshEngineReleasesAsync());
+            var manifestTask = catalogs.LoadAsync(true, cancellationToken);
+            var releasesTask = engines.LoadAsync(cancellationToken);
+            if (await Task.WhenAny(manifestTask, releasesTask) == manifestTask)
+            {
+                ApplyCatalog(await manifestTask);
+                ApplyEngineReleases(await releasesTask);
+            }
+            else
+            {
+                ApplyEngineReleases(await releasesTask);
+                ApplyCatalog(await manifestTask);
+            }
             if (checkGit) await CheckGitUpdatesAsync(cancellationToken);
-
-            async Task RefreshManifestAsync() => ApplyCatalog(await catalogs.LoadAsync(true, cancellationToken));
-            async Task RefreshEngineReleasesAsync() => ApplyEngineReleases(await engines.LoadAsync(cancellationToken));
         }
         finally
         {
@@ -263,8 +280,8 @@ public partial class MainWindowViewModel
     }
     private void RebuildCatalog()
     {
-        CatalogPackages.Clear();
-        CatalogBuilds.Clear();
+        var packages = new List<CatalogEntryViewModel>();
+        var builds = new List<CatalogEntryViewModel>();
         if (SelectedProfile is { } profile)
         {
             var gameId = profile.GameId;
@@ -294,7 +311,9 @@ public partial class MainWindowViewModel
                 {
                     Id = addon.PackageId,
                     Name = addon.Origin == InstalledAddon.LocalOrigin ? addon.FolderName : addon.PackageId
-                })).ToArray();
+                })
+                .OrderBy(package => package.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(package => package.Id, StringComparer.OrdinalIgnoreCase)).ToArray();
             string PackageName(string id)
                 => definitions.FirstOrDefault(package => package.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
                     is { Name.Length: > 0 } definition ? definition.Name : id;
@@ -337,7 +356,7 @@ public partial class MainWindowViewModel
                 var activationBlocked = activeConflicts.Length > 0
                     && (installed is { IsEnabled: false } || installed is null && cached.Version is not null);
                 var supported = installed is null ? latestVersion is not null : installedPlatform is not null;
-                CatalogPackages.Add(new(package.Name, installedVersionLabel ?? preferredVersion?.DisplayVersion ?? preferredVersion?.Version ?? "—",
+                packages.Add(new(package.Name, installedVersionLabel ?? preferredVersion?.DisplayVersion ?? preferredVersion?.Version ?? "—",
                     catalog.Contains(package) ? package.Author : L("InstalledInProfile"),
                     isLocal ? L("LocalCategory") : package.Category,
                     isLocal ? (engine.Length == 0 ? L("NoEngineSelected") : L("LocalAddOn")) : CompatibilityText(supported, engine),
@@ -376,7 +395,8 @@ public partial class MainWindowViewModel
                     CanUpdateFromGit = idle && (engine.Length > 0 || isLocal && installed?.IsEnabled == false),
                     ShowRemove = installed is { IsEnabled: false },
                     CanRemove = idle && installed is { IsEnabled: false },
-                    ActionCommand = ManageAddonCommand, RemoveCommand = RemoveAddonCommand
+                    ActionCommand = installed is null ? ManageAddonCommand : ToggleInstalledAddonCommand,
+                    RemoveCommand = RemoveAddonCommand
                 });
             }
             var buildDefinitions = (repository?.Builds.Builds ?? []).Concat(installedCollections
@@ -416,7 +436,7 @@ public partial class MainWindowViewModel
                         details = preparationError + "\n\n" + details;
                     }
                 }
-                CatalogBuilds.Add(new(build.Name, version?.Version ?? receipt?.Version ?? "—",
+                builds.Add(new(build.Name, version?.Version ?? receipt?.Version ?? "—",
                     L("AddOns", contents.Count), build.Category, CompatibilityText(version is not null, engine), details)
                 {
                     IsCollection = true, BuildId = build.Id, ProfileId = profile.Id,
@@ -430,6 +450,9 @@ public partial class MainWindowViewModel
                 });
             }
         }
+        SyncCatalogRows(CatalogPackages, packages);
+        SyncCatalogRows(CatalogBuilds, builds);
+        RefreshVisibleCatalog();
         if (SelectedCatalogEntry is { } active)
         {
             // Rebind the details to the latest action and installation state for this row.
@@ -439,11 +462,39 @@ public partial class MainWindowViewModel
         }
 
         OnPropertyChanged(nameof(PackagesTabLabel));
-        OnPropertyChanged(nameof(VisibleCatalog));
-        OnPropertyChanged(nameof(HasVisibleCatalog));
-        OnPropertyChanged(nameof(ShowEmptyContent));
         OnPropertyChanged(nameof(CanImportAddon));
-        OnPropertyChanged(nameof(EmptyTitle));
+    }
+
+    private static void SyncCatalogRows(ObservableCollection<CatalogEntryViewModel> current, IReadOnlyList<CatalogEntryViewModel> rows)
+    {
+        static bool SameRow(CatalogEntryViewModel left, CatalogEntryViewModel right)
+            => left.ProfileId == right.ProfileId && left.IsPackage == right.IsPackage
+                && (left.IsPackage ? left.PackageId == right.PackageId : left.BuildId == right.BuildId);
+
+        for (var i = current.Count - 1; i >= 0; i--)
+        {
+            if (!rows.Any(row => SameRow(current[i], row))) current.RemoveAt(i);
+        }
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var existing = i;
+            while (existing < current.Count && !SameRow(current[existing], row)) existing++;
+            if (existing == current.Count)
+            {
+                current.Insert(i, row);
+                continue;
+            }
+
+            if (existing != i) current.Move(existing, i);
+            var previous = current[i];
+            if (ReferenceEquals(previous, row)) continue;
+            if (previous != row with { ActiveConflicts = previous.ActiveConflicts, AvailableVersions = previous.AvailableVersions }
+                || !previous.ActiveConflicts.SequenceEqual(row.ActiveConflicts)
+                || !previous.AvailableVersions.SequenceEqual(row.AvailableVersions))
+                current[i] = row;
+        }
     }
 
     private static bool IsPrepared(AddonCacheService cache, PackageInfo package, PackageVersion version, PackagePlatform platform)

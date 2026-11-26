@@ -60,7 +60,7 @@ public partial class MainWindowViewModel
     }
 
     private bool CanRunPrimaryProfileAction() => SelectedProfile is { } profile && ProfileEnvironmentService.SupportsGame(profile.GameId)
-        && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsClearingShaderCache
+        && !IsPreparingGame && !IsGameRunning && !ShowAddonProgress && !IsClearingShaderCache
         && (!IsCatalogLoading || profile.ActionsEngine is not null || FindLocalEngine(profile) is not null
             || ResolveProfileRelease(profile) is { } release && enginePackages.IsPrepared(release));
 
@@ -77,7 +77,7 @@ public partial class MainWindowViewModel
     [RelayCommand(CanExecute = nameof(CanRunPrimaryProfileAction))]
     private async Task RunPrimaryProfileActionAsync()
     {
-        if (!CanRunPrimaryProfileAction() || SelectedProfile is not { } profile) return;
+        if (IsAddonBusy || !CanRunPrimaryProfileAction() || SelectedProfile is not { } profile) return;
         if (NeedsEngineRegistration(profile))
         {
             OpenSettings();
@@ -113,7 +113,7 @@ public partial class MainWindowViewModel
     [RelayCommand(CanExecute = nameof(CanLaunchProfile), IncludeCancelCommand = true)]
     private async Task LaunchProfileAsync(ProfileSaveFile? save, CancellationToken cancellationToken)
     {
-        if (SelectedProfile is not { } profile || !CanLaunchProfile(save)) return;
+        if (IsAddonBusy || SelectedProfile is not { } profile || !CanLaunchProfile(save)) return;
         var local = FindLocalEngine(profile);
         if (profile.ActionsEngine is null && local is not null
             && GameLaunchService.CheckLocalBuildConfiguration(profile, local) is { } issue)

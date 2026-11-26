@@ -58,9 +58,7 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsCatalogTab));
         OnPropertyChanged(nameof(IsSavesTab));
         OnPropertyChanged(nameof(IsLogsTab));
-        OnPropertyChanged(nameof(VisibleCatalog));
-        OnPropertyChanged(nameof(HasVisibleCatalog));
-        OnPropertyChanged(nameof(ShowEmptyContent));
+        RefreshVisibleCatalog();
     }
 
     [RelayCommand]

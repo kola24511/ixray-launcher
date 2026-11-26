@@ -62,6 +62,62 @@ public sealed class AddonCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task TogglingAnInstalledAddonKeepsProgressHiddenAndUnchangedRowsInPlace()
+    {
+        var other = new PackageInfo { Id = "community.other", Name = "Other", SupportedGameIds = ["cop"] };
+        catalog.Add(other);
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        var weather = vm.CatalogPackages.Single(row => row.PackageId == package.Id);
+        await vm.ManageAddonCommand.ExecuteAsync(weather);
+
+        var visible = vm.VisibleCatalog;
+        var unchanged = vm.CatalogPackages.Single(row => row.PackageId == other.Id);
+        var showedProgress = false;
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.ShowAddonProgress) && vm.ShowAddonProgress)
+                showedProgress = true;
+        };
+
+        for (var iteration = 0; iteration < 4; iteration++)
+        {
+            var installed = vm.CatalogPackages.Single(row => row.PackageId == package.Id);
+            var command = Assert.IsAssignableFrom<CommunityToolkit.Mvvm.Input.IAsyncRelayCommand>(installed.ActionCommand);
+            await command.ExecuteAsync(installed);
+            Assert.Equal(iteration % 2 == 0, vm.CatalogPackages.Single(row => row.PackageId == package.Id).IsAddonEnabled);
+            Assert.Same(unchanged, vm.CatalogPackages.Single(row => row.PackageId == other.Id));
+            Assert.Same(visible, vm.VisibleCatalog);
+        }
+
+        Assert.False(showedProgress);
+    }
+
+    [Fact]
+    public async Task LocallyImportedAddonStaysInTheSamePositionAfterEnabling()
+    {
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var service = new AddonService(http, root);
+        foreach (var name in new[] { "Local A", "Local B", "Local C" })
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, "sources", name)).FullName;
+            File.WriteAllText(Path.Combine(folder, "addon.init"), "name: " + name);
+            await service.ImportAsync(profile, folder);
+        }
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        var initialOrder = vm.VisibleCatalog.Select(row => row.PackageId).ToArray();
+
+        await vm.ToggleInstalledAddonCommand.ExecuteAsync(vm.CatalogPackages.Single(row => row.Name == "Local B"));
+
+        Assert.True(vm.CatalogPackages.Single(row => row.Name == "Local B").IsAddonEnabled);
+        Assert.Equal(initialOrder, vm.VisibleCatalog.Select(row => row.PackageId).ToArray());
+    }
+
+    [Fact]
     public async Task VersionPickerShowsNewerStcopWhenTheEngineCannotRunIt()
     {
         package.Versions[0].DisplayVersion = "3.7";

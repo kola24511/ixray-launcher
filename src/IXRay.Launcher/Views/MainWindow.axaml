@@ -568,7 +568,7 @@
                     <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"
                                  Value="{Binding LaunchPercent}" IsIndeterminate="{Binding IsLaunchIndeterminate}" Foreground="#D9932F"/>
                 </Grid>
-                <Grid IsVisible="{Binding IsAddonBusy}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
+                <Grid IsVisible="{Binding ShowAddonProgress}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
                     <TextBlock Text="{loc:L Path=AddonMessage}" TextTrimming="CharacterEllipsis"/>
                     <Button Grid.Column="1" Content="{loc:L Key=Cancel}" Command="{Binding CancelPackageOperationCommand}"/>
                     <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"

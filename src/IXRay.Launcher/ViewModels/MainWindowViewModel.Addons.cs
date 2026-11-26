@@ -24,13 +24,17 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand), nameof(CheckUpdatesCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
+    [NotifyPropertyChangedFor(nameof(ShowAddonProgress))]
     private bool isAddonBusy;
+    private bool isTogglingInstalledAddon;
+    public bool ShowAddonProgress => IsAddonBusy && !isTogglingInstalledAddon;
     [ObservableProperty] private LocalizedText addonMessage = "";
     [ObservableProperty] private double addonPercent;
     [ObservableProperty] private bool isAddonIndeterminate = true;
 
     partial void OnIsAddonBusyChanged(bool value)
     {
+        if (isTogglingInstalledAddon) return;
         if (!value) NotifyProfileFolderAvailability();
         RebuildCatalog();
     }
@@ -38,6 +42,10 @@ public partial class MainWindowViewModel
     [RelayCommand(IncludeCancelCommand = true)]
     private Task ManageAddonAsync(CatalogEntryViewModel row, CancellationToken cancellationToken)
         => RunAddonOperationAsync(row, false, cancellationToken);
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ToggleInstalledAddonAsync(CatalogEntryViewModel row)
+        => row.IsAddonInstalled ? RunAddonOperationAsync(row, false, CancellationToken.None) : Task.CompletedTask;
 
     [RelayCommand(IncludeCancelCommand = true)]
     private Task UpdateGitAddonAsync(CatalogEntryViewModel row, CancellationToken cancellationToken)
@@ -138,6 +146,8 @@ public partial class MainWindowViewModel
         if (IsAddonBusy || IsPreparingGame || IsGameRunning || IsCatalogLoading) return;
         var catalog = repository?.Packages.Official.ToArray() ?? [];
         var engine = GetEngineVersion(profile);
+        var toggle = row.IsAddonInstalled && !remove && !updateFromGit && version is null;
+        isTogglingInstalledAddon = toggle;
         IsAddonBusy = true;
         var profileName = UiLanguage.ProfileName(profile);
         AddonMessage = version is null ? Compose($"{profileName} · {row.Name}")
@@ -159,6 +169,13 @@ public partial class MainWindowViewModel
                 {
                     var updated = await service.UpdateFromGitAsync(profile, catalog, row.PackageId, engine, progress, cancellationToken);
                     return updated ? L("AddOnUpdatedFromGit") : L("AddOnIsUpToDate");
+                }
+                if (toggle)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var enable = !(installed?.IsEnabled ?? row.IsAddonEnabled);
+                    service.SetEnabled(profile, catalog, row.PackageId, enable, engine);
+                    return enable ? L("AddOnEnabled") : L("AddOnDisabled");
                 }
                 if (installed is null || version is not null)
                 {
@@ -183,6 +200,14 @@ public partial class MainWindowViewModel
         }
         catch (OperationCanceledException) { Status = L("AddOnOperationCanceled", UiLanguage.ProfileName(profile)); }
         catch (Exception exception) { Status = Compose($"{UiLanguage.ProfileName(profile)} · {row.Name} · {Describe(exception)}"); }
-        finally { IsAddonBusy = false; }
+        finally
+        {
+            IsAddonBusy = false;
+            if (toggle)
+            {
+                isTogglingInstalledAddon = false;
+                RebuildCatalog();
+            }
+        }
     }
 }

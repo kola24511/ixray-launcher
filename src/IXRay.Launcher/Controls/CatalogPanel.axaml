@@ -371,7 +371,7 @@
                                     <TextBlock Grid.Column="2" Text="{loc:L Path=InstalledState}" Foreground="#A6ADB4" FontSize="11" Width="112"
                                                IsVisible="{Binding !$parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).HasCatalogDetails}"
                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{loc:L Path=InstalledState}"/>
-                                    <ToggleButton Grid.Column="3" Classes="addonToggle" IsVisible="{Binding IsAddonInstalled}"
+                                    <controls:AddonToggleButton Grid.Column="3" Classes="addonToggle" IsVisible="{Binding IsAddonInstalled}"
                                                   IsChecked="{Binding IsAddonEnabled, Mode=OneWay}" IsEnabled="{Binding CanManage}"
                                                   Command="{Binding ActionCommand}" CommandParameter="{Binding}"
                                                   AutomationProperties.Name="{loc:L Path=ActionText}" ToolTip.Tip="{loc:L Path=ActionText}"
