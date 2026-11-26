@@ -51,7 +51,9 @@ public partial class MainWindowViewModel
             if (ResolveProfileRelease(profile) is { } release && !enginePackages.IsPrepared(release))
                 return L("DownloadUppercase");
             if (NeedsEngineRegistration(profile)) return L("AddEngineUppercase");
-            if (FindLocalEngineWithMissingBinaries(profile) is not null) return L("ConfigureEngineUppercase");
+            if (profile.ActionsEngine is null && FindLocalEngine(profile) is { } build
+                && GameLaunchService.CheckLocalBuildConfiguration(profile, build) is not null)
+                return L("ConfigureEngineUppercase");
             if (!HasSelectedEngine(profile) || !Directory.Exists(profile.GamePath)) return L("ConfigureProfileUppercase");
             return L("PlayButton");
         }
@@ -64,11 +66,6 @@ public partial class MainWindowViewModel
 
     private bool HasSelectedEngine(GameProfile profile)
         => profile.ActionsEngine is not null || FindLocalEngine(profile) is not null || ResolveProfileRelease(profile) is not null;
-
-    private LocalEngineBuild? FindLocalEngineWithMissingBinaries(GameProfile profile)
-        => profile.ActionsEngine is null && FindLocalEngine(profile) is { } build
-            && (string.IsNullOrWhiteSpace(build.BinariesPath)
-                || LocalBuildImportService.FindBinaries(build.BinariesPath, profile.GameId) is null) ? build : null;
 
     private bool NeedsEngineRegistration(GameProfile profile)
         => !HasSelectedEngine(profile) && !Builds.Any(build => build.GetGameFiles(profile.GameId) is not null);
@@ -117,17 +114,19 @@ public partial class MainWindowViewModel
     private async Task LaunchProfileAsync(ProfileSaveFile? save, CancellationToken cancellationToken)
     {
         if (SelectedProfile is not { } profile || !CanLaunchProfile(save)) return;
-        if (FindLocalEngineWithMissingBinaries(profile) is { } incompleteBuild)
+        var local = FindLocalEngine(profile);
+        if (profile.ActionsEngine is null && local is not null
+            && GameLaunchService.CheckLocalBuildConfiguration(profile, local) is { } issue)
         {
-            if (DeveloperMode) EditBuild(incompleteBuild);
-            else OpenSettings();
-            var location = string.IsNullOrWhiteSpace(incompleteBuild.BinariesPath) ? "" : $" · {incompleteBuild.BinariesPath}";
-            var message = DeveloperMode ? L("BuildMissingEngineExecutable")
-                : L("EnableDeveloperModeToEditTheBuild");
-            Status = Compose($"{incompleteBuild.DisplayName} · {message}{location}");
+            if (DeveloperMode) EditBuild(local);
+            else
+            {
+                OpenSettings();
+                issue = Compose($"{issue} · {L("EnableDeveloperModeToEditTheBuild")}");
+            }
+            Status = Compose($"{local.DisplayName} · {issue}");
             return;
         }
-        var local = FindLocalEngine(profile);
         var release = ResolveProfileRelease(profile);
         var download = save is null && release is not null && !enginePackages.IsPrepared(release) ? release : null;
         if (download is null && (string.IsNullOrWhiteSpace(profile.GamePath) || !Directory.Exists(profile.GamePath)))

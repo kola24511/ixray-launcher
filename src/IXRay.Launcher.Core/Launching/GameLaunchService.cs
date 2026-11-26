@@ -12,6 +12,26 @@ public sealed record LaunchDiagnostics(string GamePath, string? EnginePath, stri
 
 public sealed class GameLaunchService(HttpClient http, string dataDirectory)
 {
+    public static LocalizedText? CheckLocalBuildConfiguration(GameProfile profile, LocalEngineBuild build)
+    {
+        try
+        {
+            var gameFiles = GetBuildGameFiles(profile, build);
+            ProfileEnvironmentService.RequireBinaries(build.BinariesPath, profile.GameId);
+            ProfileEnvironmentService.ResolveFsConfig(build.BinariesPath, gameFiles.FsConfigPath, localBuild: true, profile.GameId);
+            var gamedata = ProfileEnvironmentService.ResolveGamedata(profile, build.BinariesPath, localBuild: true, gameFiles.GamedataPath);
+            ProfileEnvironmentService.RequireGamedataDirectory(gamedata);
+            return null;
+        }
+        catch (Exception exception) when (IsFileCheckFailure(exception))
+        {
+            return Describe(exception);
+        }
+    }
+
+    private static bool IsFileCheckFailure(Exception exception)
+        => exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+
     public LaunchDiagnostics Check(GameProfile profile, EngineRelease? release, LocalEngineBuild? localBuild)
     {
         var issues = new List<LocalizedText>();
@@ -54,14 +74,10 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
 
         void InspectEngineFiles(string enginePath, LocalEngineGameFiles? gameFiles)
         {
-            var hasEnginePath = !string.IsNullOrWhiteSpace(enginePath);
             CheckFiles(() =>
             {
-                binaries = hasEnginePath ? LocalBuildImportService.FindBinaries(enginePath, profile.GameId) : null;
-                if (binaries is not null)
-                    executable = Path.Combine(binaries, LocalBuildImportService.ExecutableName(binaries, profile.GameId));
-                else
-                    issues.Add(L(profile.GameId == "soc" ? "LaunchCheckMissingSocExecutable" : "BuildMissingEngineExecutable"));
+                binaries = ProfileEnvironmentService.RequireBinaries(enginePath, profile.GameId);
+                executable = Path.Combine(binaries, LocalBuildImportService.ExecutableName(binaries, profile.GameId));
             });
 
             CheckFiles(() =>
@@ -76,14 +92,14 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             CheckFiles(() =>
             {
                 gamedata = ProfileEnvironmentService.ResolveGamedata(profile, enginePath, gameFiles is not null, gameFiles?.GamedataPath);
-                if (!Directory.Exists(gamedata)) issues.Add(L("GameDataNotFound", gamedata));
+                ProfileEnvironmentService.RequireGamedataDirectory(gamedata);
             });
         }
 
         void CheckFiles(Action check)
         {
             try { check(); }
-            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            catch (Exception exception) when (IsFileCheckFailure(exception))
             {
                 issues.Add(Describe(exception));
             }

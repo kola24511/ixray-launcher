@@ -421,10 +421,12 @@ public sealed class AddonCatalogTests : IDisposable
         var missingBin = Directory.CreateDirectory(Path.Combine(root, "missing-bin")).FullName;
         var workingBin = Directory.CreateDirectory(Path.Combine(root, "working-bin")).FullName;
         File.WriteAllText(Path.Combine(workingBin, "xrEngine.exe"), "");
+        var config = Path.Combine(workingBin, "fsgame.ltx");
+        File.WriteAllText(config, "$app_data_root$ = true|false|_appdata_ixray_\n$game_data$ = false|true|$fs_root$|gamedata");
         store.Save([new GameProfile { Id = "cs", GameId = "cs", Name = "Чистое Небо", BuildId = "beta", GamePath = workingBin }]);
         store.SaveBuilds([
             new LocalEngineBuild { Id = "working", Name = "Working", BinariesPath = workingBin, GameFiles = new() { ["cs"] = new("", "") } },
-            new LocalEngineBuild { Id = "beta", Name = "Beta", BinariesPath = missingBin, GameFiles = new() { ["cs"] = new(workingBin, "") } }
+            new LocalEngineBuild { Id = "beta", Name = "Beta", BinariesPath = missingBin, GameFiles = new() { ["cs"] = new(workingBin, config) } }
         ]);
         var vm = new MainWindowViewModel(store, http, http);
         vm.DeveloperMode = true;
@@ -438,6 +440,45 @@ public sealed class AddonCatalogTests : IDisposable
 
         File.WriteAllText(Path.Combine(missingBin, "xrEngine.exe"), "");
         Assert.Contains("ЗАПУСТИТЬ", vm.LaunchButtonText.Russian);
+    }
+
+    [Theory]
+    [InlineData("gamedata")]
+    [InlineData("ltx")]
+    [InlineData("missing-folder")]
+    public async Task IncompleteLocalBuildCanBeConfiguredWithoutFlashingLaunchProgress(string missing)
+    {
+        var data = Path.Combine(root, "data");
+        var store = new ProfileStore(data);
+        var game = Directory.CreateDirectory(Path.Combine(root, "game")).FullName;
+        var bin = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName;
+        var gamedata = Path.Combine(root, "gamedata");
+        if (missing != "missing-folder") Directory.CreateDirectory(gamedata);
+        var ltx = Path.Combine(root, "fsgame.ltx");
+        File.WriteAllText(ltx, "$app_data_root$ = true|false|_appdata_ixray_\n$game_data$ = false|true|$fs_root$|gamedata");
+        File.WriteAllText(Path.Combine(bin, "xrEngine.exe"), "");
+        store.Save([new GameProfile { Id = "cop", GameId = "cop", BuildId = "beta", GamePath = game }]);
+        store.SaveBuilds([new LocalEngineBuild { Id = "beta", BinariesPath = bin, GameFiles = new()
+        {
+            ["cop"] = new(missing == "gamedata" ? "" : gamedata, missing == "ltx" ? "" : ltx)
+        } }]);
+        var vm = new MainWindowViewModel(store, http, http) { DeveloperMode = true };
+        var showedPreparation = false;
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.IsPreparingGame) && vm.IsPreparingGame)
+                showedPreparation = true;
+        };
+
+        for (var attempt = 0; attempt < 3; attempt++)
+            await vm.RunPrimaryProfileActionCommand.ExecuteAsync(null);
+
+        Assert.False(showedPreparation);
+        Assert.Equal("НАСТРОИТЬ ДВИЖОК", vm.LaunchButtonText.Russian);
+        Assert.True(vm.IsBuildEditorOpen);
+        Assert.Equal("beta", vm.SelectedEngineBuild?.Id);
+        Assert.Contains(missing == "ltx" ? "LTX" : "геймдат", vm.Status.Russian, StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(Path.Combine(data, "profiles", "cop", "launch.log")));
     }
 
     [Fact]

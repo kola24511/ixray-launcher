@@ -47,12 +47,11 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         var original = ResolveOriginalGame(profile);
         var runtime = GetRuntimeDirectory(profile);
         var profileDirectory = Path.GetDirectoryName(runtime)!;
-        var bin = LocalBuildImportService.FindBinaries(engineRoot, profile.GameId)
-            ?? throw L("BuildMissingEngineExecutable").AsException(message => new InvalidDataException(message));
+        var bin = RequireBinaries(engineRoot, profile.GameId);
         var fs = ResolveFsConfig(engineRoot, fsConfigPath, localBuild, profile.GameId)
             ?? throw L("BuildMissingFsgame").AsException(message => new InvalidDataException(message));
         var gamedata = ResolveGamedata(profile, engineRoot, localBuild, buildGamedataPath);
-        if (!Directory.Exists(gamedata)) throw L("GameDataNotFound", gamedata).AsException(message => new DirectoryNotFoundException(message));
+        RequireGamedataDirectory(gamedata);
         var (archiveFolders, looseArchives) = ResolveGameArchives(original);
 
         Directory.CreateDirectory(profileDirectory);
@@ -126,6 +125,23 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         if (folders.Count == 0 && files.Count == 0)
             throw L("GameArchivesMissing").AsException(message => new InvalidDataException(message));
         return (folders, files);
+    }
+
+    internal static string RequireBinaries(string engineRoot, string gameId)
+    {
+        if (!string.IsNullOrWhiteSpace(engineRoot)
+            && LocalBuildImportService.FindBinaries(engineRoot, gameId) is { } binaries)
+            return binaries;
+
+        var issue = L(gameId == "soc" ? "LaunchCheckMissingSocExecutable" : "BuildMissingEngineExecutable");
+        if (!string.IsNullOrWhiteSpace(engineRoot)) issue += $" · {engineRoot}";
+        throw issue.AsException(message => new InvalidDataException(message));
+    }
+
+    internal static void RequireGamedataDirectory(string gamedata)
+    {
+        if (!Directory.Exists(gamedata))
+            throw L("GameDataNotFound", gamedata).AsException(message => new DirectoryNotFoundException(message));
     }
 
     internal static string? ResolveFsConfig(string engineRoot, string? fsConfigPath, bool localBuild, string gameId)
