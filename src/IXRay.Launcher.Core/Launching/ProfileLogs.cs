@@ -1,12 +1,16 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 using IXRay.Launcher.Core.Localization;
 using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
+public sealed record ProfileLogEngine(string Id, LocalizedText Label);
+
 public sealed record ProfileLogFile(string Name, string FullPath, long SizeBytes, DateTime ModifiedLocal)
 {
+    public ProfileLogEngine? Engine { get; init; }
     public bool IsText => ProfileLogs.IsTextLog(Name);
 }
 
@@ -21,19 +25,69 @@ public sealed partial class ProfileLogs(string dataDirectory)
     private static readonly string[] TextExtensions = [".log", ".txt"];
     private static readonly string[] DumpExtensions = [".dmp", ".mdmp"];
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+    private const string EngineMetadata = ".engine.json";
     private readonly ProfileEnvironmentService environments = new(dataDirectory);
+    private readonly ManagedFiles files = new(dataDirectory);
 
-    private string[] GetLocations(GameProfile profile)
+    internal static string RelativeDirectory(ProfileEngineScope? scope)
+        => scope is null ? "logs" : Path.Combine("logs", scope.DirectoryName);
+
+    private string GetUserdata(GameProfile profile) => Path.Combine(environments.GetProfileDirectory(profile), "userdata");
+
+    public string GetEngineDirectory(GameProfile profile, ProfileEngineScope? scope)
+        => Path.Combine(GetUserdata(profile), RelativeDirectory(scope));
+
+    internal void EnsureEngineDirectory(GameProfile profile, ProfileEngineScope scope)
     {
-        var userdata = Path.Combine(environments.GetProfileDirectory(profile), "userdata");
-        return [Path.Combine(userdata, "logs"), userdata];
+        var directory = GetEngineDirectory(profile, scope);
+        var metadata = Path.Combine(directory, EngineMetadata);
+        files.RequireOwned(metadata);
+        Directory.CreateDirectory(directory);
+        if (File.Exists(metadata)) return;
+        var temporary = metadata + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(scope.Label));
+            File.Move(temporary, metadata);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    private IEnumerable<string> GetLocations(GameProfile profile)
+    {
+        var root = GetEngineDirectory(profile, null);
+        yield return root;
+        yield return GetUserdata(profile);
+        if (!Directory.Exists(root)) yield break;
+        files.RequireOwned(Path.Combine(root, ".check"));
+        foreach (var directory in new DirectoryInfo(root).EnumerateDirectories())
+        {
+            if (!directory.Attributes.HasFlag(FileAttributes.ReparsePoint) && ProfileEngineScope.IsEngineDirectoryName(directory.Name))
+                yield return directory.FullName;
+        }
+    }
+
+    private static ProfileLogEngine? ReadEngine(string directory, string root)
+    {
+        if (string.Equals(Path.GetDirectoryName(directory), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
+        {
+            var metadata = new FileInfo(Path.Combine(directory, EngineMetadata));
+            try
+            {
+                if (metadata.Exists && !metadata.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                    && JsonSerializer.Deserialize<LocalizedText>(File.ReadAllText(metadata.FullName)) is { Russian.Length: > 0, English.Length: > 0 } label)
+                    return new(Path.GetFileName(directory), label);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
+        }
+        return null;
     }
 
     public string? GetLogsFolder(GameProfile profile)
     {
-        var locations = GetLocations(profile);
-        if (Directory.Exists(locations[0])) return locations[0];
-        var userdata = locations[1];
+        var folder = GetEngineDirectory(profile, null);
+        if (Directory.Exists(folder)) return folder;
+        var userdata = GetUserdata(profile);
         try
         {
             return Directory.Exists(userdata) && Directory.EnumerateFiles(userdata).Any(IsLogFile) ? userdata : null;
@@ -50,15 +104,22 @@ public sealed partial class ProfileLogs(string dataDirectory)
     public IReadOnlyList<ProfileLogFile> List(GameProfile profile)
     {
         var result = new List<ProfileLogFile>();
+        var root = GetEngineDirectory(profile, null);
         foreach (var directory in GetLocations(profile))
         {
             if (!Directory.Exists(directory)) continue;
             try
             {
+                files.RequireOwned(Path.Combine(directory, ".check"));
+                var engine = ReadEngine(directory, root);
                 foreach (var file in new DirectoryInfo(directory).EnumerateFiles())
                 {
                     if (!IsLogFile(file.Name)) continue;
-                    try { result.Add(new(file.Name, file.FullName, file.Length, file.LastWriteTime)); }
+                    try
+                    {
+                        if (!file.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                            result.Add(new(file.Name, file.FullName, file.Length, file.LastWriteTime) { Engine = engine });
+                    }
                     catch (FileNotFoundException) { } // The engine can rotate a log during enumeration.
                 }
             }
@@ -77,7 +138,7 @@ public sealed partial class ProfileLogs(string dataDirectory)
                 => string.Equals(Path.GetFullPath(location), target.DirectoryName, StringComparison.OrdinalIgnoreCase)))
             throw L("LogFileOutsideProfile").AsException(message => new IOException(message));
 
-        new ManagedFiles(dataDirectory).RequireOwned(target.FullName);
+        files.RequireOwned(target.FullName);
         if (target.Length != log.SizeBytes || target.LastWriteTime != log.ModifiedLocal)
             throw L("LogFileChanged").AsException(message => new IOException(message));
 

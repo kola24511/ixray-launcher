@@ -26,7 +26,7 @@ public partial class MainWindowViewModel
     };
 
     internal ProfileSaves? GetSavesForEngine(GameProfile profile)
-        => ProfileSaveScope.ForEngine(profile, ResolveProfileRelease(profile), FindLocalEngine(profile)) is { } scope
+        => GetProfileEngineScope(profile) is { } scope
             ? new ProfileSaves(store.DirectoryPath, scope) : null;
 
     [RelayCommand]

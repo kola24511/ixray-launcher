@@ -132,12 +132,12 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             localBuild = ResolveLocalBuild(profile, localBuild);
             if (profile.ActionsEngine is { } build)
                 Log($"GitHub Actions #{build.RunNumber}; commit {build.Commit}");
-            var saveScope = ProfileSaveScope.ForEngine(profile, release, localBuild);
+            var engineScope = ProfileEngineScope.ForEngine(profile, release, localBuild);
             string? saveArgument = null;
             if (save is not null)
             {
-                if (saveScope is null) throw L("SaveOutsideSelectedEngine").AsException(message => new IOException(message));
-                saveArgument = new ProfileSaves(dataDirectory, saveScope).GetStartArgument(profile, save);
+                if (engineScope is null) throw L("SaveOutsideSelectedEngine").AsException(message => new IOException(message));
+                saveArgument = new ProfileSaves(dataDirectory, engineScope).GetStartArgument(profile, save);
             }
             var activeAddons = new AddonService(http, dataDirectory)
                 .ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages);
@@ -160,7 +160,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             foreach (var patch in patches) Log($"Compatibility patch: {patch.Name}");
             var runtime = await new ProfileEnvironmentService(dataDirectory).PrepareAsync(profile, engineRoot, patches,
                 localBuild is not null, gameFiles?.FsConfigPath, progress, cancellationToken, gameFiles?.GamedataPath,
-                activeAddons: activeAddons, saveScope: saveScope);
+                activeAddons: activeAddons, engineScope: engineScope);
             cancellationToken.ThrowIfCancellationRequested();
             var binaries = Path.Combine(runtime, "bin");
             var executable = Path.Combine(binaries, LocalBuildImportService.ExecutableName(binaries, profile.GameId));
@@ -184,7 +184,8 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             {
                 lease.MarkStarted(process);
                 Log($"Started process {process.Id}");
-                return new GameSession(process, runtime, lease);
+                var logDirectory = new ProfileLogs(dataDirectory).GetEngineDirectory(profile, engineScope);
+                return new GameSession(process, runtime, logDirectory, lease);
             }
             catch
             {

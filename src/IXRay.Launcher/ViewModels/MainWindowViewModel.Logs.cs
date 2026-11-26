@@ -12,8 +12,13 @@ using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.ViewModels;
 
+public sealed record LogEngineFilterOption(string Id, LocalizedText Label);
+
 public partial class MainWindowViewModel
 {
+    private const string AllLogEngines = "all";
+    private const string UnknownLogEngine = "unknown";
+    private static readonly LogEngineFilterOption AllLogEnginesOption = new(AllLogEngines, L("LogEngineAll"));
     private IReadOnlyList<ProfileLogItem> profileLogs = [];
     private string? logsProfileId;
     private LocalizedText? logsError;
@@ -21,6 +26,12 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleLogs), nameof(HasVisibleLogs), nameof(LogsEmptyText))]
     private string logSearch = "";
+
+    public IReadOnlyList<LogEngineFilterOption> LogEngineFilters { get; private set; } = [AllLogEnginesOption];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleLogs), nameof(HasVisibleLogs), nameof(LogsEmptyText))]
+    private string selectedLogEngine = AllLogEngines;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOpenLog))]
@@ -30,7 +41,9 @@ public partial class MainWindowViewModel
     public bool HasProfileLogsFolder => HasLogsFolder(SelectedProfile);
     public LocalizedText LogsTabLabel => L("LogsTabCount", profileLogs.Count);
     public IEnumerable<ProfileLogItem> VisibleLogs
-        => profileLogs.Where(log => log.File.Name.Contains(LogSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+        => profileLogs.Where(log => (SelectedLogEngine == AllLogEngines
+                || (log.File.Engine?.Id ?? UnknownLogEngine) == SelectedLogEngine)
+            && log.File.Name.Contains(LogSearch.Trim(), StringComparison.OrdinalIgnoreCase));
     public bool HasVisibleLogs => VisibleLogs.Any();
     private int SelectedLogCount => VisibleLogs.Count(log => log.IsSelected);
     public bool HasSelectedLogs => SelectedLogCount > 0;
@@ -46,9 +59,14 @@ public partial class MainWindowViewModel
 
     public IReadOnlyList<ProfileLogItem> GetSelectedLogs() => VisibleLogs.Where(log => log.IsSelected).ToArray();
     public LocalizedText LogsEmptyText => SelectedProfile is null ? L("SelectAProfileToViewLogs")
-        : logsError ?? (profileLogs.Count == 0 ? L("NoGameLogsYet") : L("NoLogsMatchYourSearch"));
+        : logsError ?? (profileLogs.Count == 0 ? L("NoGameLogsYet")
+            : SelectedLogEngine == AllLogEngines ? L("NoLogsMatchYourSearch") : L("NoLogsMatchFilters"));
 
-    partial void OnLogSearchChanged(string value)
+    partial void OnLogSearchChanged(string value) => DeselectHiddenLogs();
+
+    partial void OnSelectedLogEngineChanged(string value) => DeselectHiddenLogs();
+
+    private void DeselectHiddenLogs()
     {
         var visible = VisibleLogs.ToHashSet();
         foreach (var log in profileLogs.Where(log => !visible.Contains(log)))
@@ -101,6 +119,16 @@ public partial class MainWindowViewModel
                 logsError = L("CouldNotReadTheLogList") + Describe(exception);
             }
         }
+
+        var currentEngine = SelectedLogEngine;
+        LogEngineFilters = [AllLogEnginesOption, .. profileLogs
+            .Select(row => row.File.Engine is { } engine ? new LogEngineFilterOption(engine.Id, engine.Label)
+                : new LogEngineFilterOption(UnknownLogEngine, L("LogEngineUnknown")))
+            .DistinctBy(option => option.Id)
+            .OrderBy(option => option.Id == UnknownLogEngine)
+            .ThenBy(option => option.Label.Russian, StringComparer.OrdinalIgnoreCase)];
+        OnPropertyChanged(nameof(LogEngineFilters));
+        SelectedLogEngine = LogEngineFilters.Any(option => option.Id == currentEngine) ? currentEngine : AllLogEngines;
 
         NotifyProfileFolderAvailability();
         OnPropertyChanged(nameof(LogsTabLabel));

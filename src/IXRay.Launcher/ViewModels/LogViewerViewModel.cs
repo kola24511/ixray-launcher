@@ -19,7 +19,7 @@ public sealed partial class ProfileLogItem(ProfileLogFile file) : ObservableObje
     public ProfileLogFile File { get; } = file;
     public string Name => File.Name;
     public LocalizedText Size => FormatSize(File.SizeBytes);
-    public LocalizedText Description => L("Modified", File.ModifiedLocal);
+    public LocalizedText Description => Compose($"{L("Modified", File.ModifiedLocal)} · {File.Engine?.Label ?? L("LogEngineUnknown")}");
 
     internal static LocalizedText FormatSize(long bytes)
     {

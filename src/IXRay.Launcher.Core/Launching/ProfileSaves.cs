@@ -6,13 +6,13 @@ namespace IXRay.Launcher.Core.Launching;
 
 public sealed record ProfileSaveFile(string Name, string FullPath, DateTime ModifiedLocal);
 
-public sealed partial class ProfileSaves(string dataDirectory, ProfileSaveScope? scope = null)
+public sealed partial class ProfileSaves(string dataDirectory, ProfileEngineScope? scope = null)
 {
     private const string Extension = ".scop";
     private readonly ManagedFiles files = new(dataDirectory);
     private readonly ProfileEnvironmentService environments = new(dataDirectory);
 
-    internal static string RelativeDirectory(ProfileSaveScope? scope)
+    internal static string RelativeDirectory(ProfileEngineScope? scope)
         => scope is null ? "savedgames" : Path.Combine("savedgames", scope.DirectoryName);
 
     public string GetDirectory(GameProfile profile)

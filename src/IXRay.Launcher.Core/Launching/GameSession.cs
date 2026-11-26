@@ -10,11 +10,11 @@ public sealed class GameSession : IDisposable
     public string LogDirectory { get; }
     public DateTime StartedAtUtc { get; } = DateTime.UtcNow;
 
-    internal GameSession(Process process, string runtime, ProfileLaunchLease launchLease)
+    internal GameSession(Process process, string runtime, string logDirectory, ProfileLaunchLease launchLease)
     {
         Process = process;
         RuntimeDirectory = runtime;
-        LogDirectory = Path.Combine(Directory.GetParent(runtime)!.FullName, "userdata", "logs");
+        LogDirectory = logDirectory;
         lease = launchLease;
     }
 

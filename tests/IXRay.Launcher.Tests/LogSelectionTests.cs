@@ -72,6 +72,48 @@ public sealed class LogSelectionTests : IDisposable
         Assert.Equal(secondLog, Assert.Single(vm.VisibleLogs).File.FullPath);
     }
 
+    [Fact]
+    public async Task EngineFilterCombinesWithSearchAndDeletionOnlyAffectsMatchingLogs()
+    {
+        var profile = new GameProfile { Id = "cop", GameId = "cop" };
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var logs = new ProfileLogs(root);
+        var release = ProfileEngineScope.ForEngine(profile,
+            new("r1.3.6", "1.3.6", "cop", "engine.zip", "https://example.test/engine.zip"), null)!;
+        var local = ProfileEngineScope.ForEngine(profile, null,
+            new LocalEngineBuild { Id = "beta", Name = "Default", Version = "d1.4" })!;
+        var releaseLog = CreateLog(release);
+        var localLog = CreateLog(local);
+        var legacyLog = Write(logs.GetEngineDirectory(profile, null), "legacy.log");
+        var vm = new MainWindowViewModel(store);
+
+        Assert.Equal(3, vm.VisibleLogs.Count());
+        vm.ToggleAllVisibleLogsCommand.Execute(null);
+        vm.SelectedLogEngine = local.DirectoryName;
+        Assert.Contains("d1.4", Assert.Single(vm.VisibleLogs).Description.English);
+        Assert.Equal(localLog, Assert.Single(vm.GetSelectedLogs()).File.FullPath);
+        vm.LogSearch = "absent";
+        Assert.Empty(vm.VisibleLogs);
+        vm.LogSearch = "same";
+        vm.ToggleAllVisibleLogsCommand.Execute(null);
+        await vm.DeleteLogFilesCommand.ExecuteAsync(vm.GetSelectedLogs());
+
+        Assert.True(File.Exists(releaseLog));
+        Assert.True(File.Exists(legacyLog));
+        Assert.False(File.Exists(localLog));
+        Assert.Equal("all", vm.SelectedLogEngine);
+        Assert.Equal(releaseLog, Assert.Single(vm.VisibleLogs).File.FullPath);
+
+        string CreateLog(ProfileEngineScope scope)
+        {
+            var directory = logs.GetEngineDirectory(profile, scope);
+            var file = Write(directory, "same.log");
+            File.WriteAllText(Path.Combine(directory, ".engine.json"), System.Text.Json.JsonSerializer.Serialize(scope.Label));
+            return file;
+        }
+    }
+
     private static string Write(string directory, string name)
     {
         Directory.CreateDirectory(directory);

@@ -22,15 +22,55 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         return path;
     }
 
-    public bool ClearShaderCache(GameProfile profile)
+    public bool ClearShaderCache(GameProfile profile, ProfileEngineScope? scope = null)
     {
-        var cache = Path.Combine(GetProfileDirectory(profile), "userdata", "shaders_cache");
+        var root = GetProfileDirectory(profile);
+        var cache = scope is null ? Path.Combine(root, "userdata", "shaders_cache") : ShaderCachePath(root, scope);
         files.RequireOwned(Path.Combine(cache, ".check"));
         if (!Directory.Exists(cache)) return false;
 
         using var lease = ProfileLaunchLease.Acquire(dataDirectory, profile);
+        if (!Directory.Exists(cache) || !Directory.EnumerateFileSystemEntries(cache).Any()) return false;
         files.DeleteTree(cache);
+        if (scope is not null) Directory.CreateDirectory(cache);
         return true;
+    }
+
+    private static string ShaderCachePath(string profileDirectory, ProfileEngineScope scope)
+        => Path.Combine(profileDirectory, "shader-caches", scope.DirectoryName);
+
+    private void SelectShaderCache(string profileDirectory, string userdata, ProfileEngineScope scope)
+    {
+        var cache = Path.GetFullPath(ShaderCachePath(profileDirectory, scope));
+        files.RequireOwned(Path.Combine(cache, ".check"));
+        Directory.CreateDirectory(cache);
+
+        // IX-Ray writes to shaders_cache under the shared app data root.
+        var active = Path.Combine(userdata, "shaders_cache");
+        if (Path.Exists(active))
+        {
+            var directory = new DirectoryInfo(active);
+            if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                var target = directory.ResolveLinkTarget(returnFinalTarget: false)?.FullName;
+                var cacheRoot = Path.GetDirectoryName(cache);
+                if (target is null || !string.Equals(Path.GetDirectoryName(target), cacheRoot, StringComparison.OrdinalIgnoreCase)
+                    || !ProfileEngineScope.IsEngineDirectoryName(Path.GetFileName(target)))
+                    throw (L("UnexpectedShaderCacheLink") + active).AsException(message => new IOException(message));
+                if (string.Equals(target, cache, StringComparison.OrdinalIgnoreCase)) return;
+                Directory.Delete(active, recursive: false);
+            }
+            else
+            {
+                if (!directory.Exists)
+                    throw (L("UnexpectedShaderCacheLink") + active).AsException(message => new IOException(message));
+                var legacy = Path.Combine(profileDirectory, "shader-caches", "legacy");
+                if (Path.Exists(legacy)) legacy += "-" + Guid.NewGuid().ToString("N");
+                files.RequireOwned(legacy);
+                Directory.Move(active, legacy);
+            }
+        }
+        DirectoryJunction.Create(active, cache);
     }
 
     public Task<string> PrepareAsync(GameProfile profile, string engineRoot, bool localBuild = false,
@@ -41,7 +81,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
     internal async Task<string> PrepareAsync(GameProfile profile, string engineRoot, IReadOnlyList<PreparedAddonPatch> patches,
         bool localBuild = false, string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null,
         CancellationToken cancellationToken = default, string? buildGamedataPath = null,
-        IReadOnlyList<InstalledAddon>? activeAddons = null, ProfileSaveScope? saveScope = null)
+        IReadOnlyList<InstalledAddon>? activeAddons = null, ProfileEngineScope? engineScope = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var original = ResolveOriginalGame(profile);
@@ -61,7 +101,11 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         files.RequireOwned(Path.Combine(addons, ".check"));
         Directory.CreateDirectory(userdata);
         Directory.CreateDirectory(addons);
-        if (saveScope is not null) new ProfileSaves(dataDirectory, saveScope).EnsureDirectory(profile);
+        if (engineScope is not null)
+        {
+            new ProfileSaves(dataDirectory, engineScope).EnsureDirectory(profile);
+            new ProfileLogs(dataDirectory).EnsureEngineDirectory(profile, engineScope);
+        }
         var staging = runtime + ".preparing";
         files.DeleteTree(staging);
         Directory.CreateDirectory(staging);
@@ -77,7 +121,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
                          && !string.Equals(Path.GetFileName(path), "fsgame.ltx", StringComparison.OrdinalIgnoreCase)))
                 await files.CopyFileAsync(config, Path.Combine(staging, Path.GetFileName(config)), cancellationToken);
             await files.CopyFileAsync(fs, runtimeConfig, cancellationToken);
-            await PrepareFsConfigAsync(runtimeConfig, saveScope, cancellationToken);
+            await PrepareFsConfigAsync(runtimeConfig, engineScope, cancellationToken);
             progress?.Report(new(L("LinkingOriginalArchives")));
             foreach (var name in archiveFolders)
             {
@@ -94,6 +138,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
             await AddonCompatibilityService.MountAsync(files, addons, Path.Combine(staging, "ixr_addons"),
                 patches, progress, cancellationToken, activeAddons);
             cancellationToken.ThrowIfCancellationRequested();
+            if (engineScope is not null) SelectShaderCache(profileDirectory, userdata, engineScope);
             files.PublishDirectory(staging, runtime);
             return runtime;
         }
@@ -192,21 +237,22 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         return extension.StartsWith(".db", StringComparison.OrdinalIgnoreCase) || extension.StartsWith(".xdb", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task PrepareFsConfigAsync(string path, ProfileSaveScope? saveScope, CancellationToken cancellationToken)
+    private static async Task PrepareFsConfigAsync(string path, ProfileEngineScope? engineScope, CancellationToken cancellationToken)
     {
         var lines = await File.ReadAllLinesAsync(path, cancellationToken);
-        await File.WriteAllLinesAsync(path, BuildFsConfigLines(lines, saveScope), cancellationToken);
+        await File.WriteAllLinesAsync(path, BuildFsConfigLines(lines, engineScope), cancellationToken);
     }
 
-    internal static IEnumerable<string> BuildFsConfigLines(string[] lines, ProfileSaveScope? saveScope = null)
+    internal static IEnumerable<string> BuildFsConfigLines(string[] lines, ProfileEngineScope? engineScope = null)
     {
-        var saveDirectory = ProfileSaves.RelativeDirectory(saveScope).Replace('/', '\\');
+        var saveDirectory = ProfileSaves.RelativeDirectory(engineScope).Replace('/', '\\');
+        var logDirectory = ProfileLogs.RelativeDirectory(engineScope).Replace('/', '\\');
         var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["$app_data_root$"] = @"true|false|_appdata_ixray_\",
             ["$game_data$"] = @"false|true|$fs_root$|gamedata\",
             ["$arch_dir_addons$"] = @"true|true|$fs_root$|ixr_addons\",
-            ["$logs$"] = @"true|false|$app_data_root$|logs\",
+            ["$logs$"] = $@"true|false|$app_data_root$|{logDirectory}\",
             ["$screenshots$"] = @"true|false|$app_data_root$|screenshots\",
             ["$game_saves$"] = $@"true|false|$app_data_root$|{saveDirectory}\",
             ["$downloads$"] = @"false|false|$app_data_root$"

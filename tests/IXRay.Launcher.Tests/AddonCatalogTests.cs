@@ -546,8 +546,8 @@ public sealed class AddonCatalogTests : IDisposable
         store.Save([profile]);
         store.SaveBuilds([build]);
         WriteSave(new ProfileSaves(root), "legacy");
-        WriteSave(new ProfileSaves(root, ProfileSaveScope.ForEngine(profile, release, null)), "release");
-        WriteSave(new ProfileSaves(root, ProfileSaveScope.ForEngine(profile, null, build)), "local");
+        WriteSave(new ProfileSaves(root, ProfileEngineScope.ForEngine(profile, release, null)), "release");
+        WriteSave(new ProfileSaves(root, ProfileEngineScope.ForEngine(profile, null, build)), "local");
 
         var vm = new MainWindowViewModel(store, http, http);
         await vm.RefreshCatalogCommand.ExecuteAsync(null);

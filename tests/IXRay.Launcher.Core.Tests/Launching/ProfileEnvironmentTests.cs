@@ -131,8 +131,8 @@ public sealed class ProfileEnvironmentTests : IDisposable
         var profile = Profile;
         var release = new IXRay.Launcher.Core.Engine.EngineRelease("r1.3.6", "1.3.6", "cop", "engine.zip", "https://example.test/engine.zip");
         var build = new LocalEngineBuild { Id = "default-build", Version = "d1.4" };
-        var releaseScope = ProfileSaveScope.ForEngine(profile, release, null)!;
-        var localScope = ProfileSaveScope.ForEngine(profile, null, build)!;
+        var releaseScope = ProfileEngineScope.ForEngine(profile, release, null)!;
+        var localScope = ProfileEngineScope.ForEngine(profile, null, build)!;
         var releaseSaves = new ProfileSaves(Data, releaseScope);
         var localSaves = new ProfileSaves(Data, localScope);
         var legacySaves = new ProfileSaves(Data);
@@ -149,13 +149,57 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Assert.Equal("server(same-name/single/alife/load)", localSaves.GetStartArgument(profile, localSave));
 
         var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine, [],
-            saveScope: localScope);
+            engineScope: localScope);
         var config = File.ReadAllText(Path.Combine(runtime, "fsgame.ltx"));
         Assert.Contains("$game_saves$ = true|false|$app_data_root$|savedgames\\" + localScope.DirectoryName + "\\", config);
         Assert.Equal("local", File.ReadAllText(Path.Combine(runtime, "_appdata_ixray_", "savedgames", localScope.DirectoryName, "same-name.scop")));
         Assert.Equal("release", File.ReadAllText(releaseSave.FullPath));
         build.Version = "d1.5";
-        Assert.NotEqual(localScope, ProfileSaveScope.ForEngine(profile, null, build));
+        Assert.NotEqual(localScope, ProfileEngineScope.ForEngine(profile, null, build));
+    }
+
+    [Fact]
+    public async Task SwitchingEnginesIsolatesShaderCachesAndLabelsTheCombinedLogList()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Populate();
+        var profile = Profile;
+        var environment = new ProfileEnvironmentService(Data);
+        var logs = new ProfileLogs(Data);
+        var release = new IXRay.Launcher.Core.Engine.EngineRelease("r1.3.6", "1.3.6", "cop", "engine.zip", "https://example.test/engine.zip");
+        var build = new LocalEngineBuild { Id = "local", Name = "Default", Version = "d1.4" };
+        var releaseScope = ProfileEngineScope.ForEngine(profile, release, null)!;
+        var localScope = ProfileEngineScope.ForEngine(profile, null, build)!;
+        var root = environment.GetProfileDirectory(profile);
+        Write(Path.Combine(root, "userdata", "shaders_cache", "old.bin"), "old");
+        Write(Path.Combine(root, "userdata", "logs", "legacy.log"), "legacy");
+
+        var runtime = await environment.PrepareAsync(profile, Engine, [], engineScope: releaseScope);
+        var cache = Path.Combine(runtime, "_appdata_ixray_", "shaders_cache");
+        File.WriteAllText(Path.Combine(cache, "common.bin"), "release");
+        var releaseLogs = logs.GetEngineDirectory(profile, releaseScope);
+        Write(Path.Combine(releaseLogs, "same.log"), "release");
+        Assert.Contains(@"$logs$ = true|false|$app_data_root$|logs\" + releaseScope.DirectoryName + "\\",
+            File.ReadAllText(Path.Combine(runtime, "fsgame.ltx")));
+
+        await environment.PrepareAsync(profile, Engine, [], engineScope: localScope);
+        Assert.False(File.Exists(Path.Combine(cache, "common.bin")));
+        File.WriteAllText(Path.Combine(cache, "common.bin"), "local");
+        Write(Path.Combine(logs.GetEngineDirectory(profile, localScope), "same.log"), "local");
+
+        var entries = logs.List(profile);
+        Assert.Equal(3, entries.Count);
+        Assert.Contains(entries, entry => entry.Engine?.Id == releaseScope.DirectoryName && entry.Engine.Label.English.Contains("r1.3.6"));
+        Assert.Contains(entries, entry => entry.Engine?.Id == localScope.DirectoryName && entry.Engine.Label.English.Contains("d1.4"));
+        Assert.Null(Assert.Single(entries, entry => entry.Name == "legacy.log").Engine);
+        logs.Delete(profile, Assert.Single(entries, entry => entry.Engine?.Id == localScope.DirectoryName));
+        Assert.True(File.Exists(Path.Combine(releaseLogs, "same.log")));
+
+        Assert.True(environment.ClearShaderCache(profile, localScope));
+        Assert.False(File.Exists(Path.Combine(cache, "common.bin")));
+        await environment.PrepareAsync(profile, Engine, [], engineScope: releaseScope);
+        Assert.Equal("release", File.ReadAllText(Path.Combine(cache, "common.bin")));
+        Assert.Equal("old", File.ReadAllText(Path.Combine(root, "shader-caches", "legacy", "old.bin")));
     }
 
     private void Populate()
@@ -548,6 +592,14 @@ public sealed class ProfileEnvironmentTests : IDisposable
                     var path = Path.Combine(entry, link);
                     if (Directory.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) Directory.Delete(path);
                 }
+        if (Directory.Exists(profiles))
+        {
+            foreach (var profile in Directory.EnumerateDirectories(profiles))
+            {
+                var cache = new DirectoryInfo(Path.Combine(profile, "userdata", "shaders_cache"));
+                if (cache.LinkTarget is not null) cache.Delete();
+            }
+        }
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 }

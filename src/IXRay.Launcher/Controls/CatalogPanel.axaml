@@ -186,14 +186,19 @@
                     <Button Classes="catalogButton importButton" Content="{loc:L Key=RefreshUppercase}"
                             Command="{Binding RefreshSavesCommand}"/>
                 </StackPanel>
-                <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,0,0,0"
+                <Grid Grid.Column="1" ColumnDefinitions="*,170,Auto,Auto" ColumnSpacing="8" Margin="12,0,0,0"
                       IsVisible="{Binding IsLogsTab}">
                     <TextBox Text="{Binding LogSearch}" PlaceholderText="{loc:L Key=SearchByLogName}" Height="34" MinWidth="0"
                              CornerRadius="0" FontSize="12" VerticalContentAlignment="Center" Padding="10,0"
                              Background="#191B1D" BorderBrush="#2C2F33"/>
-                    <Button Grid.Column="1" Classes="catalogButton importButton" Content="{loc:L Key=RefreshUppercase}"
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding LogEngineFilters}" DisplayMemberBinding="{loc:L Path=Label}"
+                              SelectedValueBinding="{Binding Id}" SelectedValue="{Binding SelectedLogEngine}" Height="34"
+                              HorizontalAlignment="Stretch" VerticalContentAlignment="Center" FontSize="12" Padding="8,0" CornerRadius="0"
+                              AutomationProperties.Name="{loc:L Key=LogEngineFilter}" ToolTip.Tip="{loc:L Key=LogEngineFilter}"
+                              Background="#191B1D" BorderBrush="#2C2F33"/>
+                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="{loc:L Key=RefreshUppercase}"
                             Command="{Binding RefreshLogsCommand}"/>
-                    <Button Grid.Column="2" Classes="catalogButton importButton" Content="{loc:L Key=LogsFolderUppercase}"
+                    <Button Grid.Column="3" Classes="catalogButton importButton" Content="{loc:L Key=LogsFolderUppercase}"
                             Command="{Binding OpenProfileLogsCommand}" IsVisible="{Binding HasProfileLogsFolder}"/>
                 </Grid>
             </Grid>

@@ -221,17 +221,18 @@ public partial class MainWindowViewModel
     }
 
     private bool CanClearShaderCache()
-        => SelectedProfile is not null && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsClearingShaderCache;
+        => SelectedProfile is { } profile && GetProfileEngineScope(profile) is not null
+            && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsClearingShaderCache;
 
     [RelayCommand(CanExecute = nameof(CanClearShaderCache))]
     private async Task ClearShaderCacheAsync()
     {
-        if (!CanClearShaderCache() || SelectedProfile is not { } profile) return;
+        if (!CanClearShaderCache() || SelectedProfile is not { } profile || GetProfileEngineScope(profile) is not { } scope) return;
         IsClearingShaderCache = true;
         Status = L("ClearingShaderCache", UiLanguage.ProfileName(profile));
         try
         {
-            var cleared = await Task.Run(() => new ProfileEnvironmentService(store.DirectoryPath).ClearShaderCache(profile));
+            var cleared = await Task.Run(() => new ProfileEnvironmentService(store.DirectoryPath).ClearShaderCache(profile, scope));
             Status = cleared ? L("ShaderCacheCleared", UiLanguage.ProfileName(profile)) : L("NoShaderCache", UiLanguage.ProfileName(profile));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)

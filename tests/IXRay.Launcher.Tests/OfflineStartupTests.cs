@@ -93,6 +93,8 @@ public sealed class OfflineStartupTests : IDisposable
                 Directory.Delete(path);
         }
 
+        var cache = new DirectoryInfo(Path.Combine(root, "data", "profiles", "cop", "userdata", "shaders_cache"));
+        if (cache.LinkTarget is not null) cache.Delete();
         if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
     }
 

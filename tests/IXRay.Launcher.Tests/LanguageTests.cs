@@ -86,15 +86,16 @@ public sealed class LanguageTests
     }
 
     [Fact]
-    public void ProfileStatusLocalizesWithoutTranslatingTheProfileName()
+    public async Task ProfileStatusLocalizesWithoutTranslatingTheProfileName()
     {
         var root = Path.Combine(Path.GetTempPath(), "ixray-language", Guid.NewGuid().ToString("N"));
         try
         {
             var store = new ProfileStore(root);
-            store.Save([new GameProfile { Id = "custom", GameId = "cop", Name = "Профиль" }]);
+            store.Save([new GameProfile { Id = "custom", GameId = "cop", Name = "Профиль", BuildId = "beta" }]);
+            store.SaveBuilds([new LocalEngineBuild { Id = "beta", GameId = "cop", Version = "d1.4" }]);
             var launcher = new MainWindowViewModel(store);
-            launcher.ClearShaderCacheCommand.Execute(null);
+            await launcher.ClearShaderCacheCommand.ExecuteAsync(null);
             var converter = new LExtension { Path = "Status" };
 
             Assert.Equal("No shader cache · Профиль", converter.Convert(

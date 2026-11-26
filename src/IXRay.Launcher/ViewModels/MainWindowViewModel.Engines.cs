@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IXRay.Launcher.Core;
 using IXRay.Launcher.Core.Engine;
+using IXRay.Launcher.Core.Launching;
 using IXRay.Launcher.Core.Localization;
 using IXRay.Launcher.Core.Models;
 using IXRay.Launcher.Localization;
@@ -196,6 +197,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
         OnPropertyChanged(nameof(LaunchButtonText));
         RefreshSaves();
+        ClearShaderCacheCommand.NotifyCanExecuteChanged();
         RunPrimaryProfileActionCommand.NotifyCanExecuteChanged();
     }
 
@@ -219,6 +221,9 @@ public partial class MainWindowViewModel
             return installed;
         return EngineReleaseService.Resolve(engineReleases, preference, gameId, support);
     }
+
+    private ProfileEngineScope? GetProfileEngineScope(GameProfile profile)
+        => ProfileEngineScope.ForEngine(profile, ResolveProfileRelease(profile), FindLocalEngine(profile));
 
     private string GetEngineVersion(GameProfile profile)
         => profile.ActionsEngine?.Version ?? FindLocalEngine(profile)?.Version ?? ResolveProfileRelease(profile)?.Tag ?? "";
