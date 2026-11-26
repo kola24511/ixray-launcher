@@ -74,7 +74,8 @@
         </Border>
 
         <ListBox Grid.Row="2" x:Name="LogLines" Classes="logLines" ItemsSource="{Binding VisibleLines}"
-                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                 ScrollViewer.AllowAutoHide="False"
+                 ScrollViewer.HorizontalScrollBarVisibility="Visible" ScrollViewer.VerticalScrollBarVisibility="Auto">
             <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="logs:ProfileLogLine">
                     <Grid ColumnDefinitions="52,56,*" ColumnSpacing="12" Margin="16,2">
