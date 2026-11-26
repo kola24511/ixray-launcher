@@ -41,9 +41,17 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsGeneralSettings));
         OnPropertyChanged(nameof(IsProfileSettings));
         OnPropertyChanged(nameof(IsBuildSettings));
+        OnPropertyChanged(nameof(IsStorageSettings));
         CloseBuildEditor();
         CloseLocalBuildImport();
         CloseProfileEditor();
+        if (IsStorageSettings && IsSettingsOpen) _ = RefreshStorageCommand.ExecuteAsync(null);
+        else CancelStorageScan();
+    }
+
+    partial void OnIsSettingsOpenChanged(bool value)
+    {
+        if (!value) CancelStorageScan();
     }
 
     partial void OnSelectedTabChanged(string value)
@@ -64,7 +72,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void SelectSettingsSection(string section)
     {
-        if (section is "general" or "profiles" || (section == "engines" && DeveloperMode))
+        if (section is "general" or "profiles" or "storage" || (section == "engines" && DeveloperMode))
         {
             if (SelectedSettingsSection == section)
             {

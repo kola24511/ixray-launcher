@@ -320,6 +320,8 @@
                                             Command="{Binding SelectSettingsSectionCommand}" CommandParameter="engines"/>
                                     <Button Content="{loc:L Key=Profiles}" Classes="navigation" Classes.selected="{Binding IsProfileSettings}"
                                             Command="{Binding SelectSettingsSectionCommand}" CommandParameter="profiles"/>
+                                    <Button Content="{loc:L Key=StorageTitle}" Classes="navigation" Classes.selected="{Binding IsStorageSettings}"
+                                            Command="{Binding SelectSettingsSectionCommand}" CommandParameter="storage"/>
                                 </StackPanel>
                             </Border>
                             <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
@@ -348,6 +350,62 @@
                                         <TextBlock Text="{loc:L Path=EngineStatus}" TextWrapping="Wrap"/>
                                         <TextBlock Text="{loc:L Key=DataDirectory}" Classes="label"/>
                                         <SelectableTextBlock Text="{Binding DataDirectory}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Spacing="12" IsVisible="{Binding IsStorageSettings}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                            <TextBlock Text="{loc:L Key=StorageTitle}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="{loc:L Key=StorageRecalculate}" Command="{Binding RefreshStorageCommand}"
+                                                    IsEnabled="{Binding !IsStorageScanning}"/>
+                                        </Grid>
+
+                                        <Border IsVisible="{Binding StorageHasResult}" Background="#16181A" BorderBrush="#2C2F33"
+                                                BorderThickness="1" Padding="14,10" ToolTip.Tip="{Binding DataDirectory}">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Text="{loc:L Key=StorageTotal}" Foreground="#A6ADB4" FontSize="12"/>
+                                                <TextBlock Text="{loc:L Path=StorageReport.Total}" FontSize="28" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Text="{loc:L Path=StorageScanStatus}" IsVisible="{Binding StorageScanStatus.HasText}"
+                                                   FontSize="12" Foreground="#A6ADB4" TextWrapping="Wrap"/>
+
+                                        <ItemsControl ItemsSource="{Binding StorageReport.Areas}">
+                                            <ItemsControl.Resources>
+                                                <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#1A1C1F"/>
+                                                <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="#23262A"/>
+                                                <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="#2A2D31"/>
+                                                <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#2C2F33"/>
+                                                <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPointerOver" Color="#373B40"/>
+                                                <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPressed" Color="#373B40"/>
+                                            </ItemsControl.Resources>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:StorageAreaRow">
+                                                    <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                              Margin="0,0,0,6" Padding="12,8" CornerRadius="0"
+                                                              Background="#17191B" BorderBrush="#2C2F33">
+                                                        <Expander.Header>
+                                                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="5">
+                                                                <TextBlock Text="{loc:L Path=Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Grid.Column="1" Text="{loc:L Path=Size}" FontFamily="Consolas" Foreground="#E4A247"/>
+                                                                <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100" Value="{Binding Share}"
+                                                                             Height="3" Foreground="#D9932F" IsHitTestVisible="False"/>
+                                                            </Grid>
+                                                        </Expander.Header>
+                                                        <ItemsControl ItemsSource="{Binding Entries}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:StorageEntryRow">
+                                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,4"
+                                                                          ToolTip.Tip="{Binding Path}">
+                                                                        <TextBlock Text="{loc:L Path=Name}" TextTrimming="CharacterEllipsis"/>
+                                                                        <TextBlock Grid.Column="1" Text="{loc:L Path=Size}" FontSize="12" Foreground="#A6ADB4"
+                                                                                   FontFamily="Consolas" VerticalAlignment="Center"/>
+                                                                    </Grid>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </Expander>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                     </StackPanel>
                                     <StackPanel Spacing="12" IsVisible="{Binding IsBuildSettings}">
                                         <StackPanel Spacing="12" IsVisible="{Binding IsBuildListVisible}">
