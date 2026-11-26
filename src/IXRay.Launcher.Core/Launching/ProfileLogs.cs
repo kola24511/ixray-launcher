@@ -18,7 +18,13 @@ public enum LogSeverity { Info, Warning, Error }
 
 public sealed record ProfileLogLine(int Number, LogSeverity Severity, string Text);
 
-public sealed record ProfileLogDocument(IReadOnlyList<ProfileLogLine> Lines, int TotalLines, long SizeBytes);
+public readonly record struct ProfileLogFilter(string? Query = null, bool AddonLoadingOnly = false, LogSeverity? Severity = null);
+
+public sealed record ProfileLogDocument(IReadOnlyList<ProfileLogLine> Lines, int TotalLines, long SizeBytes,
+    int InfoCount, int WarningCount, int ErrorCount)
+{
+    public int MatchingCount => InfoCount + WarningCount + ErrorCount;
+}
 
 public sealed partial class ProfileLogs(string dataDirectory)
 {
@@ -145,39 +151,57 @@ public sealed partial class ProfileLogs(string dataDirectory)
         target.Delete();
     }
 
-    public static ProfileLogDocument Read(string path, int maxLines = 10_000, CancellationToken cancellationToken = default)
+    public static ProfileLogDocument Read(string path, int maxLines = 10_000, CancellationToken cancellationToken = default,
+        ProfileLogFilter filter = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLines);
-        try { return Read(path, StrictUtf8, maxLines, cancellationToken); }
+        try { return Read(path, StrictUtf8, maxLines, cancellationToken, filter); }
         catch (DecoderFallbackException)
         {
-            return Read(path, CodePagesEncodingProvider.Instance.GetEncoding(1251)!, maxLines, cancellationToken);
+            return Read(path, CodePagesEncodingProvider.Instance.GetEncoding(1251)!, maxLines, cancellationToken, filter);
         }
     }
 
-    private static ProfileLogDocument Read(string path, Encoding encoding, int maxLines, CancellationToken cancellationToken)
+    private static ProfileLogDocument Read(string path, Encoding encoding, int maxLines, CancellationToken cancellationToken,
+        ProfileLogFilter filter)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: true);
         var size = stream.Length;
-        var tail = new Queue<string>();
-        var count = 0;
+        var matches = new Queue<(int Number, LogSeverity Severity, string Text)>();
+        var query = filter.Query?.Trim() ?? "";
+        var lineNumber = 0;
+        var infoCount = 0;
+        var warningCount = 0;
+        var errorCount = 0;
         while (reader.ReadLine() is { } line)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (tail.Count == maxLines) tail.Dequeue();
-            tail.Enqueue(line);
-            count++;
+            lineNumber++;
+            if (!line.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+
+            var text = TimePrefix().Replace(line, "").TrimStart();
+            if (filter.AddonLoadingOnly && !AddonLoadingMessage().IsMatch(text)) continue;
+
+            var severity = DetectSeverity(text);
+            switch (severity)
+            {
+                case LogSeverity.Error: errorCount++; break;
+                case LogSeverity.Warning: warningCount++; break;
+                default: infoCount++; break;
+            }
+
+            if (filter.Severity is { } level && severity != level) continue;
+            if (matches.Count == maxLines) matches.Dequeue();
+            matches.Enqueue((lineNumber, severity, line));
         }
 
-        var start = count - tail.Count + 1;
-        var lines = tail.Select((text, index) => new ProfileLogLine(start + index, DetectSeverity(text), text)).ToArray();
-        return new(lines, count, size);
+        var lines = matches.Select(line => new ProfileLogLine(line.Number, line.Severity, line.Text)).ToArray();
+        return new(lines, lineNumber, size, infoCount, warningCount, errorCount);
     }
 
-    private static LogSeverity DetectSeverity(string line)
+    private static LogSeverity DetectSeverity(string text)
     {
-        var text = TimePrefix().Replace(line, "").TrimStart();
         if (text.StartsWith("! ", StringComparison.Ordinal) || text.StartsWith("!!", StringComparison.Ordinal) || ErrorWords().IsMatch(text))
             return LogSeverity.Error;
         if (text.StartsWith("~ ", StringComparison.Ordinal) || text.StartsWith('#') || WarningWords().IsMatch(text))
@@ -193,4 +217,15 @@ public sealed partial class ProfileLogs(string dataDirectory)
 
     [GeneratedRegex(@"\b(?:warning|warn)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WarningWords();
+
+    [GeneratedRegex("""
+        ^[!#*~\s]*(?:
+            addons\ directory\ not\ found: | addon\ found: |
+            add-?on\ ['\x60].*?(?:skipped:|belongs\ to\ another\ platform) |
+            resolved\ \d+\ addons\b | mounting\ addon(?:\ platform\ folder)?: |
+            unknown\ addon\ format: | dltx\ error\b.*\bmod\ file\b
+        )
+        | \baddon\.init\b | [/\\]ixr_addons\b | \bcheck\ addon\ merge\ order\b
+        """, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace)]
+    private static partial Regex AddonLoadingMessage();
 }

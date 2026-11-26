@@ -6,7 +6,7 @@
              xmlns:logs="using:IXRay.Launcher.Core.Launching"
              x:Class="IXRay.Launcher.Controls.LogViewer" x:DataType="vm:LogViewerViewModel">
     <UserControl.Styles>
-        <Style Selector="Button.logAction">
+        <Style Selector=":is(Button).logAction">
             <Setter Property="Height" Value="32"/>
             <Setter Property="Padding" Value="10,0"/>
             <Setter Property="FontFamily" Value="Consolas"/>
@@ -19,6 +19,11 @@
         <Style Selector="Button.levelFilter.current">
             <Setter Property="Background" Value="#2A2D31"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="ToggleButton.addonLogFilter:checked">
+            <Setter Property="Background" Value="#2A2D31"/>
+            <Setter Property="BorderBrush" Value="#D99532"/>
+            <Setter Property="Foreground" Value="#E4A247"/>
         </Style>
         <Style Selector="ListBox.logLines">
             <Setter Property="Background" Value="#141517"/>
@@ -65,7 +70,14 @@
                             Content="{loc:L Path=InfoLabel}" Command="{Binding FilterLogCommand}" CommandParameter="{x:Static logs:LogSeverity.Info}"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="logAction" Content="{loc:L Key=CopyUppercase}" ToolTip.Tip="{loc:L Key=CopyVisibleLines}" Click="OnCopyClick"/>
+                    <TextBox Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{loc:L Key=SearchLogText}"
+                             AutomationProperties.Name="{loc:L Key=SearchLogText}" Width="220" Height="32" FontSize="12"/>
+                    <ToggleButton Classes="logAction addonLogFilter" IsChecked="{Binding AddonLoadingOnly}"
+                                  Content="{loc:L Key=AddonLoadingFilter}" ToolTip.Tip="{loc:L Key=AddonLoadingFilterHint}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="logAction" Content="{loc:L Key=CopyUppercase}" ToolTip.Tip="{loc:L Key=CopyVisibleLines}"
+                            IsEnabled="{Binding CanCopy}" Click="OnCopyClick"/>
                     <ToggleSwitch IsChecked="{Binding AutoScroll}" OnContent="{loc:L Key=AutoScroll}" OffContent="{loc:L Key=AutoScroll}"
                                   MinHeight="0" FontSize="11" VerticalAlignment="Center"
                                   AutomationProperties.Name="{loc:L Key=AutoScroll}"/>
@@ -88,6 +100,8 @@
             </ListBox.ItemTemplate>
         </ListBox>
         <TextBlock Grid.Row="2" IsVisible="{Binding IsReading}" Text="{loc:L Key=ReadingLog}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="2" IsVisible="{Binding ShowNoMatches}" Text="{loc:L Key=NoMatchingLogLines}"
+                   Foreground="#939BA3" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
         <TextBlock Grid.Row="2" Text="{loc:L Path=Error}" Foreground="#E78378" Margin="20,10" TextWrapping="Wrap"
                    HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False"/>
 

@@ -68,6 +68,49 @@ public sealed class ProfileLogsTests : IDisposable
     }
 
     [Fact]
+    public void FiltersEntireLogBeforeLimitingRowsAndKeepsOriginalLineNumbers()
+    {
+        var log = Write(Path.Combine(root, "addons.log"), """
+            ! Addon 'STCoP' skipped: missing dependencies
+            Addon found: STCoP
+            # Add-on `STCoP` belongs to another platform
+            Mounting addon: STCoP
+            ! Could not read addon.init for Other
+            ! Renderer failed while looking up STCoP
+            * loading script stcop.script
+            """);
+
+        var result = ProfileLogs.Read(log, maxLines: 2,
+            filter: new ProfileLogFilter(" stcop ", AddonLoadingOnly: true, Severity: LogSeverity.Error));
+
+        Assert.Equal(7, result.TotalLines);
+        Assert.Equal(2, result.InfoCount);
+        Assert.Equal(1, result.WarningCount);
+        Assert.Equal(1, result.ErrorCount);
+        Assert.Equal(1, Assert.Single(result.Lines).Number);
+    }
+
+    [Fact]
+    public void AddonFilterIncludesStartupDiagnosticsAndKeepsOnlyTheLatestMatchingRows()
+    {
+        var log = Write(Path.Combine(root, "addons.log"), """
+            ! Addons directory not found: C:\profile\ixr_addons
+            Resolved 9 addons
+            [13:45:00] Mounting addon platform folder: C:\profile\cop
+            ! Unknown addon format: C:\profile\bad
+            ! Failed to read C:\profile\ixr_addons\STCoP\configs\file.ltx
+            !!!DLTX ERROR Attemped to override section 'm_burer_e', mod file misc\world_space_ui_elements.ltx
+            ERROR: scope addon already detached.
+            """);
+
+        var result = ProfileLogs.Read(log, maxLines: 2, filter: new ProfileLogFilter(AddonLoadingOnly: true));
+
+        Assert.Equal(2, result.InfoCount);
+        Assert.Equal(4, result.ErrorCount);
+        Assert.Equal(new[] { 5, 6 }, result.Lines.Select(line => line.Number));
+    }
+
+    [Fact]
     public void ReaderSupportsWindows1251()
     {
         var log = Write(Path.Combine(root, "engine.log"));

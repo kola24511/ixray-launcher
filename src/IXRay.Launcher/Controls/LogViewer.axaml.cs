@@ -42,21 +42,22 @@ public partial class LogViewer : UserControl
     private void Bind(LogViewerViewModel? next)
     {
         if (viewModel == next) return;
-        if (viewModel is not null) viewModel.ScrollToEndRequested -= ScrollToEnd;
+        if (viewModel is not null) viewModel.ScrollRequested -= ScrollToResult;
         viewModel = next;
         if (viewModel is not null)
         {
-            viewModel.ScrollToEndRequested += ScrollToEnd;
-            ScrollToEnd();
+            viewModel.ScrollRequested += ScrollToResult;
+            if (viewModel.AutoScroll) ScrollToResult(toEnd: true);
         }
     }
 
-    private void ScrollToEnd()
+    private void ScrollToResult(bool toEnd)
     {
+        var current = viewModel;
         Dispatcher.UIThread.Post(() =>
         {
-            if (viewModel is { AutoScroll: true, VisibleLines.Count: > 0 } current)
-                LogLines.ScrollIntoView(current.VisibleLines[^1]);
+            if (viewModel == current && current is { VisibleLines.Count: > 0 } && (!toEnd || current.AutoScroll))
+                LogLines.ScrollIntoView(toEnd ? current.VisibleLines[^1] : current.VisibleLines[0]);
         }, DispatcherPriority.Background);
     }
 
