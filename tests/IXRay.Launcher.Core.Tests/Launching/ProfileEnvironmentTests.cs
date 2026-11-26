@@ -45,7 +45,7 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Assert.False(Directory.Exists(Data));
 
         var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine, localBuild: true,
-            fsConfigPath: Engine, buildGamedataPath: gameData, preferBuildGamedata: true);
+            fsConfigPath: Engine, buildGamedataPath: gameData);
         Assert.Equal("clear sky", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
     }
 
@@ -56,7 +56,12 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Directory.CreateDirectory(Game);
         var config = Path.Combine(Engine, "fsgame.ltx");
         Write(config, "$game_data$ = missing");
-        var build = new LocalEngineBuild { BinariesPath = Engine };
+        var build = new LocalEngineBuild
+        {
+            BinariesPath = Engine,
+            FsConfigPath = config,
+            GamedataPath = Path.Combine(Engine, "gamedata")
+        };
 
         var check = new GameLaunchService(http, Data).Check(Profile, null, build);
 
@@ -83,6 +88,40 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Assert.Null(check.BinariesPath);
         Assert.Contains("download", Assert.Single(check.Issues).English, StringComparison.OrdinalIgnoreCase);
         Assert.False(Directory.Exists(Data));
+    }
+
+    [Theory]
+    [InlineData("cop", true)]
+    [InlineData("cs", true)]
+    [InlineData("soc", true)]
+    [InlineData("cop", false)]
+    public async Task LocalLaunchRequiresConfiguredGamedataAndLtx(string gameId, bool missingGamedata)
+    {
+        Populate();
+        using var http = new HttpClient();
+        var profile = Profile;
+        profile.GameId = gameId;
+        profile.GamedataPath = Path.Combine(Game, "gamedata");
+        var build = new LocalEngineBuild
+        {
+            BinariesPath = Engine,
+            GameFiles = new()
+            {
+                [gameId] = new(missingGamedata ? "" : Path.Combine(Engine, "gamedata"),
+                    missingGamedata ? Path.Combine(Engine, "fsgame.ltx") : "")
+            }
+        };
+        var launch = new GameLaunchService(http, Data);
+
+        var check = launch.Check(profile, null, build);
+
+        Assert.Null(missingGamedata ? check.GamedataPath : check.FsConfigPath);
+        var issue = Assert.Single(check.Issues);
+        Assert.Contains(missingGamedata ? "game data" : "LTX", issue.English, StringComparison.OrdinalIgnoreCase);
+        var failure = await Record.ExceptionAsync(() => launch.StartAsync(profile, null, build));
+        Assert.NotNull(failure);
+        Assert.Equal(issue, IXRay.Launcher.Core.Localization.LocalizedText.Describe(failure));
+        Assert.False(Directory.Exists(Path.Combine(Data, "profiles", profile.Id, "game")));
     }
 
     private void Populate()
@@ -270,7 +309,8 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Populate();
         Directory.Delete(Path.Combine(Game, "gamedata"), true);
         var enginePath = selectBin ? Path.Combine(Engine, "bin") : Engine;
-        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, enginePath, true, Engine);
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, enginePath, true, Engine,
+            buildGamedataPath: Path.Combine(Engine, "gamedata"));
         Assert.Equal("ixray-gamedata", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
     }
 
@@ -280,9 +320,10 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Populate();
         var binaries = Path.Combine(root, "local-bin");
         Write(Path.Combine(binaries, "xrEngine.exe"), "local");
-        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, binaries, true, Engine);
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(Profile, binaries, true, Engine,
+            buildGamedataPath: Path.Combine(Engine, "gamedata"));
         Assert.Equal("local", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
-        Assert.Equal("steam-gamedata", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
+        Assert.Equal("ixray-gamedata", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
     }
 
     [Theory]
@@ -344,10 +385,14 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Write(Path.Combine(variant, "test.ltx"), "cs-beta");
         var sdkConfig = Path.Combine(Engine, "fs.ltx");
         Write(sdkConfig, FsConfig + "$sdk_root$ = false|false|$fs_root$");
-        File.AppendAllText(Path.Combine(Engine, "fsgame.ltx"), "$arch_dir_resources$ = false|false|$fs_root$|resources");
+        var gameConfig = Path.Combine(Engine, "fsgame.ltx");
+        File.AppendAllText(gameConfig, "$arch_dir_resources$ = false|false|$fs_root$|resources");
 
-        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine, true, sdkConfig,
-            buildGamedataPath: variant);
+        var environment = new ProfileEnvironmentService(Data);
+        var failure = await Assert.ThrowsAsync<InvalidDataException>(() => environment.PrepareAsync(profile, Engine, true, sdkConfig,
+            buildGamedataPath: variant));
+        Assert.Contains("SDK", failure.Message);
+        var runtime = await environment.PrepareAsync(profile, Engine, true, gameConfig, buildGamedataPath: variant);
 
         Assert.Equal("cs-beta", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
         Assert.Contains("$arch_dir_resources$", File.ReadAllText(Path.Combine(runtime, "fsgame.ltx")));
@@ -366,7 +411,7 @@ public sealed class ProfileEnvironmentTests : IDisposable
         var profile = new GameProfile { Id = "soc", GameId = "soc", GamePath = Game, GamedataPath = "old-path" };
 
         var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine, localBuild: true,
-            buildGamedataPath: Path.Combine(Engine, "gamedata_soc"), preferBuildGamedata: true);
+            fsConfigPath: Engine, buildGamedataPath: Path.Combine(Engine, "gamedata_soc"));
 
         Assert.Equal("universal-engine", File.ReadAllText(Path.Combine(runtime, "bin", "xrEngine.exe")));
         Assert.Equal("soc-data", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));

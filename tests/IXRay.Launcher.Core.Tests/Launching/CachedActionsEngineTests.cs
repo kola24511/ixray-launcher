@@ -20,7 +20,8 @@ public sealed class CachedActionsEngineTests : IDisposable
         var engine = CachedActionsEngine.Resolve(Build, root);
 
         Assert.Equal(path, engine.BinariesPath);
-        Assert.Equal(path, engine.FsConfigPath);
+        Assert.Equal(Path.Combine(path, "gamedata"), engine.GamedataPath);
+        Assert.Equal(Path.Combine(path, "fsgame.ltx"), engine.FsConfigPath);
         Assert.Equal("d1.4", engine.Version);
     }
 

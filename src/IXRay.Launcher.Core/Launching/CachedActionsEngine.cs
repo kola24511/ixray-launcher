@@ -30,7 +30,8 @@ public static class CachedActionsEngine
             Version = build.Version,
             GameId = "cop",
             BinariesPath = path,
-            FsConfigPath = path
+            GamedataPath = Path.Combine(path, "gamedata"),
+            FsConfigPath = Path.Combine(path, "fsgame.ltx")
         };
     }
 }

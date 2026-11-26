@@ -37,7 +37,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             {
                 var gameFiles = GetBuildGameFiles(profile, localBuild);
                 engineRoot = localBuild.BinariesPath;
-                InspectEngineFiles(engineRoot, localBuild, gameFiles);
+                InspectEngineFiles(engineRoot, gameFiles);
                 return;
             }
 
@@ -45,14 +45,14 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             var enginePackages = new EnginePackageService(http, dataDirectory);
             engineRoot = enginePackages.GetPackageDirectory(selected);
             if (enginePackages.IsPrepared(selected))
-                InspectEngineFiles(engineRoot, null, null);
+                InspectEngineFiles(engineRoot, null);
             else
                 issues.Add(L("LaunchCheckDownloadEngine", selected.Tag));
         });
 
         return new(profile.GamePath, engineRoot, binaries, executable, gamedata, config, issues);
 
-        void InspectEngineFiles(string enginePath, LocalEngineBuild? build, LocalEngineGameFiles? gameFiles)
+        void InspectEngineFiles(string enginePath, LocalEngineGameFiles? gameFiles)
         {
             var hasEnginePath = !string.IsNullOrWhiteSpace(enginePath);
             CheckFiles(() =>
@@ -66,8 +66,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
 
             CheckFiles(() =>
             {
-                config = hasEnginePath || !string.IsNullOrWhiteSpace(gameFiles?.FsConfigPath)
-                    ? ProfileEnvironmentService.ResolveFsConfig(enginePath, gameFiles?.FsConfigPath, build is not null, profile.GameId) : null;
+                config = ProfileEnvironmentService.ResolveFsConfig(enginePath, gameFiles?.FsConfigPath, gameFiles is not null, profile.GameId);
                 if (config is null)
                     issues.Add(L("BuildMissingFsgame"));
                 else
@@ -76,14 +75,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
 
             CheckFiles(() =>
             {
-                if (!hasEnginePath && string.IsNullOrWhiteSpace(gameFiles?.GamedataPath)
-                    && string.IsNullOrWhiteSpace(profile.GamePath))
-                {
-                    issues.Add(L("LaunchCheckMissingGamedata"));
-                    return;
-                }
-                gamedata = ProfileEnvironmentService.ResolveGamedata(profile, enginePath, build is not null,
-                    gameFiles?.GamedataPath, build?.GameFiles is not null);
+                gamedata = ProfileEnvironmentService.ResolveGamedata(profile, enginePath, gameFiles is not null, gameFiles?.GamedataPath);
                 if (!Directory.Exists(gamedata)) issues.Add(L("GameDataNotFound", gamedata));
             });
         }
@@ -145,7 +137,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             foreach (var patch in patches) Log($"Compatibility patch: {patch.Name}");
             var runtime = await new ProfileEnvironmentService(dataDirectory).PrepareAsync(profile, engineRoot, patches,
                 localBuild is not null, gameFiles?.FsConfigPath, progress, cancellationToken, gameFiles?.GamedataPath,
-                preferBuildGamedata: localBuild?.GameFiles is not null, activeAddons: activeAddons);
+                activeAddons: activeAddons);
             cancellationToken.ThrowIfCancellationRequested();
             var binaries = Path.Combine(runtime, "bin");
             var executable = Path.Combine(binaries, LocalBuildImportService.ExecutableName(binaries, profile.GameId));

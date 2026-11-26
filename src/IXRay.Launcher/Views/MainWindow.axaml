@@ -25,12 +25,12 @@
                     <TextBlock Text="{loc:L Path=Name}" FontWeight="SemiBold"/>
                     <TextBlock Text="{loc:L Key=BuildGameData}"/>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBox Text="{Binding GamedataPath}" PlaceholderText="{loc:L Key=AutomaticGameFiles}"/>
+                        <TextBox Text="{Binding GamedataPath}" PlaceholderText="{loc:L Key=LocalBuildGamedataPlaceholder}"/>
                         <Button Grid.Column="1" Content="{loc:L Key=Browse}" Click="BrowseFolder" Tag="GameFilesGamedata"/>
                     </Grid>
                     <TextBlock Text="{loc:L Key=LtxFileOrFolder}"/>
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                        <TextBox Text="{Binding FsConfigPath}" PlaceholderText="{loc:L Key=AutomaticGameFiles}"/>
+                        <TextBox Text="{Binding FsConfigPath}" PlaceholderText="{loc:L Key=LocalBuildLtxPlaceholder}"/>
                         <Button Grid.Column="1" Content="{loc:L Key=File}" Click="PickBuildFile" Tag="GameFilesLtx"/>
                         <Button Grid.Column="2" Content="{loc:L Key=Folder}" Click="BrowseFolder" Tag="GameFilesLtx"/>
                     </Grid>

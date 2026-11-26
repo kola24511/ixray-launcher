@@ -35,12 +35,12 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
 
     public Task<string> PrepareAsync(GameProfile profile, string engineRoot, bool localBuild = false,
         string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
-        string? buildGamedataPath = null, bool preferBuildGamedata = false)
-        => PrepareAsync(profile, engineRoot, [], localBuild, fsConfigPath, progress, cancellationToken, buildGamedataPath, preferBuildGamedata);
+        string? buildGamedataPath = null)
+        => PrepareAsync(profile, engineRoot, [], localBuild, fsConfigPath, progress, cancellationToken, buildGamedataPath);
 
     internal async Task<string> PrepareAsync(GameProfile profile, string engineRoot, IReadOnlyList<PreparedAddonPatch> patches,
         bool localBuild = false, string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null,
-        CancellationToken cancellationToken = default, string? buildGamedataPath = null, bool preferBuildGamedata = false,
+        CancellationToken cancellationToken = default, string? buildGamedataPath = null,
         IReadOnlyList<InstalledAddon>? activeAddons = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -51,7 +51,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
             ?? throw L("BuildMissingEngineExecutable").AsException(message => new InvalidDataException(message));
         var fs = ResolveFsConfig(engineRoot, fsConfigPath, localBuild, profile.GameId)
             ?? throw L("BuildMissingFsgame").AsException(message => new InvalidDataException(message));
-        var gamedata = ResolveGamedata(profile, engineRoot, localBuild, buildGamedataPath, preferBuildGamedata);
+        var gamedata = ResolveGamedata(profile, engineRoot, localBuild, buildGamedataPath);
         if (!Directory.Exists(gamedata)) throw L("GameDataNotFound", gamedata).AsException(message => new DirectoryNotFoundException(message));
         var (archiveFolders, looseArchives) = ResolveGameArchives(original);
 
@@ -130,52 +130,43 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
 
     internal static string? ResolveFsConfig(string engineRoot, string? fsConfigPath, bool localBuild, string gameId)
     {
-        if (!string.IsNullOrWhiteSpace(fsConfigPath))
+        if (string.IsNullOrWhiteSpace(fsConfigPath))
         {
-            if (!File.Exists(fsConfigPath)) return LocalBuildImportService.FindConfig(fsConfigPath, gameId);
-            var selectedConfig = Path.GetFullPath(fsConfigPath);
-            if (string.Equals(Path.GetFileName(selectedConfig), "fs.ltx", StringComparison.OrdinalIgnoreCase)
-                && File.ReadLines(selectedConfig).Any(line => line.TrimStart().StartsWith("$sdk_root$", StringComparison.OrdinalIgnoreCase)))
-            {
-                var gameConfig = Path.Combine(Path.GetDirectoryName(selectedConfig)!, "fsgame.ltx");
-                return File.Exists(gameConfig) ? gameConfig : null;
-            }
-            return selectedConfig;
+            if (localBuild)
+                throw L("LocalBuildLtxRequired").AsException(message => new InvalidDataException(message));
+            return LocalBuildImportService.FindConfig(engineRoot, gameId);
         }
 
-        var config = LocalBuildImportService.FindConfig(engineRoot, gameId);
-        if (config is null && localBuild && IsBinariesDirectory(engineRoot))
-            config = LocalBuildImportService.FindConfig(Directory.GetParent(Path.GetFullPath(engineRoot))!.FullName, gameId);
-        return config;
+        var configuredPath = Path.GetFullPath(fsConfigPath);
+        var selectedConfig = Directory.Exists(configuredPath)
+            ? LocalBuildImportService.FindConfig(configuredPath, gameId)
+            : File.Exists(configuredPath) ? configuredPath : null;
+        if (selectedConfig is null)
+            throw (L("BuildMissingFsgame") + $" {configuredPath}").AsException(message => new InvalidDataException(message));
+
+        if (string.Equals(Path.GetFileName(selectedConfig), "fs.ltx", StringComparison.OrdinalIgnoreCase)
+            && File.ReadLines(selectedConfig).Any(line => line.TrimStart().StartsWith("$sdk_root$", StringComparison.OrdinalIgnoreCase)))
+            throw L("LocalBuildSdkLtx", selectedConfig).AsException(message => new InvalidDataException(message));
+        return selectedConfig;
     }
 
-    private static bool IsBinariesDirectory(string path)
-        => Path.GetFileName(Path.TrimEndingDirectorySeparator(path)).ToLowerInvariant() is "bin" or "bins";
-
-    internal static string ResolveGamedata(GameProfile profile, string engineRoot, bool localBuild, string? buildGamedataPath, bool preferBuildGamedata)
+    internal static string ResolveGamedata(GameProfile profile, string engineRoot, bool localBuild, string? buildGamedataPath)
     {
-        if (preferBuildGamedata && !string.IsNullOrWhiteSpace(buildGamedataPath)) return buildGamedataPath;
+        if (localBuild)
+        {
+            if (string.IsNullOrWhiteSpace(buildGamedataPath))
+                throw L("LocalBuildGamedataRequired").AsException(message => new DirectoryNotFoundException(message));
+            return Path.GetFullPath(buildGamedataPath);
+        }
+
         var path = (profile.GamedataPath?.Trim() ?? "").TrimEnd('\\', '/');
         var variant = "gamedata_" + profile.GameId;
         if (path.Length > 0 && !path.Equals("gamedata", StringComparison.OrdinalIgnoreCase)
             && !path.Equals(variant, StringComparison.OrdinalIgnoreCase))
             return Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(profile.GamePath, path));
 
-        if (localBuild && !string.IsNullOrWhiteSpace(buildGamedataPath)) return buildGamedataPath;
-        var sources = localBuild && IsBinariesDirectory(engineRoot)
-            ? new[] { engineRoot, Directory.GetParent(Path.GetFullPath(engineRoot))!.FullName, profile.GamePath }
-            : localBuild ? new[] { engineRoot, profile.GamePath } : new[] { engineRoot };
-        foreach (var source in sources)
-        {
-            var specific = Path.Combine(source, variant);
-            if (Directory.Exists(specific)) return specific;
-
-            var generic = Path.Combine(source, "gamedata");
-            if ((!preferBuildGamedata || profile.GameId == "cop" || source == profile.GamePath) && Directory.Exists(generic))
-                return generic;
-        }
-        return preferBuildGamedata && profile.GameId != "cop"
-            ? Path.Combine(profile.GamePath, "gamedata") : Path.Combine(engineRoot, "gamedata");
+        var specific = Path.Combine(engineRoot, variant);
+        return Directory.Exists(specific) ? specific : Path.Combine(engineRoot, "gamedata");
     }
 
     private static bool IsGameArchive(string path)
