@@ -9,6 +9,16 @@ public sealed record AddonPayload(string Directory, string FolderName, string? G
             .Select(path => Path.GetFileName(path)!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    internal static IEnumerable<(string Directory, AddonImportMetadata Metadata)> ReadComponents(string addonDirectory)
+    {
+        foreach (var root in GetMarkerRoots(addonDirectory))
+        {
+            var component = Path.Combine(addonDirectory, root);
+            using var reader = File.OpenText(Path.Combine(component, "addon.init"));
+            yield return (component, AddonImportMetadata.Read(reader));
+        }
+    }
+
     internal static string[] GetMarkerRoots(string directory)
         => System.IO.Directory.EnumerateFiles(directory, "addon.init", new EnumerationOptions
             { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false })

@@ -9,6 +9,9 @@ internal sealed record AddonImportMetadata(string? Name, IReadOnlyList<string> P
     private static readonly Regex ListItem = new(@"^\s*-\s+(.+)$");
     private static readonly Regex Comment = new(@"\s+#.*$");
 
+    public bool SupportsGame(string gameId)
+        => Platforms.Count == 0 || Platforms.Contains(gameId, StringComparer.Ordinal);
+
     public static AddonImportMetadata Read(TextReader reader)
     {
         var buffer = new char[16 * 1024 + 1];

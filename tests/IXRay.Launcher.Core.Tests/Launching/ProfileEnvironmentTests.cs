@@ -313,6 +313,64 @@ public sealed class ProfileEnvironmentTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedAddonMountUsesCacheWhenLauncherPathHasForwardSlashes()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Populate();
+        var dataWithSlashes = Data.Replace('\\', '/');
+        var profile = Profile;
+        var package = AddonCacheTests.Package();
+        using var http = AddonCacheTests.Client(_ => AddonCacheTests.Zip(("addon.init", "name: cached-addon")));
+        var addons = new AddonService(http, dataWithSlashes);
+        await addons.InstallAsync(profile, [package], package.Id, "r1.4", sharedPayload: true);
+        addons.SetEnabled(profile, [package], package.Id, true, "r1.4");
+        var installed = Assert.Single(addons.ValidateForLaunch(profile, "r1.4", [package]));
+
+        var runtime = await new ProfileEnvironmentService(dataWithSlashes).PrepareAsync(profile, Engine, [], activeAddons: [installed]);
+
+        try
+        {
+            var mounted = new DirectoryInfo(Path.Combine(runtime, "ixr_addons", installed.FolderName));
+            Assert.Equal(installed.ContentDirectory, mounted.ResolveLinkTarget(false)?.FullName);
+            Assert.True(File.Exists(Path.Combine(mounted.FullName, "addon.init")));
+            var report = new GameLaunchService(http, dataWithSlashes).Check(profile, null, null, [package]);
+            var diagnostic = Assert.Single(report.Addons);
+            Assert.Equal(installed.ContentDirectory, diagnostic.SourcePath);
+            Assert.Equal(mounted.FullName, diagnostic.RuntimePath);
+            Assert.False(diagnostic.HasIssue);
+        }
+        finally { new ManagedFiles(Data).DeleteTree(runtime); }
+    }
+
+
+    [Fact]
+    public void LaunchCheckReportsNestedMarkersForTheSelectedGameAndMissingMarkers()
+    {
+        using var http = new HttpClient();
+        var profile = Profile;
+        profile.GameId = "cs";
+        var active = Path.Combine(new ProfileEnvironmentService(Data).GetProfileDirectory(profile), "addons");
+        Write(Path.Combine(active, "bundle", "cs", "weapon", "addon.init"), "platform: cs");
+        Write(Path.Combine(active, "bundle", "cop", "weapon", "addon.init"), "platform: cop");
+        Write(Path.Combine(active, "bundle", "shared", "base", "addon.init"), "platform: [cs, cop]");
+        Write(Path.Combine(active, "foreign", "addon.init"), "platform: soc");
+        Directory.CreateDirectory(Path.Combine(active, "empty"));
+        Write(Path.Combine(active, "invalid-record", AddonService.ReceiptName), "{broken");
+
+        var report = new GameLaunchService(http, Data).Check(profile, null, null);
+
+        var bundle = Assert.Single(report.Addons, addon => addon.Name == "bundle");
+        Assert.False(bundle.HasIssue);
+        Assert.Equal(Path.Combine(active, "bundle"), bundle.SourcePath);
+        Assert.EndsWith(Path.Combine("ixr_addons", "bundle"), bundle.RuntimePath);
+        Assert.Contains("3, for this game · 2", bundle.Status.English);
+        Assert.Contains("all for other games", Assert.Single(report.Addons, addon => addon.Name == "foreign" && addon.HasIssue).Status.English);
+        Assert.Contains("addon.init not found", Assert.Single(report.Addons, addon => addon.Name == "empty" && addon.HasIssue).Status.English);
+        Assert.True(Assert.Single(report.Addons, addon => addon.Name == "invalid-record").HasIssue);
+        Assert.False(Directory.Exists(Path.Combine(Data, "profiles", profile.Id, "game")));
+    }
+
+    [Fact]
     public async Task CompatibilityPatchReplacesOnlyRuntimeFilesWhenBothAddonsAreEnabled()
     {
         if (!OperatingSystem.IsWindows()) return;

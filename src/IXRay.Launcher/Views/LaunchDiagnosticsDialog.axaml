@@ -3,10 +3,19 @@
         xmlns:loc="using:IXRay.Launcher.Localization"
         xmlns:views="using:IXRay.Launcher.Views"
         xmlns:core="using:IXRay.Launcher.Core.Localization"
+        xmlns:launching="using:IXRay.Launcher.Core.Launching"
         x:Class="IXRay.Launcher.Views.LaunchDiagnosticsDialog" x:DataType="views:LaunchDiagnosticsReport"
         Title="{loc:L Key=LaunchCheckTitle}" Width="660" SizeToContent="Height" MaxHeight="630"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
         WindowDecorations="None" Background="#181A1C" Foreground="#E7E8EA">
+    <Window.Styles>
+        <Style Selector="TextBlock.addonCheckStatus">
+            <Setter Property="Foreground" Value="#9CCB84"/>
+        </Style>
+        <Style Selector="TextBlock.addonCheckStatus.issue">
+            <Setter Property="Foreground" Value="#E78378"/>
+        </Style>
+    </Window.Styles>
     <Border BorderBrush="#383C40" BorderThickness="1">
         <Grid RowDefinitions="Auto,*,Auto">
             <StackPanel Margin="22,18,22,14" Spacing="5">
@@ -43,7 +52,33 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
-                    <TextBlock Text="{loc:L Key=LaunchCheckReady}" IsVisible="{Binding !HasIssues}" Foreground="#9CCB84"/>
+                    <TextBlock Text="{loc:L Key=LaunchCheckReady}" IsVisible="{Binding IsReady}" Foreground="#9CCB84"/>
+
+                    <StackPanel Spacing="7">
+                        <TextBlock Text="{loc:L Key=LaunchCheckActiveAddons}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{loc:L Key=LaunchCheckNoActiveAddons}" IsVisible="{Binding !HasAddons}" Foreground="#A6ADB4"/>
+                        <ItemsControl ItemsSource="{Binding Addons}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="launching:LaunchAddonDiagnostic">
+                                    <Border Margin="0,0,0,6" Padding="12" BorderBrush="#383C40" BorderThickness="1" Background="#141517">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{loc:L Path=Status}" Classes="addonCheckStatus"
+                                                       Classes.issue="{Binding HasIssue}" TextWrapping="Wrap"/>
+                                            <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                                                <TextBlock Text="{loc:L Key=LaunchAddonSource}" Foreground="#A6ADB4"/>
+                                                <SelectableTextBlock Grid.Column="1" Text="{Binding SourcePath, TargetNullValue=—}"
+                                                                     FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"/>
+                                                <TextBlock Grid.Row="1" Text="{loc:L Key=LaunchAddonRuntime}" Foreground="#A6ADB4"/>
+                                                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RuntimePath}"
+                                                                     FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
 

@@ -8,7 +8,12 @@ using static IXRay.Launcher.Core.Localization.LocalizedText;
 namespace IXRay.Launcher.Core.Launching;
 
 public sealed record LaunchDiagnostics(string GamePath, string? EnginePath, string? BinariesPath,
-    string? ExecutablePath, string? GamedataPath, string? FsConfigPath, IReadOnlyList<LocalizedText> Issues);
+    string? ExecutablePath, string? GamedataPath, string? FsConfigPath, IReadOnlyList<LocalizedText> Issues)
+{
+    public IReadOnlyList<LaunchAddonDiagnostic> Addons { get; init; } = [];
+}
+
+public sealed record LaunchAddonDiagnostic(string Name, string? SourcePath, string RuntimePath, LocalizedText Status, bool HasIssue);
 
 public sealed class GameLaunchService(HttpClient http, string dataDirectory)
 {
@@ -32,7 +37,8 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
     private static bool IsFileCheckFailure(Exception exception)
         => exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
-    public LaunchDiagnostics Check(GameProfile profile, EngineRelease? release, LocalEngineBuild? localBuild)
+    public LaunchDiagnostics Check(GameProfile profile, EngineRelease? release, LocalEngineBuild? localBuild,
+        IReadOnlyList<PackageInfo>? packages = null)
     {
         var issues = new List<LocalizedText>();
         var environment = new ProfileEnvironmentService(dataDirectory);
@@ -41,6 +47,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
         string? executable = null;
         string? gamedata = null;
         string? config = null;
+        var addons = new List<LaunchAddonDiagnostic>();
 
         if (!ProfileEnvironmentService.SupportsGame(profile.GameId))
         {
@@ -49,7 +56,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
         }
 
         CheckFiles(() => ProfileEnvironmentService.ResolveGameArchives(environment.ResolveOriginalGame(profile)));
-        CheckFiles(() => environment.GetRuntimeDirectory(profile));
+        CheckFiles(() => InspectAddons(Path.GetFullPath(environment.GetRuntimeDirectory(profile))));
         CheckFiles(() =>
         {
             localBuild = ResolveLocalBuild(profile, localBuild);
@@ -70,7 +77,49 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
                 issues.Add(L("LaunchCheckDownloadEngine", selected.Tag));
         });
 
-        return new(profile.GamePath, engineRoot, binaries, executable, gamedata, config, issues);
+        return new(profile.GamePath, engineRoot, binaries, executable, gamedata, config, issues) { Addons = addons };
+
+        void InspectAddons(string runtime)
+        {
+            var active = Path.Combine(Path.GetDirectoryName(runtime)!, "addons");
+            var files = new ManagedFiles(dataDirectory);
+            files.RequireOwned(Path.Combine(active, ".check"));
+            if (!Directory.Exists(active)) return;
+
+            var service = new AddonService(http, dataDirectory);
+            foreach (var directory in Directory.EnumerateDirectories(active).Order(StringComparer.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileName(directory);
+                var runtimePath = Path.Combine(runtime, "ixr_addons", name);
+                string? sourcePath = null;
+                try
+                {
+                    files.RequireOwned(Path.Combine(directory, ".check"));
+                    var addon = service.ReadInstalledAddon(directory, enabled: true);
+                    sourcePath = Path.GetFullPath(addon?.ContentDirectory ?? directory);
+                    if (addon is not null && packages?.FirstOrDefault(package =>
+                            package.Id.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase))?.Name is { Length: > 0 } title)
+                        name = title;
+
+                    if (!Directory.Exists(sourcePath))
+                    {
+                        addons.Add(new(name, sourcePath, runtimePath, L("LaunchAddonSourceMissing"), true));
+                        continue;
+                    }
+
+                    var components = AddonPayload.ReadComponents(sourcePath).ToArray();
+                    var matching = components.Count(component => component.Metadata.SupportsGame(profile.GameId));
+                    var status = components.Length == 0 ? L("LaunchAddonMarkerMissing")
+                        : matching == 0 ? L("LaunchAddonOtherGame", components.Length)
+                        : L("LaunchAddonMarkerFound", components.Length, matching);
+                    addons.Add(new(name, sourcePath, runtimePath, status, matching == 0));
+                }
+                catch (Exception exception) when (IsFileCheckFailure(exception))
+                {
+                    addons.Add(new(name, sourcePath, runtimePath, Describe(exception), true));
+                }
+            }
+        }
 
         void InspectEngineFiles(string enginePath, LocalEngineGameFiles? gameFiles)
         {

@@ -65,23 +65,16 @@ internal sealed class AddonCompatibilityService(HttpClient http, string dataDire
     }
 
     private static IEnumerable<string> GetComponents(string directory, string gameId)
-    {
-        foreach (var root in AddonPayload.GetMarkerRoots(directory))
-        {
-            var component = Path.Combine(directory, root);
-            using var reader = File.OpenText(Path.Combine(component, "addon.init"));
-            var metadata = AddonImportMetadata.Read(reader);
-            if (metadata.Platforms.Count == 0 || metadata.Platforms.Contains(gameId, StringComparer.Ordinal))
-                yield return component;
-        }
-    }
+        => AddonPayload.ReadComponents(directory).Where(component => component.Metadata.SupportsGame(gameId))
+            .Select(component => component.Directory);
 
     internal static async Task MountAsync(ManagedFiles files, string addons, string runtimeAddons,
         IReadOnlyList<PreparedAddonPatch> patches, IProgress<LaunchProgress>? progress, CancellationToken token,
         IReadOnlyList<InstalledAddon>? activeAddons = null)
     {
         var shared = (activeAddons ?? []).Where(addon => addon.IsEnabled && addon.SharedPayload is not null)
-            .ToDictionary(addon => addon.Directory, addon => addon.ContentDirectory, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(addon => Path.GetFullPath(addon.Directory), addon => Path.GetFullPath(addon.ContentDirectory),
+                StringComparer.OrdinalIgnoreCase);
         if (patches.Count == 0 && shared.Count == 0)
         {
             DirectoryJunction.Create(runtimeAddons, addons);
@@ -93,7 +86,7 @@ internal sealed class AddonCompatibilityService(HttpClient http, string dataDire
         {
             progress?.Report(new(L("ApplyingCompatibilityPatch") + patch.Name));
             foreach (var (original, source) in patch.Replacements)
-                if (!replacements.TryAdd(original, source))
+                if (!replacements.TryAdd(Path.GetFullPath(original), source))
                     throw (L("CompatibilityPatchesReplaceTheSameFile") + Path.GetFileName(original)).AsException(message => new IOException(message));
         }
 
@@ -108,7 +101,7 @@ internal sealed class AddonCompatibilityService(HttpClient http, string dataDire
             {
                 token.ThrowIfCancellationRequested();
                 var target = Path.Combine(to, Path.GetFileName(directory));
-                var source = shared.GetValueOrDefault(directory) ?? directory;
+                var source = shared.GetValueOrDefault(Path.GetFullPath(directory)) ?? directory;
                 if (source != directory) files.RequireOwned(Path.Combine(source, ".check"));
                 if (replacements.Keys.Any(original => ManagedFiles.IsWithin(original, source)))
                     await MountDirectoryAsync(source, target);
@@ -117,7 +110,7 @@ internal sealed class AddonCompatibilityService(HttpClient http, string dataDire
             }
             foreach (var original in Directory.EnumerateFiles(from))
             {
-                var source = replacements.GetValueOrDefault(original) ?? original;
+                var source = replacements.GetValueOrDefault(Path.GetFullPath(original)) ?? original;
                 await files.CopyFileAsync(source, Path.Combine(to, Path.GetFileName(original)), token);
             }
         }

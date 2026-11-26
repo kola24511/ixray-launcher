@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using IXRay.Launcher.Core.Launching;
@@ -14,6 +15,9 @@ public sealed class LaunchDiagnosticsReport(LocalizedText profileName, LaunchDia
     public LocalizedText ProfileName { get; } = profileName;
     public IReadOnlyList<LocalizedText> Issues => result.Issues;
     public bool HasIssues => Issues.Count > 0;
+    public IReadOnlyList<LaunchAddonDiagnostic> Addons => result.Addons;
+    public bool HasAddons => Addons.Count > 0;
+    public bool IsReady => !HasIssues && Addons.All(addon => !addon.HasIssue);
     public IReadOnlyList<LaunchDiagnosticPath> Paths { get; } =
     [
         PathRow("LaunchCheckGameFolder", result.GamePath),

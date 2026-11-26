@@ -217,7 +217,8 @@ public partial class MainWindowViewModel
     {
         var release = ResolveProfileRelease(profile);
         var local = FindLocalEngine(profile);
-        return Task.Run(() => new GameLaunchService(launchHttp, store.DirectoryPath).Check(profile, release, local));
+        var packages = repository?.Packages.Official;
+        return Task.Run(() => new GameLaunchService(launchHttp, store.DirectoryPath).Check(profile, release, local, packages));
     }
 
     private bool CanClearShaderCache()

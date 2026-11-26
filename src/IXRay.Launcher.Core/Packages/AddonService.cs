@@ -41,30 +41,38 @@ public sealed class AddonService(HttpClient http, string dataDirectory)
             {
                 if (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint)) continue;
                 if (!enabled && Path.GetFileName(directory).EndsWith(".preparing", StringComparison.OrdinalIgnoreCase)) continue;
-                var receipt = Path.Combine(directory, ReceiptName);
-                if (!File.Exists(receipt)) continue;
-                files.RequireOwned(receipt);
-                if (File.GetAttributes(receipt).HasFlag(FileAttributes.ReparsePoint)) throw L("TheAddOnRecordMustBeARegularFile").AsException(message => new IOException(message));
-                InstalledAddon addon;
-                try { addon = JsonSerializer.Deserialize<InstalledAddon>(File.ReadAllText(receipt)) ?? throw new JsonException(); }
-                catch (JsonException exception) { throw (L("TheAddOnRecordIsCorrupt") + receipt).AsException(message => new IOException(message, exception)); }
-                AddonNames.RequireSegment(addon.FolderName);
-                if (string.IsNullOrWhiteSpace(addon.PackageId) || string.IsNullOrWhiteSpace(addon.Version)
-                    || !string.Equals(Path.GetFileName(directory), enabled ? addon.FolderName : AddonNames.Hash(addon.PackageId), StringComparison.OrdinalIgnoreCase))
-                    throw (L("TheAddOnRecordDoesNotMatchItsFolder") + directory).AsException(message => new IOException(message));
-                var packageId = AddonNames.CanonicalPackageId(addon.PackageId);
-                if (result.Any(item => item.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase)))
-                    throw (L("DuplicateInstalledAddOn") + packageId).AsException(message => new IOException(message));
-                result.Add(addon with
-                {
-                    PackageId = packageId, StoredPackageId = addon.PackageId, Directory = directory, IsEnabled = enabled,
-                    SharedPayloadDirectory = addon.SharedPayload is { } reference ? ResolveSharedPayload(reference) : null,
-                    Dependencies = addon.Dependencies?.Select(AddonNames.CanonicalPackageId).ToList() ?? [],
-                    Conflicts = addon.Conflicts?.Select(AddonNames.CanonicalPackageId).ToList() ?? []
-                });
+                if (ReadInstalledAddon(directory, enabled) is not { } addon) continue;
+                if (result.Any(item => item.PackageId.Equals(addon.PackageId, StringComparison.OrdinalIgnoreCase)))
+                    throw (L("DuplicateInstalledAddOn") + addon.PackageId).AsException(message => new IOException(message));
+                result.Add(addon);
             }
         }
         return result;
+    }
+
+    internal InstalledAddon? ReadInstalledAddon(string directory, bool enabled)
+    {
+        var receipt = Path.Combine(directory, ReceiptName);
+        if (!File.Exists(receipt)) return null;
+        files.RequireOwned(receipt);
+        if (File.GetAttributes(receipt).HasFlag(FileAttributes.ReparsePoint))
+            throw L("TheAddOnRecordMustBeARegularFile").AsException(message => new IOException(message));
+        InstalledAddon addon;
+        try { addon = JsonSerializer.Deserialize<InstalledAddon>(File.ReadAllText(receipt)) ?? throw new JsonException(); }
+        catch (JsonException exception) { throw (L("TheAddOnRecordIsCorrupt") + receipt).AsException(message => new IOException(message, exception)); }
+        AddonNames.RequireSegment(addon.FolderName);
+        if (string.IsNullOrWhiteSpace(addon.PackageId) || string.IsNullOrWhiteSpace(addon.Version)
+            || !string.Equals(Path.GetFileName(directory), enabled ? addon.FolderName : AddonNames.Hash(addon.PackageId), StringComparison.OrdinalIgnoreCase))
+            throw (L("TheAddOnRecordDoesNotMatchItsFolder") + directory).AsException(message => new IOException(message));
+
+        return addon with
+        {
+            PackageId = AddonNames.CanonicalPackageId(addon.PackageId),
+            StoredPackageId = addon.PackageId, Directory = directory, IsEnabled = enabled,
+            SharedPayloadDirectory = addon.SharedPayload is { } reference ? ResolveSharedPayload(reference) : null,
+            Dependencies = addon.Dependencies?.Select(AddonNames.CanonicalPackageId).ToList() ?? [],
+            Conflicts = addon.Conflicts?.Select(AddonNames.CanonicalPackageId).ToList() ?? []
+        };
     }
 
     public async Task<InstalledAddon> InstallAsync(GameProfile profile, IReadOnlyList<PackageInfo> catalog, string packageId, string engineVersion,
