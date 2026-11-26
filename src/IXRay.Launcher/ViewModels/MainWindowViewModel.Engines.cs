@@ -195,7 +195,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(HasQuickEngineVersions));
         OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
         OnPropertyChanged(nameof(LaunchButtonText));
-        LaunchProfileCommand.NotifyCanExecuteChanged();
+        RefreshSaves();
         RunPrimaryProfileActionCommand.NotifyCanExecuteChanged();
     }
 

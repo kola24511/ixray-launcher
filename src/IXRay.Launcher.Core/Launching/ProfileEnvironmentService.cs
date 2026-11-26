@@ -41,7 +41,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
     internal async Task<string> PrepareAsync(GameProfile profile, string engineRoot, IReadOnlyList<PreparedAddonPatch> patches,
         bool localBuild = false, string? fsConfigPath = null, IProgress<LaunchProgress>? progress = null,
         CancellationToken cancellationToken = default, string? buildGamedataPath = null,
-        IReadOnlyList<InstalledAddon>? activeAddons = null)
+        IReadOnlyList<InstalledAddon>? activeAddons = null, ProfileSaveScope? saveScope = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var original = ResolveOriginalGame(profile);
@@ -61,6 +61,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         files.RequireOwned(Path.Combine(addons, ".check"));
         Directory.CreateDirectory(userdata);
         Directory.CreateDirectory(addons);
+        if (saveScope is not null) new ProfileSaves(dataDirectory, saveScope).EnsureDirectory(profile);
         var staging = runtime + ".preparing";
         files.DeleteTree(staging);
         Directory.CreateDirectory(staging);
@@ -76,7 +77,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
                          && !string.Equals(Path.GetFileName(path), "fsgame.ltx", StringComparison.OrdinalIgnoreCase)))
                 await files.CopyFileAsync(config, Path.Combine(staging, Path.GetFileName(config)), cancellationToken);
             await files.CopyFileAsync(fs, runtimeConfig, cancellationToken);
-            await PrepareFsConfigAsync(runtimeConfig, cancellationToken);
+            await PrepareFsConfigAsync(runtimeConfig, saveScope, cancellationToken);
             progress?.Report(new(L("LinkingOriginalArchives")));
             foreach (var name in archiveFolders)
             {
@@ -191,14 +192,15 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         return extension.StartsWith(".db", StringComparison.OrdinalIgnoreCase) || extension.StartsWith(".xdb", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task PrepareFsConfigAsync(string path, CancellationToken cancellationToken)
+    private static async Task PrepareFsConfigAsync(string path, ProfileSaveScope? saveScope, CancellationToken cancellationToken)
     {
         var lines = await File.ReadAllLinesAsync(path, cancellationToken);
-        await File.WriteAllLinesAsync(path, BuildFsConfigLines(lines), cancellationToken);
+        await File.WriteAllLinesAsync(path, BuildFsConfigLines(lines, saveScope), cancellationToken);
     }
 
-    internal static IEnumerable<string> BuildFsConfigLines(string[] lines)
+    internal static IEnumerable<string> BuildFsConfigLines(string[] lines, ProfileSaveScope? saveScope = null)
     {
+        var saveDirectory = ProfileSaves.RelativeDirectory(saveScope).Replace('/', '\\');
         var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["$app_data_root$"] = @"true|false|_appdata_ixray_\",
@@ -206,7 +208,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
             ["$arch_dir_addons$"] = @"true|true|$fs_root$|ixr_addons\",
             ["$logs$"] = @"true|false|$app_data_root$|logs\",
             ["$screenshots$"] = @"true|false|$app_data_root$|screenshots\",
-            ["$game_saves$"] = @"true|false|$app_data_root$|savedgames\",
+            ["$game_saves$"] = $@"true|false|$app_data_root$|{saveDirectory}\",
             ["$downloads$"] = @"false|false|$app_data_root$"
         };
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

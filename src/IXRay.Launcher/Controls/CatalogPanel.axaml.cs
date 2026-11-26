@@ -34,8 +34,9 @@ public partial class CatalogPanel : UserControl
         if (sender is Control { DataContext: ProfileSaveFile save } row
             && ToolTip.GetTip(row) is ToolTip { Content: SavePreviewTip tip }
             && DataContext is MainWindowViewModel { SelectedProfile: { } profile } viewModel
-            && viewModel.ProfileSaveFiles.Contains(save))
-            await tip.LoadAsync(new ProfileSaves(viewModel.DataDirectory), profile, save);
+            && viewModel.ProfileSaveFiles.Contains(save)
+            && viewModel.GetSavesForEngine(profile) is { } saves)
+            await tip.LoadAsync(saves, profile, save);
     }
 
     private async void OnDeleteLogFileClick(object? sender, RoutedEventArgs e)

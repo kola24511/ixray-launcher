@@ -538,6 +538,35 @@ public sealed class AddonCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveListFollowsTheEngineSelectedInTheSameProfile()
+    {
+        var store = new ProfileStore(root);
+        var build = new LocalEngineBuild { Id = "default-build", GameId = "cop", Version = "d1.4" };
+        var release = new IXRay.Launcher.Core.Engine.EngineRelease("r1.3.6", "1.3.6", "cop", "engine.zip", "https://example.test/engine.zip");
+        store.Save([profile]);
+        store.SaveBuilds([build]);
+        WriteSave(new ProfileSaves(root), "legacy");
+        WriteSave(new ProfileSaves(root, ProfileSaveScope.ForEngine(profile, release, null)), "release");
+        WriteSave(new ProfileSaves(root, ProfileSaveScope.ForEngine(profile, null, build)), "local");
+
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        Assert.True(vm.HasLegacySaves);
+        var releaseSave = Assert.Single(vm.ProfileSaveFiles);
+        Assert.Equal("release", releaseSave.Name);
+
+        vm.SelectProfileReleaseCommand.Execute("local:" + build.Id);
+        Assert.Equal("local", Assert.Single(vm.ProfileSaveFiles).Name);
+        Assert.False(vm.LaunchProfileCommand.CanExecute(releaseSave));
+
+        vm.SelectProfileReleaseCommand.Execute("r1.3.6");
+        Assert.Equal(releaseSave, Assert.Single(vm.ProfileSaveFiles));
+
+        void WriteSave(ProfileSaves saves, string name)
+            => File.WriteAllText(Path.Combine(saves.EnsureDirectory(profile), name + ".scop"), "fixture");
+    }
+
+    [Fact]
     public async Task PrimaryButtonDownloadsOnlyTheSelectedReleaseAndThenOffersLaunch()
     {
         profile.GamePath = Directory.CreateDirectory(Path.Combine(root, "game")).FullName;

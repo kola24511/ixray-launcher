@@ -124,6 +124,40 @@ public sealed class ProfileEnvironmentTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Data, "profiles", profile.Id, "game")));
     }
 
+    [Fact]
+    public async Task EngineScopedSavesUseTheSameDirectoryInLauncherAndEngine()
+    {
+        Populate();
+        var profile = Profile;
+        var release = new IXRay.Launcher.Core.Engine.EngineRelease("r1.3.6", "1.3.6", "cop", "engine.zip", "https://example.test/engine.zip");
+        var build = new LocalEngineBuild { Id = "default-build", Version = "d1.4" };
+        var releaseScope = ProfileSaveScope.ForEngine(profile, release, null)!;
+        var localScope = ProfileSaveScope.ForEngine(profile, null, build)!;
+        var releaseSaves = new ProfileSaves(Data, releaseScope);
+        var localSaves = new ProfileSaves(Data, localScope);
+        var legacySaves = new ProfileSaves(Data);
+        Write(Path.Combine(releaseSaves.GetDirectory(profile), "same-name.scop"), "release");
+        Write(Path.Combine(localSaves.GetDirectory(profile), "same-name.scop"), "local");
+        Write(Path.Combine(legacySaves.GetDirectory(profile), "legacy.scop"), "legacy");
+
+        var releaseSave = Assert.Single(releaseSaves.List(profile));
+        var localSave = Assert.Single(localSaves.List(profile));
+        Assert.NotEqual(releaseSave.FullPath, localSave.FullPath);
+        Assert.Equal("legacy", Assert.Single(legacySaves.List(profile)).Name);
+        Assert.Throws<IOException>(() => localSaves.GetStartArgument(profile, releaseSave));
+        Assert.Throws<IOException>(() => releaseSaves.GetStartArgument(profile, localSave));
+        Assert.Equal("server(same-name/single/alife/load)", localSaves.GetStartArgument(profile, localSave));
+
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine, [],
+            saveScope: localScope);
+        var config = File.ReadAllText(Path.Combine(runtime, "fsgame.ltx"));
+        Assert.Contains("$game_saves$ = true|false|$app_data_root$|savedgames\\" + localScope.DirectoryName + "\\", config);
+        Assert.Equal("local", File.ReadAllText(Path.Combine(runtime, "_appdata_ixray_", "savedgames", localScope.DirectoryName, "same-name.scop")));
+        Assert.Equal("release", File.ReadAllText(releaseSave.FullPath));
+        build.Version = "d1.5";
+        Assert.NotEqual(localScope, ProfileSaveScope.ForEngine(profile, null, build));
+    }
+
     private void Populate()
     {
         Write(Path.Combine(Game, "bin", "xrEngine.exe"), "steam-engine");

@@ -6,14 +6,25 @@ namespace IXRay.Launcher.Core.Launching;
 
 public sealed record ProfileSaveFile(string Name, string FullPath, DateTime ModifiedLocal);
 
-public sealed partial class ProfileSaves(string dataDirectory)
+public sealed partial class ProfileSaves(string dataDirectory, ProfileSaveScope? scope = null)
 {
     private const string Extension = ".scop";
     private readonly ManagedFiles files = new(dataDirectory);
     private readonly ProfileEnvironmentService environments = new(dataDirectory);
 
+    internal static string RelativeDirectory(ProfileSaveScope? scope)
+        => scope is null ? "savedgames" : Path.Combine("savedgames", scope.DirectoryName);
+
     public string GetDirectory(GameProfile profile)
-        => Path.Combine(environments.GetProfileDirectory(profile), "userdata", "savedgames");
+        => Path.Combine(environments.GetProfileDirectory(profile), "userdata", RelativeDirectory(scope));
+
+    public string EnsureDirectory(GameProfile profile)
+    {
+        var directory = GetDirectory(profile);
+        files.RequireOwned(Path.Combine(directory, ".check"));
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
 
     public IReadOnlyList<ProfileSaveFile> List(GameProfile profile)
     {
@@ -39,7 +50,7 @@ public sealed partial class ProfileSaves(string dataDirectory)
         if (!ProfileEnvironmentService.SupportsGame(profile.GameId)
             || !string.Equals(file.DirectoryName, Path.GetFullPath(GetDirectory(profile)), StringComparison.OrdinalIgnoreCase)
             || !string.Equals(file.Extension, Extension, StringComparison.OrdinalIgnoreCase))
-            throw L("InvalidProfileSave").AsException(message => new IOException(message));
+            throw L(scope is null ? "InvalidProfileSave" : "SaveOutsideSelectedEngine").AsException(message => new IOException(message));
 
         files.RequireOwned(file.FullName);
         if (!File.Exists(file.FullName))

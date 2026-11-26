@@ -132,6 +132,13 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             localBuild = ResolveLocalBuild(profile, localBuild);
             if (profile.ActionsEngine is { } build)
                 Log($"GitHub Actions #{build.RunNumber}; commit {build.Commit}");
+            var saveScope = ProfileSaveScope.ForEngine(profile, release, localBuild);
+            string? saveArgument = null;
+            if (save is not null)
+            {
+                if (saveScope is null) throw L("SaveOutsideSelectedEngine").AsException(message => new IOException(message));
+                saveArgument = new ProfileSaves(dataDirectory, saveScope).GetStartArgument(profile, save);
+            }
             var activeAddons = new AddonService(http, dataDirectory)
                 .ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages);
             string engineRoot;
@@ -153,7 +160,7 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
             foreach (var patch in patches) Log($"Compatibility patch: {patch.Name}");
             var runtime = await new ProfileEnvironmentService(dataDirectory).PrepareAsync(profile, engineRoot, patches,
                 localBuild is not null, gameFiles?.FsConfigPath, progress, cancellationToken, gameFiles?.GamedataPath,
-                activeAddons: activeAddons);
+                activeAddons: activeAddons, saveScope: saveScope);
             cancellationToken.ThrowIfCancellationRequested();
             var binaries = Path.Combine(runtime, "bin");
             var executable = Path.Combine(binaries, LocalBuildImportService.ExecutableName(binaries, profile.GameId));
@@ -163,11 +170,10 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
                 WorkingDirectory = runtime,
                 UseShellExecute = true
             };
-            if (save is not null)
+            if (saveArgument is not null && save is not null)
             {
-                var argument = new ProfileSaves(dataDirectory).GetStartArgument(profile, save);
                 startInfo.ArgumentList.Add("-start");
-                startInfo.ArgumentList.Add(argument);
+                startInfo.ArgumentList.Add(saveArgument);
                 Log($"Loading save {save.Name}");
             }
 

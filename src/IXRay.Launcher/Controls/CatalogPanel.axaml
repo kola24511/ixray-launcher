@@ -177,9 +177,15 @@
                             AutomationProperties.Name="{loc:L Key=CheckForUpdates}" ToolTip.Tip="{loc:L Key=CheckForUpdates}"
                             Command="{Binding CheckUpdatesCommand}"/>
                 </Grid>
-                <Button Grid.Column="1" Classes="catalogButton importButton" Content="{loc:L Key=RefreshUppercase}"
-                        HorizontalAlignment="Right" IsVisible="{Binding IsSavesTab}"
-                        Command="{Binding RefreshSavesCommand}"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                            HorizontalAlignment="Right" IsVisible="{Binding IsSavesTab}">
+                    <Button Classes="catalogButton importButton" Content="{loc:L Key=LegacySavesFolder}"
+                            IsVisible="{Binding HasLegacySaves}" Command="{Binding OpenLegacySavesFolderCommand}"/>
+                    <Button Classes="catalogButton importButton" Content="{loc:L Key=EngineSavesFolder}"
+                            IsVisible="{Binding HasSavesEngine}" Command="{Binding OpenEngineSavesFolderCommand}"/>
+                    <Button Classes="catalogButton importButton" Content="{loc:L Key=RefreshUppercase}"
+                            Command="{Binding RefreshSavesCommand}"/>
+                </StackPanel>
                 <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,0,0,0"
                       IsVisible="{Binding IsLogsTab}">
                     <TextBox Text="{Binding LogSearch}" PlaceholderText="{loc:L Key=SearchByLogName}" Height="34" MinWidth="0"

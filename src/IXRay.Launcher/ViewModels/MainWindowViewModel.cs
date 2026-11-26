@@ -135,7 +135,6 @@ public partial class MainWindowViewModel : ViewModelBase
         CloseCatalogDetails();
         CloseLogViewer();
         RefreshLogs();
-        RefreshSaves();
         OnPropertyChanged(nameof(IsActionsProfile));
         OnPropertyChanged(nameof(ActiveProfileName));
         OnPropertyChanged(nameof(ActiveProfileDescription));
