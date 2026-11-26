@@ -265,6 +265,12 @@
                                                     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE713;" Foreground="#A6ADB4"/>
                                                 </MenuItem.Icon>
                                             </MenuItem>
+                                            <MenuItem Classes="launcherMenuItem" Header="{loc:L Key=LaunchCheckTitle}" Click="OnCheckProfileLaunch"
+                                                      IsEnabled="{Binding SelectedProfile, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                <MenuItem.Icon>
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE9F5;" Foreground="#A6ADB4"/>
+                                                </MenuItem.Icon>
+                                            </MenuItem>
                                             <MenuItem Classes="launcherMenuItem destructive" Header="{loc:L Key=ClearShaderCache}" Command="{Binding ClearShaderCacheCommand}">
                                                 <MenuItem.Icon>
                                                     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE75C;"

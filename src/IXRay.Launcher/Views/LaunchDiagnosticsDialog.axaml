@@ -1,0 +1,55 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:IXRay.Launcher.Localization"
+        xmlns:views="using:IXRay.Launcher.Views"
+        xmlns:core="using:IXRay.Launcher.Core.Localization"
+        x:Class="IXRay.Launcher.Views.LaunchDiagnosticsDialog" x:DataType="views:LaunchDiagnosticsReport"
+        Title="{loc:L Key=LaunchCheckTitle}" Width="660" SizeToContent="Height" MaxHeight="630"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        WindowDecorations="None" Background="#181A1C" Foreground="#E7E8EA">
+    <Border BorderBrush="#383C40" BorderThickness="1">
+        <Grid RowDefinitions="Auto,*,Auto">
+            <StackPanel Margin="22,18,22,14" Spacing="5">
+                <TextBlock Text="{loc:L Key=LaunchCheckTitle}" FontSize="20" FontWeight="SemiBold"/>
+                <TextBlock Text="{loc:L Path=ProfileName}" Foreground="#A6ADB4" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="22,0,22,0" Spacing="12">
+                    <Border BorderBrush="#383C40" BorderThickness="1" Background="#141517" Padding="12">
+                        <ItemsControl ItemsSource="{Binding Paths}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="views:LaunchDiagnosticPath">
+                                    <Grid ColumnDefinitions="138,*" ColumnSpacing="12" Margin="0,4">
+                                        <TextBlock Text="{loc:L Path=Label}" Foreground="#A6ADB4" TextWrapping="Wrap"/>
+                                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap"
+                                                             FontFamily="Consolas" FontSize="12"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+
+                    <StackPanel IsVisible="{Binding HasIssues}" Spacing="6">
+                        <TextBlock Text="{loc:L Key=LaunchCheckIssues}" Foreground="#E78378" FontWeight="SemiBold"/>
+                        <ItemsControl ItemsSource="{Binding Issues}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="core:LocalizedText">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,0,0,5">
+                                        <TextBlock Text="•" Foreground="#E78378"/>
+                                        <SelectableTextBlock Grid.Column="1" Text="{loc:L Path=.}" TextWrapping="Wrap"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <TextBlock Text="{loc:L Key=LaunchCheckReady}" IsVisible="{Binding !HasIssues}" Foreground="#9CCB84"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Button Grid.Row="2" x:Name="CloseButton" Content="{loc:L Key=Close}" IsCancel="True" Click="OnClose"
+                    Margin="22,16,22,18" HorizontalAlignment="Right" Padding="16,9"
+                    CornerRadius="0" Background="#24272A" BorderBrush="#383C40" BorderThickness="1"/>
+        </Grid>
+    </Border>
+</Window>

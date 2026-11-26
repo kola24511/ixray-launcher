@@ -26,6 +26,27 @@ public partial class MainWindow : Window
         EngineVersionsButton.Flyout?.Hide();
     }
 
+    private bool checkingProfileLaunch;
+
+    private async void OnCheckProfileLaunch(object? sender, RoutedEventArgs e)
+    {
+        if (checkingProfileLaunch || DataContext is not MainWindowViewModel { SelectedProfile: { } profile } viewModel) return;
+
+        checkingProfileLaunch = true;
+        try
+        {
+            var result = await viewModel.CheckProfileLaunchAsync(profile);
+            if (!IsVisible || !ReferenceEquals(viewModel.SelectedProfile, profile)) return;
+
+            var dialog = new LaunchDiagnosticsDialog
+            {
+                DataContext = new LaunchDiagnosticsReport(UiLanguage.ProfileName(profile), result)
+            };
+            await dialog.ShowDialog(this);
+        }
+        finally { checkingProfileLaunch = false; }
+    }
+
     private void OnTitlebarPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)

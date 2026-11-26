@@ -18,6 +18,73 @@ public sealed class ProfileEnvironmentTests : IDisposable
     private GameProfile Profile => new() { Id = "cop", Name = "CoP", GameId = "cop", GamePath = Game, GamedataPath = "gamedata" };
     internal const string FsConfig = "$app_data_root$ = true|false|_appdata_ixray_\\\n$game_data$ = false|true|$fs_root$|gamedata\\\n$arch_dir_addons$ = true|true|$fs_root$|ixr_addons\\\n$logs$ = true|false|$app_data_root$|logs\\\n";
 
+    [Fact]
+    public async Task LaunchCheckUsesTheSamePerGamePathsAsPreparation()
+    {
+        Populate();
+        using var http = new HttpClient();
+        var profile = Profile;
+        profile.GameId = "cs";
+        var gameData = Path.Combine(Engine, "gamedata_cs");
+        var config = Path.Combine(Engine, "fsgame_cs.ltx");
+        Write(Path.Combine(gameData, "test.ltx"), "clear sky");
+        Write(config, FsConfig);
+        var build = new LocalEngineBuild
+        {
+            BinariesPath = Engine,
+            GameFiles = new() { ["cs"] = new(gameData, Engine) }
+        };
+
+        var check = new GameLaunchService(http, Data).Check(profile, null, build);
+
+        Assert.Empty(check.Issues);
+        Assert.Equal(Path.Combine(Engine, "bin"), check.BinariesPath);
+        Assert.Equal(Path.Combine(Engine, "bin", "xrEngine.exe"), check.ExecutablePath);
+        Assert.Equal(gameData, check.GamedataPath);
+        Assert.Equal(config, check.FsConfigPath);
+        Assert.False(Directory.Exists(Data));
+
+        var runtime = await new ProfileEnvironmentService(Data).PrepareAsync(profile, Engine, localBuild: true,
+            fsConfigPath: Engine, buildGamedataPath: gameData, preferBuildGamedata: true);
+        Assert.Equal("clear sky", File.ReadAllText(Path.Combine(runtime, "gamedata", "test.ltx")));
+    }
+
+    [Fact]
+    public void LaunchCheckReportsMissingFilesTogether()
+    {
+        using var http = new HttpClient();
+        Directory.CreateDirectory(Game);
+        var config = Path.Combine(Engine, "fsgame.ltx");
+        Write(config, "$game_data$ = missing");
+        var build = new LocalEngineBuild { BinariesPath = Engine };
+
+        var check = new GameLaunchService(http, Data).Check(Profile, null, build);
+
+        Assert.Null(check.ExecutablePath);
+        Assert.Equal(config, check.FsConfigPath);
+        Assert.Equal(Path.Combine(Engine, "gamedata"), check.GamedataPath);
+        Assert.Equal(4, check.Issues.Count);
+        Assert.Contains(check.Issues, issue => issue.English.Contains("xrEngine.exe"));
+        Assert.Contains(check.Issues, issue => issue.English.Contains("required game data or user data paths"));
+        Assert.Contains(check.Issues, issue => issue.English.Contains("archives", StringComparison.OrdinalIgnoreCase));
+        Assert.False(Directory.Exists(Data));
+    }
+
+    [Fact]
+    public void LaunchCheckDistinguishesAnUndownloadedReleaseFromMissingGameFiles()
+    {
+        using var http = new HttpClient();
+        Directory.CreateDirectory(Path.Combine(Game, "resources"));
+        var release = new IXRay.Launcher.Core.Engine.EngineRelease("r1.3.6", "1.3.6", "cop", "engine.zip", "https://example.test/engine.zip");
+
+        var check = new GameLaunchService(http, Data).Check(Profile, release, null);
+
+        Assert.Equal(Path.Combine(Data, "engines", "r1.3.6-cop"), check.EnginePath);
+        Assert.Null(check.BinariesPath);
+        Assert.Contains("download", Assert.Single(check.Issues).English, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(Data));
+    }
+
     private void Populate()
     {
         Write(Path.Combine(Game, "bin", "xrEngine.exe"), "steam-engine");

@@ -214,6 +214,13 @@ public partial class MainWindowViewModel
         }
     }
 
+    internal Task<LaunchDiagnostics> CheckProfileLaunchAsync(GameProfile profile)
+    {
+        var release = ResolveProfileRelease(profile);
+        var local = FindLocalEngine(profile);
+        return Task.Run(() => new GameLaunchService(launchHttp, store.DirectoryPath).Check(profile, release, local));
+    }
+
     private bool CanClearShaderCache()
         => SelectedProfile is not null && !IsPreparingGame && !IsGameRunning && !IsAddonBusy && !IsClearingShaderCache;
 

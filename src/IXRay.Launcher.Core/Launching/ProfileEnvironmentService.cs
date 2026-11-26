@@ -44,26 +44,16 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         IReadOnlyList<InstalledAddon>? activeAddons = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!SupportsGame(profile.GameId)) throw L("LaunchingThisGameIsNotSupportedYet").AsException(message => new InvalidDataException(message));
-        if (string.IsNullOrWhiteSpace(profile.GamePath) || !Directory.Exists(profile.GamePath))
-            throw L("ProfileGameFolderRequired").AsException(message => new DirectoryNotFoundException(message));
-        var original = Path.GetFullPath(profile.GamePath);
-        if (ManagedFiles.IsWithin(original, dataDirectory) || ManagedFiles.IsWithin(dataDirectory, original))
-            throw L("GameFolderOverlapsLauncherData").AsException(message => new IOException(message));
-        var profileDirectory = GetProfileDirectory(profile);
-        var runtime = Path.Combine(profileDirectory, "game");
-        if (Directory.Exists(runtime) && File.GetAttributes(runtime).HasFlag(FileAttributes.ReparsePoint))
-            throw L("GameWorkingFolderIsLink").AsException(message => new IOException(message));
+        var original = ResolveOriginalGame(profile);
+        var runtime = GetRuntimeDirectory(profile);
+        var profileDirectory = Path.GetDirectoryName(runtime)!;
         var bin = LocalBuildImportService.FindBinaries(engineRoot, profile.GameId)
             ?? throw L("BuildMissingEngineExecutable").AsException(message => new InvalidDataException(message));
         var fs = ResolveFsConfig(engineRoot, fsConfigPath, localBuild, profile.GameId)
             ?? throw L("BuildMissingFsgame").AsException(message => new InvalidDataException(message));
         var gamedata = ResolveGamedata(profile, engineRoot, localBuild, buildGamedataPath, preferBuildGamedata);
         if (!Directory.Exists(gamedata)) throw L("GameDataNotFound", gamedata).AsException(message => new DirectoryNotFoundException(message));
-        var archiveFolders = ArchiveDirectories.Where(name => Directory.Exists(Path.Combine(original, name))).ToList();
-        var looseArchives = Directory.EnumerateFiles(original).Where(IsGameArchive).ToList();
-        if (archiveFolders.Count == 0 && looseArchives.Count == 0)
-            throw L("GameArchivesMissing").AsException(message => new InvalidDataException(message));
+        var (archiveFolders, looseArchives) = ResolveGameArchives(original);
 
         Directory.CreateDirectory(profileDirectory);
         var userdata = Path.Combine(profileDirectory, "userdata");
@@ -110,7 +100,35 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
         finally { files.DeleteTree(staging); }
     }
 
-    private static string? ResolveFsConfig(string engineRoot, string? fsConfigPath, bool localBuild, string gameId)
+    internal string ResolveOriginalGame(GameProfile profile)
+    {
+        if (!SupportsGame(profile.GameId)) throw L("LaunchingThisGameIsNotSupportedYet").AsException(message => new InvalidDataException(message));
+        if (string.IsNullOrWhiteSpace(profile.GamePath) || !Directory.Exists(profile.GamePath))
+            throw L("ProfileGameFolderRequired").AsException(message => new DirectoryNotFoundException(message));
+        var original = Path.GetFullPath(profile.GamePath);
+        if (ManagedFiles.IsWithin(original, dataDirectory) || ManagedFiles.IsWithin(dataDirectory, original))
+            throw L("GameFolderOverlapsLauncherData").AsException(message => new IOException(message));
+        return original;
+    }
+
+    internal string GetRuntimeDirectory(GameProfile profile)
+    {
+        var runtime = Path.Combine(GetProfileDirectory(profile), "game");
+        if (Directory.Exists(runtime) && File.GetAttributes(runtime).HasFlag(FileAttributes.ReparsePoint))
+            throw L("GameWorkingFolderIsLink").AsException(message => new IOException(message));
+        return runtime;
+    }
+
+    internal static (List<string> Folders, List<string> Files) ResolveGameArchives(string original)
+    {
+        var folders = ArchiveDirectories.Where(name => Directory.Exists(Path.Combine(original, name))).ToList();
+        var files = Directory.EnumerateFiles(original).Where(IsGameArchive).ToList();
+        if (folders.Count == 0 && files.Count == 0)
+            throw L("GameArchivesMissing").AsException(message => new InvalidDataException(message));
+        return (folders, files);
+    }
+
+    internal static string? ResolveFsConfig(string engineRoot, string? fsConfigPath, bool localBuild, string gameId)
     {
         if (!string.IsNullOrWhiteSpace(fsConfigPath))
         {
@@ -134,7 +152,7 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
     private static bool IsBinariesDirectory(string path)
         => Path.GetFileName(Path.TrimEndingDirectorySeparator(path)).ToLowerInvariant() is "bin" or "bins";
 
-    private static string ResolveGamedata(GameProfile profile, string engineRoot, bool localBuild, string? buildGamedataPath, bool preferBuildGamedata)
+    internal static string ResolveGamedata(GameProfile profile, string engineRoot, bool localBuild, string? buildGamedataPath, bool preferBuildGamedata)
     {
         if (preferBuildGamedata && !string.IsNullOrWhiteSpace(buildGamedataPath)) return buildGamedataPath;
         var path = (profile.GamedataPath?.Trim() ?? "").TrimEnd('\\', '/');
@@ -168,6 +186,12 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
 
     private static async Task PrepareFsConfigAsync(string path, CancellationToken cancellationToken)
     {
+        var lines = await File.ReadAllLinesAsync(path, cancellationToken);
+        await File.WriteAllLinesAsync(path, BuildFsConfigLines(lines), cancellationToken);
+    }
+
+    internal static IEnumerable<string> BuildFsConfigLines(string[] lines)
+    {
         var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["$app_data_root$"] = @"true|false|_appdata_ixray_\",
@@ -178,7 +202,6 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
             ["$game_saves$"] = @"true|false|$app_data_root$|savedgames\",
             ["$downloads$"] = @"false|false|$app_data_root$"
         };
-        var lines = await File.ReadAllLinesAsync(path, cancellationToken);
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < lines.Length; i++)
         {
@@ -190,9 +213,11 @@ public sealed class ProfileEnvironmentService(string dataDirectory)
                 found.Add(key);
             }
         }
-        if (!found.Contains("$app_data_root$") || !found.Contains("$game_data$"))
-            throw L("FsgameMissingRequiredPaths").AsException(message => new InvalidDataException(message));
+        var missingRequired = new[] { "$app_data_root$", "$game_data$" }.Where(key => !found.Contains(key)).ToArray();
+        if (missingRequired.Length > 0)
+            throw (L("FsgameMissingRequiredPaths") + $" ({string.Join(", ", missingRequired)})")
+                .AsException(message => new InvalidDataException(message));
         var missing = replacements.Where(pair => !found.Contains(pair.Key)).Select(pair => pair.Key + " = " + pair.Value);
-        await File.WriteAllLinesAsync(path, lines.Concat(missing), cancellationToken);
+        return lines.Concat(missing);
     }
 }

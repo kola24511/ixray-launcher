@@ -7,8 +7,107 @@ using static IXRay.Launcher.Core.Localization.LocalizedText;
 
 namespace IXRay.Launcher.Core.Launching;
 
+public sealed record LaunchDiagnostics(string GamePath, string? EnginePath, string? BinariesPath,
+    string? ExecutablePath, string? GamedataPath, string? FsConfigPath, IReadOnlyList<LocalizedText> Issues);
+
 public sealed class GameLaunchService(HttpClient http, string dataDirectory)
 {
+    public LaunchDiagnostics Check(GameProfile profile, EngineRelease? release, LocalEngineBuild? localBuild)
+    {
+        var issues = new List<LocalizedText>();
+        var environment = new ProfileEnvironmentService(dataDirectory);
+        string? engineRoot = null;
+        string? binaries = null;
+        string? executable = null;
+        string? gamedata = null;
+        string? config = null;
+
+        if (!ProfileEnvironmentService.SupportsGame(profile.GameId))
+        {
+            issues.Add(L("LaunchingThisGameIsNotSupportedYet"));
+            return new(profile.GamePath, null, null, null, null, null, issues);
+        }
+
+        CheckFiles(() => ProfileEnvironmentService.ResolveGameArchives(environment.ResolveOriginalGame(profile)));
+        CheckFiles(() => environment.GetRuntimeDirectory(profile));
+        CheckFiles(() =>
+        {
+            localBuild = ResolveLocalBuild(profile, localBuild);
+            if (localBuild is not null)
+            {
+                var gameFiles = GetBuildGameFiles(profile, localBuild);
+                engineRoot = localBuild.BinariesPath;
+                InspectEngineFiles(engineRoot, localBuild, gameFiles);
+                return;
+            }
+
+            var selected = RequireRelease(profile, release);
+            var enginePackages = new EnginePackageService(http, dataDirectory);
+            engineRoot = enginePackages.GetPackageDirectory(selected);
+            if (enginePackages.IsPrepared(selected))
+                InspectEngineFiles(engineRoot, null, null);
+            else
+                issues.Add(L("LaunchCheckDownloadEngine", selected.Tag));
+        });
+
+        return new(profile.GamePath, engineRoot, binaries, executable, gamedata, config, issues);
+
+        void InspectEngineFiles(string enginePath, LocalEngineBuild? build, LocalEngineGameFiles? gameFiles)
+        {
+            var hasEnginePath = !string.IsNullOrWhiteSpace(enginePath);
+            CheckFiles(() =>
+            {
+                binaries = hasEnginePath ? LocalBuildImportService.FindBinaries(enginePath, profile.GameId) : null;
+                if (binaries is not null)
+                    executable = Path.Combine(binaries, LocalBuildImportService.ExecutableName(binaries, profile.GameId));
+                else
+                    issues.Add(L(profile.GameId == "soc" ? "LaunchCheckMissingSocExecutable" : "BuildMissingEngineExecutable"));
+            });
+
+            CheckFiles(() =>
+            {
+                config = hasEnginePath || !string.IsNullOrWhiteSpace(gameFiles?.FsConfigPath)
+                    ? ProfileEnvironmentService.ResolveFsConfig(enginePath, gameFiles?.FsConfigPath, build is not null, profile.GameId) : null;
+                if (config is null)
+                    issues.Add(L("BuildMissingFsgame"));
+                else
+                    ProfileEnvironmentService.BuildFsConfigLines(File.ReadAllLines(config));
+            });
+
+            CheckFiles(() =>
+            {
+                if (!hasEnginePath && string.IsNullOrWhiteSpace(gameFiles?.GamedataPath)
+                    && string.IsNullOrWhiteSpace(profile.GamePath))
+                {
+                    issues.Add(L("LaunchCheckMissingGamedata"));
+                    return;
+                }
+                gamedata = ProfileEnvironmentService.ResolveGamedata(profile, enginePath, build is not null,
+                    gameFiles?.GamedataPath, build?.GameFiles is not null);
+                if (!Directory.Exists(gamedata)) issues.Add(L("GameDataNotFound", gamedata));
+            });
+        }
+
+        void CheckFiles(Action check)
+        {
+            try { check(); }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                issues.Add(Describe(exception));
+            }
+        }
+    }
+
+    private LocalEngineBuild? ResolveLocalBuild(GameProfile profile, LocalEngineBuild? localBuild)
+        => profile.ActionsEngine is { } build ? CachedActionsEngine.Resolve(build, dataDirectory) : localBuild;
+
+    private static LocalEngineGameFiles GetBuildGameFiles(GameProfile profile, LocalEngineBuild build)
+        => build.GetGameFiles(profile.GameId)
+            ?? throw L("TheLocalBuildIsForADifferentGame").AsException(message => new InvalidDataException(message));
+
+    private static EngineRelease RequireRelease(GameProfile profile, EngineRelease? release)
+        => release is not null && release.GameId == profile.GameId ? release
+            : throw L("CompatibleEngineReleaseMissing").AsException(message => new InvalidDataException(message));
     public async Task<GameSession> StartAsync(GameProfile profile, EngineRelease? release, LocalEngineBuild? localBuild,
         IProgress<LaunchProgress>? progress = null, CancellationToken cancellationToken = default,
         IReadOnlyList<PackageInfo>? packages = null, ProfileSaveFile? save = null,
@@ -22,27 +121,24 @@ public sealed class GameLaunchService(HttpClient http, string dataDirectory)
         try
         {
             Log($"Preparing profile {profile.Id}; original game {profile.GamePath}");
+            localBuild = ResolveLocalBuild(profile, localBuild);
             if (profile.ActionsEngine is { } build)
-            {
-                localBuild = CachedActionsEngine.Resolve(build, dataDirectory);
                 Log($"GitHub Actions #{build.RunNumber}; commit {build.Commit}");
-            }
             var activeAddons = new AddonService(http, dataDirectory)
                 .ValidateForLaunch(profile, localBuild?.Version ?? release?.Version ?? "", packages);
             string engineRoot;
             LocalEngineGameFiles? gameFiles = null;
             if (localBuild is not null)
             {
-                gameFiles = localBuild.GetGameFiles(profile.GameId)
-                    ?? throw L("TheLocalBuildIsForADifferentGame").AsException(message => new InvalidDataException(message));
+                gameFiles = GetBuildGameFiles(profile, localBuild);
                 engineRoot = localBuild.BinariesPath;
                 Log($"Local engine {localBuild.Name} {localBuild.Version}; binaries {engineRoot}; gamedata {gameFiles.GamedataPath}; LTX {gameFiles.FsConfigPath}");
             }
             else
             {
-                if (release is null || release.GameId != profile.GameId) throw L("CompatibleEngineReleaseMissing").AsException(message => new InvalidDataException(message));
-                Log($"Release {release.Tag}; {release.DownloadUrl}");
-                engineRoot = await new EnginePackageService(http, dataDirectory).PrepareAsync(release, progress, cancellationToken);
+                var selected = RequireRelease(profile, release);
+                Log($"Release {selected.Tag}; {selected.DownloadUrl}");
+                engineRoot = await new EnginePackageService(http, dataDirectory).PrepareAsync(selected, progress, cancellationToken);
             }
             var patches = await new AddonCompatibilityService(http, dataDirectory)
                 .PrepareAsync(profile, compatibilityPatches ?? [], progress, cancellationToken);

@@ -104,7 +104,7 @@ public sealed class EnginePackageService(HttpClient http, string dataDirectory)
         finally { files.DeleteTree(staging); }
     }
 
-    private string GetPackageDirectory(EngineRelease release)
+    internal string GetPackageDirectory(EngineRelease release)
     {
         if (!Regex.IsMatch(release.Tag, @"^r\d+\.\d+(?:\.\d+)?$") || !Regex.IsMatch(release.GameId, @"^[a-z0-9_-]+$"))
             throw L("InvalidReleaseId").AsException(message => new InvalidDataException(message));
