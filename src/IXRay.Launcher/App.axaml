@@ -23,6 +23,37 @@
   
     <Application.Styles>
         <FluentTheme />
+        <Style Selector="ScrollViewer /template/ ScrollBar#PART_VerticalScrollBar">
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Setter Property="MinWidth" Value="12"/>
+            <Setter Property="Width" Value="12"/>
+        </Style>
+        <Style Selector="ScrollBar:vertical /template/ Grid#Root">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="ScrollBar:vertical /template/ Rectangle#TrackRect,
+                         ScrollBar:vertical /template/ RepeatButton#PART_LineUpButton,
+                         ScrollBar:vertical /template/ RepeatButton#PART_LineDownButton">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="ScrollBar:vertical /template/ Thumb">
+            <Setter Property="Width" Value="12"/>
+            <Setter Property="RenderTransform" Value="none"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid Background="Transparent">
+                        <Border x:Name="ScrollThumbGrip" Width="9" HorizontalAlignment="Right"
+                                Background="#7C8287" CornerRadius="2" IsHitTestVisible="False"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ScrollBar:vertical /template/ Thumb:pointerover /template/ Border#ScrollThumbGrip">
+            <Setter Property="Background" Value="#A6ADB4"/>
+        </Style>
+        <Style Selector="ScrollBar:vertical /template/ Thumb:pressed /template/ Border#ScrollThumbGrip">
+            <Setter Property="Background" Value="#C3C7CA"/>
+        </Style>
         <Style Selector="MenuItem.launcherMenuItem">
             <Setter Property="MinHeight" Value="34"/>
             <Setter Property="MinWidth" Value="198"/>
