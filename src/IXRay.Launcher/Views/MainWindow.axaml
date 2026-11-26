@@ -5,7 +5,7 @@
         xmlns:vm="using:IXRay.Launcher.ViewModels"
         xmlns:core="using:IXRay.Launcher.Core"
         x:Class="IXRay.Launcher.Views.MainWindow" x:DataType="vm:MainWindowViewModel"
-        Title="IX-Ray Launcher" Width="1280" Height="780" MinWidth="1000" MinHeight="680"
+        Title="IX-Ray Launcher" Width="1280" Height="780" MinWidth="1280" MinHeight="780"
         Icon="/Assets/app.ico" WindowDecorations="None"
         Background="#141517" Foreground="#E7E8EA">
     <Window.Resources>
