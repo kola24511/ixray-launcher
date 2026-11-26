@@ -31,6 +31,7 @@ public partial class MainWindowViewModel
     public ObservableCollection<CatalogEntryViewModel> CatalogBuilds { get; } = [];
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine), nameof(ProfileEngineEmptyText))]
+    [NotifyPropertyChangedFor(nameof(CanManageCatalog), nameof(CanApplyAddonVersion), nameof(EmptyTitle))]
     [NotifyCanExecuteChangedFor(nameof(CheckUpdatesCommand))]
     private bool isCatalogLoading;
     [ObservableProperty] private LocalizedText gitUpdateStatus = "";
@@ -94,7 +95,7 @@ public partial class MainWindowViewModel
     public bool ShowApplyAddonVersion => SelectedCatalogEntry is { ShowAddonVersionPicker: true } row
         && SelectedAddonVersion is { } choice && choice.Version != row.InstalledVersion;
 
-    public bool CanApplyAddonVersion => ShowApplyAddonVersion
+    public bool CanApplyAddonVersion => CanManageCatalog && ShowApplyAddonVersion
         && SelectedCatalogEntry is { CanSelectAddonVersion: true } row
         && SelectedAddonVersion is { IsCompatible: true } choice && row.AvailableVersions.Contains(choice);
 
@@ -123,8 +124,9 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void CloseCatalogDetails() => SelectedCatalogEntry = null;
 
-    public bool CanImportAddon => SelectedProfile is not null
-        && !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading;
+    public bool CanManageCatalog => SelectedProfile is not null
+        && !ShowAddonProgress && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading;
+    public bool CanImportAddon => CanManageCatalog && !IsAddonBusy;
     public LocalizedText PackagesTabLabel => L("AddonsTabCount", CatalogPackages.Count(MatchesPackageSearch));
     public bool HasVisibleCatalog => IsCatalogTab && VisibleCatalog.Any();
     public bool ShowEmptyContent => IsCatalogTab && !HasVisibleCatalog;
@@ -148,8 +150,6 @@ public partial class MainWindowViewModel
     {
         if (IsCatalogLoading || checkGit && (IsAddonBusy || !CanCheckUpdates())) return;
         IsCatalogLoading = true;
-        OnPropertyChanged(nameof(CanImportAddon));
-        OnPropertyChanged(nameof(EmptyTitle));
         try
         {
             var catalogs = new RepositoryService(catalogHttp, store.DirectoryPath);
@@ -286,7 +286,6 @@ public partial class MainWindowViewModel
         {
             var gameId = profile.GameId;
             var engine = GetEngineVersion(profile);
-            var profileIdle = !IsAddonBusy && !IsPreparingGame && !IsGameRunning && !IsCatalogLoading;
             IReadOnlyList<InstalledAddon> installedAddons = [];
             IReadOnlyList<InstalledCollection> installedCollections = [];
             var addonReadFailed = false;
@@ -347,7 +346,6 @@ public partial class MainWindowViewModel
                 var isLocal = installed?.Origin == InstalledAddon.LocalOrigin;
                 var installedVersionLabel = package.Versions.FirstOrDefault(version => version.Version == installed?.Version)?.DisplayVersion
                     ?? installed?.Version;
-                var idle = profileIdle && !addonReadFailed;
                 var knownCommit = installedPlatform is null ? null : addonCache.GetKnownGitCommit(installedPlatform);
                 LocalizedText? installedLabel = isLocal ? L("LocalVersion") : installedVersionLabel;
                 var conflicts = AddonService.GetDeclaredConflictIds(package.Id, catalog, installedAddons);
@@ -374,7 +372,7 @@ public partial class MainWindowViewModel
                     PreferredAddonVersion = preferredVersion?.Version,
                     InstalledVersion = installed?.Version,
                     AvailableVersions = versions.Select(candidate => candidate.Choice).ToArray(),
-                    CanSelectAddonVersion = idle && engine.Length > 0,
+                    CanSelectAddonVersion = !addonReadFailed && engine.Length > 0,
                     IsAddonEnabled = installed?.IsEnabled == true,
                     HasAddonUpdate = installed?.GitCommit is { Length: > 0 } installedCommit && knownCommit is not null
                         && !string.Equals(knownCommit, installedCommit, StringComparison.OrdinalIgnoreCase),
@@ -389,12 +387,12 @@ public partial class MainWindowViewModel
                     },
                     ActionText = installed?.IsEnabled == true ? L("Disable") : activationBlocked ? L("Conflict")
                         : installed is not null || cached.Version is not null ? L("Enable") : L("Download"),
-                    CanManage = idle && !activationBlocked
+                    CanManage = !addonReadFailed && !activationBlocked
                         && (installed?.IsEnabled == true || ((isLocal || supported) && engine.Length > 0)),
                     ShowGitUpdate = installedPlatform?.Sources.Any(source => source.IsGit) == true,
-                    CanUpdateFromGit = idle && (engine.Length > 0 || isLocal && installed?.IsEnabled == false),
+                    CanUpdateFromGit = !addonReadFailed && (engine.Length > 0 || isLocal && installed?.IsEnabled == false),
                     ShowRemove = installed is { IsEnabled: false },
-                    CanRemove = idle && installed is { IsEnabled: false },
+                    CanRemove = !addonReadFailed && installed is { IsEnabled: false },
                     ActionCommand = installed is null ? ManageAddonCommand : ToggleInstalledAddonCommand,
                     RemoveCommand = RemoveAddonCommand
                 });
@@ -413,11 +411,11 @@ public partial class MainWindowViewModel
                 var current = complete && (version is null || receipt!.Version == version.Version);
                 var contents = version?.Packages ?? receipt?.Packages ?? [];
                 LocalizedText details = string.Join("\n", contents.Select(package => $"{package.Id} · {package.Version}"));
-                var idle = profileIdle && !addonReadFailed && !collectionReadFailed;
+                var canReadInstallation = !addonReadFailed && !collectionReadFailed;
                 var prepared = false;
                 var downloadState = L("NotDownloadedLabel");
                 LocalizedText? preparationError = null;
-                if (idle && !current && version is not null && engine.Length > 0)
+                if (canReadInstallation && !current && version is not null && engine.Length > 0)
                 {
                     try
                     {
@@ -445,7 +443,7 @@ public partial class MainWindowViewModel
                         : complete ? L("Installed") + receipt.Version : L("RepairRequired") + receipt.Version,
                     ActionText = current ? L("InstalledLabel") : preparationError is not null ? L("Unavailable") : !prepared ? L("Download") : receipt is null ? L("Install")
                         : receipt.Version == version?.Version ? L("Repair") : L("Refresh"),
-                    CanManage = idle && !current && version is not null && engine.Length > 0 && preparationError is null,
+                    CanManage = canReadInstallation && !current && version is not null && engine.Length > 0 && preparationError is null,
                     ActionCommand = InstallCollectionCommand
                 });
             }
@@ -462,7 +460,6 @@ public partial class MainWindowViewModel
         }
 
         OnPropertyChanged(nameof(PackagesTabLabel));
-        OnPropertyChanged(nameof(CanImportAddon));
     }
 
     private static void SyncCatalogRows(ObservableCollection<CatalogEntryViewModel> current, IReadOnlyList<CatalogEntryViewModel> rows)

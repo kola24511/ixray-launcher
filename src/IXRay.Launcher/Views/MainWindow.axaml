@@ -561,22 +561,26 @@
             </Border>
         </Grid>
         <Border Grid.Row="2" BorderBrush="#232527" BorderThickness="0,1,0,0" Padding="20,8">
-                        <StackPanel Spacing="3">
-                                <Grid IsVisible="{Binding IsPreparingGame}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
-                    <TextBlock Text="{loc:L Path=LaunchMessage}"/>
-                    <Button Grid.Column="1" Content="{loc:L Key=Cancel}" Command="{Binding LaunchProfileCancelCommand}"/>
+            <Panel Height="34">
+                <StackPanel Spacing="3" VerticalAlignment="Center" IsVisible="{Binding !HasOperationProgress}">
+                    <TextBlock Text="{loc:L Path=CatalogStatus}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{loc:L Path=Status}" ToolTip.Tip="{loc:L Path=Status}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Grid IsVisible="{Binding IsPreparingGame}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="*,5" RowSpacing="4">
+                    <TextBlock Text="{loc:L Path=LaunchMessage}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="1" Content="{loc:L Key=Cancel}" Command="{Binding LaunchProfileCancelCommand}"
+                            Height="25" MinHeight="0" Padding="12,0" VerticalContentAlignment="Center"/>
                     <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"
                                  Value="{Binding LaunchPercent}" IsIndeterminate="{Binding IsLaunchIndeterminate}" Foreground="#D9932F"/>
                 </Grid>
-                <Grid IsVisible="{Binding ShowAddonProgress}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
-                    <TextBlock Text="{loc:L Path=AddonMessage}" TextTrimming="CharacterEllipsis"/>
-                    <Button Grid.Column="1" Content="{loc:L Key=Cancel}" Command="{Binding CancelPackageOperationCommand}"/>
+                <Grid IsVisible="{Binding ShowAddonProgress}" ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="*,5" RowSpacing="4">
+                    <TextBlock Text="{loc:L Path=AddonMessage}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="1" Content="{loc:L Key=Cancel}" Command="{Binding CancelPackageOperationCommand}"
+                            Height="25" MinHeight="0" Padding="12,0" VerticalContentAlignment="Center"/>
                     <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="5" Minimum="0" Maximum="100"
                                  Value="{Binding AddonPercent}" IsIndeterminate="{Binding IsAddonIndeterminate}" Foreground="#D9932F"/>
                 </Grid>
-                <TextBlock Text="{loc:L Path=CatalogStatus}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="{loc:L Path=Status}" ToolTip.Tip="{loc:L Path=Status}" FontSize="12" Foreground="#8A8F93" TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
+            </Panel>
         </Border>
         <Grid x:Name="ResizeHandles" Grid.RowSpan="3" RowDefinitions="5,*,5" ColumnDefinitions="5,*,5">
             <Border Classes="resizeHandle" Tag="NorthWest" Cursor="TopLeftCorner" PointerPressed="OnResizePointerPressed"/>

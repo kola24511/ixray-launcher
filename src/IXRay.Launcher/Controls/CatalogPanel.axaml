@@ -382,14 +382,16 @@
                                     <TextBlock Grid.Column="2" Text="{loc:L Path=InstalledState}" Foreground="#A6ADB4" FontSize="11" Width="112"
                                                IsVisible="{Binding !$parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).HasCatalogDetails}"
                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{loc:L Path=InstalledState}"/>
-                                    <controls:AddonToggleButton Grid.Column="3" Classes="addonToggle" IsVisible="{Binding IsAddonInstalled}"
-                                                  IsChecked="{Binding IsAddonEnabled, Mode=OneWay}" IsEnabled="{Binding CanManage}"
-                                                  Command="{Binding ActionCommand}" CommandParameter="{Binding}"
-                                                  AutomationProperties.Name="{loc:L Path=ActionText}" ToolTip.Tip="{loc:L Path=ActionText}"
-                                                  VerticalAlignment="Center"/>
-                                    <Button Grid.Column="3" Classes="catalogButton" IsVisible="{Binding ShowPrimaryAction}"
-                                            Content="{loc:L Path=ActionText}" IsEnabled="{Binding CanManage}" Command="{Binding ActionCommand}"
-                                            CommandParameter="{Binding}" VerticalAlignment="Center" Padding="8,0"/>
+                                    <Panel Grid.Column="3" IsEnabled="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).CanManageCatalog}">
+                                        <controls:AddonToggleButton Classes="addonToggle" IsVisible="{Binding IsAddonInstalled}"
+                                                      IsChecked="{Binding IsAddonEnabled, Mode=OneWay}" IsEnabled="{Binding CanManage}"
+                                                      Command="{Binding ActionCommand}" CommandParameter="{Binding}"
+                                                      AutomationProperties.Name="{loc:L Path=ActionText}" ToolTip.Tip="{loc:L Path=ActionText}"
+                                                      VerticalAlignment="Center"/>
+                                        <Button Classes="catalogButton" IsVisible="{Binding ShowPrimaryAction}"
+                                                Content="{loc:L Path=ActionText}" IsEnabled="{Binding CanManage}" Command="{Binding ActionCommand}"
+                                                CommandParameter="{Binding}" VerticalAlignment="Center" Padding="8,0"/>
+                                    </Panel>
                                     <Border Width="3" Margin="-20,0,0,0" Background="#D9932F"
                                             HorizontalAlignment="Left" IsHitTestVisible="False">
                                         <Border.IsVisible>
@@ -441,16 +443,16 @@
                     <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                         <TextBlock Text="{loc:L Key=CustomAddOn}" FontSize="13" FontWeight="SemiBold"/>
                         <TextBlock Text="{loc:L Key=DropAZip7zArchiveOrAddOnFolder}" Foreground="#939BA3" FontSize="11"
-                                   IsVisible="{Binding CanImportAddon}" TextTrimming="CharacterEllipsis"/>
+                                   IsVisible="{Binding CanManageCatalog}" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="{loc:L Key=SelectAProfileAndWaitForTheCurrentOperation}" Foreground="#939BA3" FontSize="11"
-                                   IsVisible="{Binding !CanImportAddon}" TextTrimming="CharacterEllipsis"/>
+                                   IsVisible="{Binding !CanManageCatalog}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <Button Grid.Column="2" Classes="catalogButton importButton" Content="{loc:L Key=AddRepositoryUppercase}"
-                            IsEnabled="{Binding CanImportAddon}" Click="OnAddRepository"/>
+                            IsEnabled="{Binding CanManageCatalog}" Click="OnAddRepository"/>
                     <Button Grid.Column="3" Classes="catalogButton importButton" Content="{loc:L Key=ChooseFileUppercase}"
-                            IsEnabled="{Binding CanImportAddon}" Click="OnChooseArchive"/>
+                            IsEnabled="{Binding CanManageCatalog}" Click="OnChooseArchive"/>
                     <Button Grid.Column="4" Classes="catalogButton importButton" Content="{loc:L Key=ChooseFolderUppercase}"
-                            IsEnabled="{Binding CanImportAddon}" Click="OnChooseFolder"/>
+                            IsEnabled="{Binding CanManageCatalog}" Click="OnChooseFolder"/>
                 </Grid>
             </Panel>
         </Border>
@@ -474,7 +476,8 @@
                                         <TextBlock Text="{loc:L Path=VersionLabel}" Classes="detailsLabel"
                                                    IsVisible="{Binding !ShowAddonVersionPicker}"/>
                                     </StackPanel>
-                                    <StackPanel Spacing="6" IsVisible="{Binding ShowAddonVersionPicker}">
+                                    <StackPanel Spacing="6" IsVisible="{Binding ShowAddonVersionPicker}"
+                                                IsEnabled="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).CanManageCatalog}">
                                         <TextBlock Text="{loc:L Key=AddonVersion}" Classes="detailsLabel"/>
                                         <ComboBox ItemsSource="{Binding AvailableVersions}" DisplayMemberBinding="{Binding MenuLabel}"
                                                   HorizontalAlignment="Stretch" IsEnabled="{Binding CanSelectAddonVersion}"
@@ -515,7 +518,7 @@
                             </ScrollViewer>
 
                             <Border Grid.Row="2" BorderBrush="#232527" BorderThickness="0,1,0,0" Padding="14,10">
-                                <StackPanel Spacing="8">
+                                <StackPanel Spacing="8" IsEnabled="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).CanManageCatalog}">
                                     <Button Classes="catalogButton" HorizontalAlignment="Stretch" Content="{loc:L Path=OpenAddonFolderText}"
                                             IsVisible="{Binding IsAddonInstalled}"
                                             Command="{Binding $parent[controls:CatalogPanel].((vm:MainWindowViewModel)DataContext).OpenAddonFolderCommand}"/>

@@ -25,13 +25,14 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
-    [NotifyPropertyChangedFor(nameof(LaunchButtonText))]
+    [NotifyPropertyChangedFor(nameof(LaunchButtonText), nameof(HasOperationProgress))]
+    [NotifyPropertyChangedFor(nameof(CanManageCatalog), nameof(CanApplyAddonVersion))]
     [NotifyCanExecuteChangedFor(nameof(CheckUpdatesCommand))]
     private bool isPreparingGame;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
-    [NotifyPropertyChangedFor(nameof(LaunchButtonText))]
+    [NotifyPropertyChangedFor(nameof(LaunchButtonText), nameof(CanManageCatalog), nameof(CanApplyAddonVersion))]
     private bool isGameRunning;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand))]
@@ -101,14 +102,14 @@ public partial class MainWindowViewModel
         LaunchProfileCommand.NotifyCanExecuteChanged();
         RunPrimaryProfileActionCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(QuickEngineVersionsEmptyText));
-        RebuildCatalog();
     }
+
     partial void OnIsPreparingGameChanged(bool value)
     {
-        if (!value) NotifyProfileFolderAvailability();
+        if (value) return;
+        NotifyProfileFolderAvailability();
         RebuildCatalog();
     }
-    partial void OnIsGameRunningChanged(bool value) => RebuildCatalog();
 
     [RelayCommand(CanExecute = nameof(CanLaunchProfile), IncludeCancelCommand = true)]
     private async Task LaunchProfileAsync(ProfileSaveFile? save, CancellationToken cancellationToken)

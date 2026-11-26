@@ -24,18 +24,20 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LaunchProfileCommand), nameof(RunPrimaryProfileActionCommand), nameof(ClearShaderCacheCommand), nameof(CheckUpdatesCommand))]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
-    [NotifyPropertyChangedFor(nameof(ShowAddonProgress))]
+    [NotifyPropertyChangedFor(nameof(ShowAddonProgress), nameof(HasOperationProgress))]
+    [NotifyPropertyChangedFor(nameof(CanManageCatalog), nameof(CanApplyAddonVersion))]
     private bool isAddonBusy;
     private bool isTogglingInstalledAddon;
     public bool ShowAddonProgress => IsAddonBusy && !isTogglingInstalledAddon;
+    public bool HasOperationProgress => ShowAddonProgress || IsPreparingGame;
     [ObservableProperty] private LocalizedText addonMessage = "";
     [ObservableProperty] private double addonPercent;
     [ObservableProperty] private bool isAddonIndeterminate = true;
 
     partial void OnIsAddonBusyChanged(bool value)
     {
-        if (isTogglingInstalledAddon) return;
-        if (!value) NotifyProfileFolderAvailability();
+        if (value) return;
+        if (!isTogglingInstalledAddon) NotifyProfileFolderAvailability();
         RebuildCatalog();
     }
 
@@ -102,10 +104,10 @@ public partial class MainWindowViewModel
         Func<AddonService, GameProfile, IProgress<LaunchProgress>, Task<InstalledAddon>> import, CancellationToken cancellationToken)
     {
         if (!CanImportAddon || SelectedProfile is not { } profile) return;
-        IsAddonBusy = true;
         AddonMessage = L("ImportingAddOn", UiLanguage.ProfileName(profile), source);
         AddonPercent = 0;
         IsAddonIndeterminate = true;
+        IsAddonBusy = true;
         var progress = new Progress<LaunchProgress>(update =>
         {
             if (cancellationToken.IsCancellationRequested) return;
@@ -148,12 +150,19 @@ public partial class MainWindowViewModel
         var engine = GetEngineVersion(profile);
         var toggle = row.IsAddonInstalled && !remove && !updateFromGit && version is null;
         isTogglingInstalledAddon = toggle;
-        IsAddonBusy = true;
         var profileName = UiLanguage.ProfileName(profile);
-        AddonMessage = version is null ? Compose($"{profileName} · {row.Name}")
-            : Compose($"{profileName} · {row.Name} · {version.Label}");
-        IsAddonIndeterminate = true;
-        var progress = new Progress<LaunchProgress>(update => ReportAddonProgress(UiLanguage.ProfileName(profile), update));
+        if (!toggle)
+        {
+            AddonMessage = version is null ? Compose($"{profileName} · {row.Name}")
+                : Compose($"{profileName} · {row.Name} · {version.Label}");
+            AddonPercent = 0;
+            IsAddonIndeterminate = true;
+        }
+        IsAddonBusy = true;
+        var progress = new Progress<LaunchProgress>(update =>
+        {
+            if (!cancellationToken.IsCancellationRequested) ReportAddonProgress(profileName, update);
+        });
         try
         {
             var outcome = await Task.Run(async () =>
@@ -203,11 +212,7 @@ public partial class MainWindowViewModel
         finally
         {
             IsAddonBusy = false;
-            if (toggle)
-            {
-                isTogglingInstalledAddon = false;
-                RebuildCatalog();
-            }
+            isTogglingInstalledAddon = false;
         }
     }
 }

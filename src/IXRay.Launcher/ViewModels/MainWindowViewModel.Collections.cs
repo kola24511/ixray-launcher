@@ -25,9 +25,10 @@ public partial class MainWindowViewModel
         var packages = repository.Packages.Official.ToArray();
         var engine = GetEngineVersion(profile);
         var version = row.Version;
-        IsAddonBusy = true;
         AddonMessage = L("PreparingCollection", UiLanguage.ProfileName(profile), build.Name);
+        AddonPercent = 0;
         IsAddonIndeterminate = true;
+        IsAddonBusy = true;
         var progress = new Progress<LaunchProgress>(update =>
         {
             if (!IsAddonBusy) return;

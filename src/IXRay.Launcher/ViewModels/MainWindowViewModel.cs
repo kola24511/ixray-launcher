@@ -99,6 +99,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeProfileEngine))]
     [NotifyCanExecuteChangedFor(nameof(ClearShaderCacheCommand))]
+    [NotifyPropertyChangedFor(nameof(CanManageCatalog), nameof(CanApplyAddonVersion))]
     private GameProfile? selectedProfile;
     [ObservableProperty] private LocalizedText status = L("LoadingCatalogProfiles");
 

@@ -205,6 +205,58 @@ public sealed class AddonCatalogTests : IDisposable
         Assert.False(vm.ShowApplyAddonVersion);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GitUpdateChangesOnlyTheUpdatedRowAndKeepsDetailsOpen(bool newCommit)
+    {
+        catalog.Add(new()
+        {
+            Id = "community.other", Name = "Other", SupportedGameIds = ["cop"],
+            Versions = [new() { Version = "1.0", Platforms = [new() { GameId = "cop" }] }]
+        });
+        var source = package.Versions[0].Platforms[0].Sources[0];
+        source.Type = "git";
+        source.Url = "https://github.com/team/weather.git";
+        source.Ref = "refs/tags/v1";
+        var oldCommit = new string('a', 40);
+        var latestCommit = newCommit ? new string('b', 40) : oldCommit;
+        StageGitTag("v1", oldCommit);
+        var store = new ProfileStore(root);
+        store.Save([profile]);
+        var service = new AddonService(http, root);
+        await service.InstallAsync(profile, catalog, package.Id, "r1.3.6");
+        if (newCommit)
+        {
+            StageGitTag("v2", latestCommit);
+            source.Ref = "refs/tags/v2";
+        }
+
+        var vm = new MainWindowViewModel(store, http, http);
+        await vm.RefreshCatalogCommand.ExecuteAsync(null);
+        var row = vm.VisibleCatalog.Single(entry => entry.PackageId == package.Id);
+        vm.OpenCatalogDetailsCommand.Execute(row);
+        var changes = new List<System.Collections.Specialized.NotifyCollectionChangedEventArgs>();
+        vm.VisibleCatalog.CollectionChanged += (_, args) => changes.Add(args);
+
+        await vm.UpdateGitAddonCommand.ExecuteAsync(row);
+
+        Assert.Equal(latestCommit, Assert.Single(service.GetInstalled(profile)).GitCommit);
+        Assert.Same(vm.VisibleCatalog.Single(entry => entry.PackageId == package.Id), vm.SelectedCatalogEntry);
+        Assert.False(vm.SelectedCatalogEntry!.HasAddonUpdate);
+        if (newCommit)
+        {
+            var change = Assert.Single(changes);
+            Assert.Same(row, Assert.Single(change.OldItems!.Cast<CatalogEntryViewModel>()));
+            Assert.Same(vm.SelectedCatalogEntry, Assert.Single(change.NewItems!.Cast<CatalogEntryViewModel>()));
+        }
+        else
+        {
+            Assert.Empty(changes);
+            Assert.Same(row, vm.SelectedCatalogEntry);
+        }
+    }
+
     [Fact]
     public async Task CheckUpdatesMarksGitChangesWithoutReplacingInstalledFiles()
     {
